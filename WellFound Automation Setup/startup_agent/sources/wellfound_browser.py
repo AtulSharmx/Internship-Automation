@@ -379,11 +379,11 @@ class WellfoundBrowserCollector:
             except Exception:  # noqa: BLE001 - progress must not break a run
                 pass
 
-    def _page(self):
+    async def _page(self):
         if self._context is None:
             raise BrowserError("the browser is not running")
         pages = self._context.pages
-        return pages[0] if pages else self._context.new_page()
+        return pages[0] if pages else await self._context.new_page()
 
     async def _check_challenge(self, page) -> None:
         """Stop on a CAPTCHA/login wall - never try to get around it."""
@@ -463,7 +463,7 @@ class WellfoundBrowserCollector:
     # discovery
     # ------------------------------------------------------------------
     async def _open_search(self) -> object:
-        page = self._page()
+        page = await self._page()
         await page.goto(
             WELLFOUND_SEARCH_URL,
             wait_until="domcontentloaded",
@@ -551,7 +551,7 @@ class WellfoundBrowserCollector:
 
     async def inspect_profile(self, profile_url: str) -> ProfileData:
         """Open one company profile and read its published fields."""
-        page = self._page()
+        page = await self._page()
         try:
             await page.goto(
                 profile_url,

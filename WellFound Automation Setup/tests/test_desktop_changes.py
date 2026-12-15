@@ -287,3 +287,33 @@ class PlanTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _Reached(Exception):
+    pass
+
+
+class _BlankPage:
+    async def goto(self, url, **_):
+        raise _Reached(url)
+
+
+class _EmptyContext:
+    """A browser whose last tab the user closed: no pages left."""
+
+    def __init__(self) -> None:
+        self.pages: list = []
+
+    async def new_page(self):
+        page = _BlankPage()
+        self.pages.append(page)
+        return page
+
+
+class ClosedTabTests(unittest.TestCase):
+    def test_search_opens_a_new_tab_when_the_user_closed_the_last_one(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            collector = _collector(_cfg(Path(root)))
+            collector._context = _EmptyContext()
+            with self.assertRaises(_Reached):
+                asyncio.run(collector._open_search())

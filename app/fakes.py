@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import os
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -58,7 +59,12 @@ class DevScan:
         self.cfg = SimpleNamespace()
 
     def recover(self):
-        return None
+        if os.environ.get("STARTUP_FINDER_FAKE_TROUBLE") != "resume":
+            return None
+        # Dev only: pretend the app was closed in the middle of a scan.
+        self.jobs["S-0"] = {"job_id": "S-0", "status": "paused", "discovered": 3, "inspected": 1, "new_verified": 1,
+                            "duplicates_skipped": 0, "max_profiles": 3, "note": "", "error": "", "last_profile": ""}
+        return self.get_job("S-0")
 
     async def start(self, mode, settings=None, **_):
         job_id = f"S-{len(self.jobs) + 1}"
@@ -91,7 +97,8 @@ class DevScan:
         return dict(self.jobs.get(job_id, {}))
 
     async def resume_job(self, job_id):
-        self.jobs[job_id]["status"] = "completed"
+        self.jobs[job_id]["status"] = "running"
+        asyncio.get_running_loop().create_task(self._work(job_id))
         return self.get_job(job_id)
 
     async def request_stop(self):
@@ -111,6 +118,8 @@ class DevEmails:
         self._task: asyncio.Task | None = None
         self._stop = False
         self.state = self._fresh()
+        # Dev only: "challenge" or "closed" makes the first email run hit that problem once, to check the UI.
+        self.trouble = os.environ.get("STARTUP_FINDER_FAKE_TROUBLE", "")
 
     @staticmethod
     def _fresh():
@@ -135,9 +144,20 @@ class DevEmails:
         for row in rows:
             if self._stop:
                 break
+            row.setdefault("domain", row.get("website", "").split("//")[-1].strip("/"))  # own lists may lack it
             self.state.current_company = row["company_name"]
             self.state.logs.append(f"[{time.strftime('%H:%M:%S')}] {row['company_name']} <{row['domain']}>")
             await asyncio.sleep(self.speed)
+            trouble, self.trouble = self.trouble, ""
+            if trouble == "challenge":
+                self.state.challenge = "Apollo showed a verification/challenge screen. The browser was left open."
+                self.state.phase, self.state.running = "stopped", False
+                return
+            if trouble == "closed":
+                self.state.last_error = ("ApolloError: The Apollo window was closed, so the run stopped. "
+                                         "Companies not checked yet will be tried on the next run.")
+                self.state.phase, self.state.running = "error", False
+                return
             self.state.credits += 1
             self.state.verified += 1
             self.state.guessed += 3
@@ -205,3 +225,6 @@ class DevLogins:
 
     async def close_all(self):
         self.open_sites.clear()
+
+    async def drop_closed(self):
+        return None

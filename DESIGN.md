@@ -1,52 +1,55 @@
 # Design
 
-Startup Finder looks like a surveyor's field book: a green cloth cover, pale ruled pages, one ink green and the book's red margin rule. A run is a survey; every startup is a station recorded once and never surveyed twice.
+Startup Finder is a calm work tool: warm off-white surfaces, one teal for action and progress, and a small status palette that only appears when something needs saying. The owner set this direction (2026-12-16, "Warm Minimal + Modern Tech") after rejecting a pink theme and a green field-book theme.
 
 Source of truth: `app/ui/app.css` (tokens in `:root`, dark values in the `prefers-color-scheme: dark` block).
 
-## Colour (restrained: neutrals, one green, one red for "act here")
+## Colour
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--paper` | #F2F4F1 | #0F1412 | Page ground, the active nav tab |
-| `--sheet` | #FFFFFF | #161E1B | Run bar, run sheet, tables, inputs |
-| `--cover` / `--cover-2` | #173A2F / #1F4A3C | #12291F / #1A3A2E | Left rail and its hover |
-| `--cover-ink` / `--cover-ink-2` | #EAF1ED / #A3BBB0 | #E2EBE6 / #8FA69B | Rail text |
-| `--rule` / `--rule-strong` | #DCE2DD / #B7C2BA | #25312C / #38463F | Hairlines, control borders, tape graduations |
-| `--ink` / `--ink-2` | #17201C / #55625B | #E3EAE6 / #98A79F | Text, secondary text |
-| `--accent` | #1D6B50 | #5DBE97 | Primary buttons, progress tape, done ticks, credit register, links, focus |
-| `--accent-wash` | #E3EFE8 | #16302A | Credit register panel, resume banner |
-| `--mark` / `--mark-wash` | #B23A28 / #F8E7E2 | #FF8B73 / #351914 | Errors, attention, and (at 55%) the red margin rule |
+| `--bg` | #F6F5F1 | #151817 | Page ground |
+| `--surface` | #FFFFFF | #1C2120 | Panels, tables, inputs, dialog, toasts |
+| `--surface-2` | #F0F2EF | #191D1C | Sidebar, table headers, credit panel, progress track |
+| `--text` / `--text-2` | #25313A / #69757D | #E6EAE8 / #9AA5A0 | Text, secondary text |
+| `--border` / `--border-strong` | #E4E7E5 / #C9D0CC | #2B3230 / #414A47 | Hairlines / control edges |
+| `--accent` / `--accent-hover` | #287C78 / #216A67 | #5BB3AB / #74C2BB | Primary buttons, links, focus, progress fill, active nav |
+| `--accent-soft` | #E7F2EF | #1C3331 | Active nav background, active step |
+| `--success` | #23835B | #4CB287 | Finished runs, checked websites |
+| `--warning` | #B47A2A (text #8A5A16) | #D9A257 | Stopped runs, "needs you" |
+| `--error` | #C4514C (text #A8403B) | #E8807A | Failed runs, field errors |
+| `--info` | #477DA5 | #7FAED3 | Neutral notices (resume, first-run note) |
 
-All text pairs pass WCAG AA; the lowest is `--mark` on `--paper` at about 5.3:1. Green is the only action colour; red never decorates, it means "you need to act" (plus the thin margin rule it comes from).
+Each status colour has a `-soft` background. Teal is the only action colour. No gradients, glass, neon or decorative shadows.
 
 ## Type
 
-- Segoe UI Variable (Text for UI, Display for headings). No web fonts; the app runs offline.
-- Bahnschrift for figures only: counts, dates, times, the credit register and number inputs, always tabular.
-- Rem scale 0.8125 / 0.875 (body) / 1 / 1.25 / 1.625rem. Sentence case everywhere; no all-caps labels, no eyebrows.
+- Segoe UI Variable (Text for UI, Display for headings and big figures). Inter is not bundled because the app runs offline.
+- Body 14px, labels and help 13px, headings 24px. Sentence case everywhere; no all-caps labels.
+- All figures tabular. Cascadia Mono only for activity log lines and technical details.
 
-## Shape and depth
+## Shape, depth, motion
 
-- Radii 4px controls, 8px panels. No pills.
-- Panels use a 1px hairline border on `--sheet`; only toasts and the dialog carry a shadow.
-- Every rule is 1px. The tape fill is the only thick line (4px).
+- Radii: 6px controls, 10px panels, round pills for status.
+- Panels are flat: 1px border, no shadow. Only toasts and the dialog float with a shadow.
+- Motion 140-200ms on hover, focus, view change, toasts and dialog; progress fill 400ms. Nothing loops except the small "working" dot. `prefers-reduced-motion` turns all of it off.
 
-## Signature: the run sheet (Home)
+## Components
 
-A white ruled sheet: a header line (This run, date, state dot that pulses while working), four station rows and a credit register panel on the right. Each row holds the station number behind the red margin rule, the stage name, its figures and a graduated tape (ticks every tenth, longer mark at half) that fills in green. A finished station's number becomes a green tick. A row that needs the person turns red-washed. Rows never reflow during a run. Below 1100px the register moves under the rows; below 860px each row stacks name over figures.
+- Buttons: primary (teal), secondary (white with border), quiet (text only), danger (red text). Every button disables and shows a small spinner while its request runs.
+- Fields: label above, help text below, inline error under the field with `aria-invalid`; numbers check min, max and step on blur and on submit. Placeholders are examples only, never labels.
+- Callouts: one system for info, success, warning and error, each with an icon, a title that says what happened, a line that says what to do, and folded "Technical details" for the raw error.
+- Status: dot plus word in tables (`.status`), pill in headers (`.pill`).
+- Toasts bottom-right, typed (success, info, error), dismissable; errors stay longer.
 
-## Shell
+## Screens
 
-The rail is the book's cover in `--cover`; the open view is a page-coloured tab cut into the page (rounded only on its left). Brand mark: a survey station (triangle with a centre point), also the app icon (`app/ui/icon.svg`, `app/ui/icon.ico`, green tile with a white mark).
+- Shell: 232px light sidebar on `--surface-2` (60px, icons only, under 860px), active item on soft teal with a 3px teal edge. Main column max 1080px, left-aligned.
+- Home: run form (New startups, Find emails, Credit limit, Start run), then "This run": four numbered steps on a line, each with its count and a progress bar, and the credit panel on the right (below the steps under 1100px). Result, attention and error callouts sit under it; the activity log after that.
+- Startups: search with icon, export, sticky-header table, result count, empty states with one action.
+- Runs: clickable rows open Run details: status pill, four figures, the problem explained, the Excel file with Open and Show in folder, and the saved activity log folded.
+- Settings: five groups (Search, Email discovery, Browser and sign-ins, Telegram, Files) with label and help on the left and the control on the right, a sticky save bar, and the reset tool folded under Advanced.
 
-## States
+## Icon
 
-- Attention: a red-wash banner with a 1px red border holds until the user acts; it says which site, what to do, and offers Show window + Continue.
-- Every button disables while its request is in flight. Errors show the server's own message.
-- First run: a ruled checklist with the same red margin; each site offers "I'm already signed in" and "Open <site>".
-- Motion: 150-250ms state transitions, the tape fill (clip-path, 600ms) and the working dot. `prefers-reduced-motion` turns all of it off.
-
-## Layout
-
-Rail 220px (64px icon rail under 860px) and one main column, max 1100px, left-aligned. Settings use a label/control grid in fieldset groups separated by hairlines, with a sticky save bar.
+Teal rounded tile with a white magnifier (`app/ui/icon.svg`, `app/ui/icon.ico`), the same mark as the sidebar brand.

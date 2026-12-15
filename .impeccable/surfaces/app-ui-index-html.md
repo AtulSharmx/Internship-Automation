@@ -7,23 +7,19 @@ related_targets: ["app/ui/app.css","app/ui/app.js"]
 
 # Surface: Startup Finder desktop app (app/ui)
 
-Mode: Operate. One window, four views (Home, Startups, Runs, Settings) plus a first-run checklist.
+Mode: Operate. One window, four views (Home, Startups, Runs with Run details, Settings) plus a first-run checklist.
 Audience/job: internship seekers who press Start, glance back during a long run, then open the Excel.
 Constraints: plain HTML/CSS/JS, no build step, Edge WebView2, keyboard operable, light and dark from Windows.
-Owner preference: no option menus; Claude picks the direction. Owner rejected the earlier pink "post office" look as unprofessional and AI-looking (2026-12-15) and asked for a professional theme colour.
+Owner preference: no option menus; Claude picks the direction. Owner rejected the earlier pink "post office" look as unprofessional and AI-looking (2026-12-15) and asked for a professional theme colour. Owner then supplied a full redesign brief (2026-12-16): Warm Minimal + Modern Tech, fixed palette (#F6F5F1 ground, #287C78 accent), no gradients or glass, labelled forms with inline errors, errors explained with recovery steps and raw text folded.
 
 ## Direction contract
 
-THESIS: A run is a survey: each startup is a station, recorded once in a field book and never surveyed twice. The app is a working field book, not a dashboard of tiles.
+THESIS: A quiet work tool. The owner's palette and rules are pinned; personality lives in precise details (the four-step progress line, the credit panel, plain-language errors), not decoration.
 
-OWN-WORLD: Cloth-cover green rail (#173A2F; dark #12291F) with the open view cut as a page tab; pale field-page ground (#F2F4F1; dark #0F1412) and white ruled sheets; one ink green (#1D6B50; dark #5DBE97) for action, progress and credits; the field book's red rule (#B23A28) only for the station margin and "act here". Segoe UI Variable for UI, Bahnschrift for figures. Hairline rules, 4-8px radii.
+OWN-WORLD: Warm off-white ground, white panels with 1px borders, light sage sidebar, one teal for action and progress, soft status washes for success, warning, error and info. Segoe UI Variable, tabular figures, mono only for logs.
 
-STORY: Press Start; read four ruled stage rows whose graduated tapes fill; if a site needs you, the row and a banner turn red with one sentence; the finished run offers its Excel in one click while the credit register shows nothing was paid twice.
+STORY: Set the numbers and press Start run; watch four numbered steps fill their bars while the credit panel counts up; if a site needs you, a warning callout says what to do; when it ends, a callout offers the Excel, or explains the problem and offers Try again. Every past run opens into its own details page.
 
-FIRST VIEWPORT: Green rail left with brand station mark and four views. Main: heading, a white run bar (two figures, emails checkbox, green Start right). Below, the run sheet: header line (This run, date, state dot), four station rows (number behind a red margin rule, name, detail, graduated tape), credit register panel right. Activity log under it.
+FIRST VIEWPORT: Sidebar left (brand, Home, Startups, Runs, Settings at the bottom). Main: heading and one-line purpose, the run form panel, then the "This run" panel with steps and credits.
 
-FORM: candidate 4 of 7 (surveyor's field book); seed key b645264f. Decision page skipped at the owner's standing instruction.
-Raise (from rw-centre-rail-reference-setting): every rule drawn at one device pixel; states are printed marks (tick, red wash), not glows.
-Raise (from ikeda-datamatics): figures are always tabular, in one figure face.
-
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+FINISH: tested in the dev server with fake engines at 1280 and 960 wide, light and dark; DESIGN.md replaced to match.

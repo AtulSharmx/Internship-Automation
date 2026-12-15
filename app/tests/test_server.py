@@ -239,6 +239,24 @@ def test_login_check_browser_failure_is_409_with_reason(client, ctx):
     assert "verification screen" in response.json()["detail"]
 
 
+def test_choose_folder_returns_picked_path(client, ctx, tmp_path):
+    seen = []
+    ctx.pick_folder = lambda start: seen.append(start) or str(tmp_path)
+    response = client.post("/api/choose-folder")
+    assert response.json() == {"path": str(tmp_path)}
+    assert seen == [ctx.settings.exports_dir]
+
+
+def test_choose_folder_cancelled_is_null(client, ctx):
+    ctx.pick_folder = lambda start: None
+    assert client.post("/api/choose-folder").json() == {"path": None}
+
+
+def test_choose_folder_without_window_is_409(client, ctx):
+    ctx.pick_folder = None
+    assert client.post("/api/choose-folder").status_code == 409
+
+
 def test_login_open_while_running_is_409(client, ctx):
     ctx.pipeline.running = True
     assert client.post("/api/login/wellfound/open").status_code == 409

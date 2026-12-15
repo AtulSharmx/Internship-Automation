@@ -586,6 +586,17 @@ $("#tg-detect").addEventListener("click", (ev) => {
   });
 });
 
+$("#choose-exports").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
+  try {
+    const { path } = await api("POST", "/api/choose-folder");
+    if (!path) return;
+    // Save only the folder so other unsaved edits on this page stay as they are.
+    state.settings = await api("PUT", "/api/settings", { ...state.settings, exports_dir: path });
+    fields("exports_dir").value = state.settings.exports_dir;
+    toast("Excel files will be saved in the new folder.");
+  } catch (err) { toast(err.message); }
+}));
+
 $("#open-exports").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try { await api("POST", "/api/open-exports"); } catch (err) { toast(err.message); }
 }));

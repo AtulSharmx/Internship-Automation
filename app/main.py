@@ -234,7 +234,12 @@ def main(argv: list[str] | None = None) -> int:
         allow_close.set()
         window.destroy()
 
+    def pick_folder(start: str) -> str | None:
+        picked = window.create_file_dialog(webview.FileDialog.FOLDER, directory=start)
+        return picked[0] if picked else None
+
     ctx.quit = quit_app
+    ctx.pick_folder = pick_folder
     window.events.closing += on_closing
     webview.start(private_mode=True)
     shutdown()

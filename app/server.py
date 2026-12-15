@@ -43,6 +43,8 @@ class AppContext:
     on_settings_saved: Callable[[AppSettings], None] = lambda _s: None
     telegram_client: Callable[[str], Any] = TelegramClient
     quit: Callable[[], None] = lambda: None
+    # Shows the Windows folder picker; None when there is no app window (dev server in a browser).
+    pick_folder: Callable[[str], str | None] | None = None
 
 
 class RunRequest(BaseModel):
@@ -241,6 +243,13 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             raise HTTPException(status_code=404, detail="The Excel file was moved or deleted.")
         open_path((path if request.what == "file" else path.parent).resolve())
         return {"ok": True}
+
+    @app.post("/api/choose-folder")
+    async def choose_folder() -> dict:
+        if ctx.pick_folder is None:
+            raise HTTPException(status_code=409, detail="The folder picker works only in the app window. Type the folder path instead.")
+        picked = await asyncio.to_thread(ctx.pick_folder, ctx.settings.exports_dir)
+        return {"path": picked or None}
 
     @app.post("/api/open-exports")
     async def open_exports() -> dict:

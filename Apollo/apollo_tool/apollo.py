@@ -114,14 +114,36 @@ def _plan_wall(url: str, body: str) -> bool:
 
 
 def _stray_browser_script(profile_dir: Path) -> str:
-    """PowerShell that ends Edge/Chrome processes still holding this app-owned profile."""
-    needle = str(profile_dir)  # child processes quote it, so match the bare path
+    """PowerShell that ends Edge/Chrome processes holding this app-owned profile and waits until they are gone."""
+    needle = str(profile_dir).lower()  # child processes quote it, so match the bare path
     quoted = "'" + needle.replace("'", "''") + "'"
     return (
-        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
-        f"Where-Object {{ $_.CommandLine -and $_.CommandLine.Contains({quoted}) }} | "
-        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+        "$p = Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
+        f"Where-Object {{ $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains({quoted}) }}; "
+        "$p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; "
+        "$p | ForEach-Object { Wait-Process -Id $_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }"
     )
+
+
+def _profile_processes(profile_dir: Path) -> str:
+    """One line per Edge/Chrome process on the profile, for the log when a launch fails."""
+    if os.name != "nt":
+        return ""
+    needle = "'" + str(profile_dir).lower().replace("'", "''") + "'"
+    script = (
+        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
+        f"Where-Object {{ $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains({needle}) }} | "
+        "ForEach-Object { \"$($_.ProcessId) parent=$($_.ParentProcessId) $($_.CommandLine.Substring(0, [Math]::Min(160, $_.CommandLine.Length)))\" }"
+    )
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        return out.stdout.strip() or "none"
+    except Exception as exc:  # noqa: BLE001 - diagnostics only
+        return f"could not list: {exc}"
 
 
 async def _end_stray_browsers(profile_dir: Path) -> None:
@@ -405,6 +427,26 @@ class ApolloBrowser:
             await self._connect(running)
             return
         chrome = _browser_binary()
+        for attempt in (1, 2):
+            port = await self._launch(chrome)
+            if port is not None:
+                break
+            exit_code = self._chrome_process.poll() if self._chrome_process else None
+            log.warning(
+                "Browser exited right after starting (attempt %s, exit code %s). Processes on the profile: %s",
+                attempt, exit_code, await asyncio.to_thread(_profile_processes, self.settings.profile_dir),
+            )
+            self._chrome_process = None
+        else:
+            await self.close()
+            raise ApolloError(
+                "The browser closed right after starting. Another Edge or Chrome window is using "
+                "Startup Finder's Apollo profile: close it and try again."
+            )
+        await self._connect(port)
+
+    async def _launch(self, chrome: str) -> int | None:
+        """Start the browser on a freed profile; its debug port, or None if it exited first."""
         await _end_stray_browsers(self.settings.profile_dir)
         (self.settings.profile_dir / "DevToolsActivePort").unlink(missing_ok=True)
         args = [
@@ -428,23 +470,15 @@ class ApolloBrowser:
             stderr=subprocess.DEVNULL,
             creationflags=creationflags,
         )
-        port = None
         for _ in range(80):
             port = _active_port(self.settings.profile_dir)
             if port is not None:
-                break
+                return port
             if self._chrome_process.poll() is not None:
-                # Handed to a browser already on this profile that has no debug port.
-                await self.close()
-                raise ApolloError(
-                    "The browser closed right after starting. Another Edge or Chrome window is using "
-                    "Startup Finder's Apollo profile: close it and try again."
-                )
+                return None  # handed to another browser on this profile, or it failed to start
             await asyncio.sleep(0.25)
-        if port is None:
-            await self.close()
-            raise ApolloError("The browser started but its local debugging port did not become ready.")
-        await self._connect(port)
+        await self.close()
+        raise ApolloError("The browser started but its local debugging port did not become ready.")
 
     async def _connect(self, port: int) -> None:
         self._debug_port = port

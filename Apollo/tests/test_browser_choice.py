@@ -90,6 +90,8 @@ def test_plan_wall_seen_on_upgrade_page_or_trial_modal():
 
 def test_stray_browser_script_matches_only_this_profile():
     script = apollo._stray_browser_script(Path(r"C:\Users\O'Neil\Startup Finder\profiles\apollo"))
-    assert "'C:\\Users\\O''Neil\\Startup Finder\\profiles\\apollo'" in script  # quote escaped for PowerShell
+    assert "'c:\\users\\o''neil\\startup finder\\profiles\\apollo'" in script  # quote escaped for PowerShell
     assert "msedge.exe" in script and "chrome.exe" in script
     assert "Stop-Process" in script
+    assert "Wait-Process" in script  # the profile is only free once the processes are gone
+    assert "ToLowerInvariant" in script  # Windows paths compare without case

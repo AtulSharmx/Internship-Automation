@@ -202,7 +202,7 @@ def test_email_input_skips_ledger_companies(tmp_path):
     path = tmp_path / "in.csv"
     written = write_email_input(companies, FakeLedger({"beta.dev": "processed"}), path)
     assert written == 2
-    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    rows = list(csv.DictReader(path.read_text(encoding="utf-8").splitlines()))
     assert [r["domain"] for r in rows] == ["alpha.io", "gamma.ai"]
     assert rows[0]["company_name"] == "Alpha"
     assert rows[0]["wellfound_company_id"] == "alpha"

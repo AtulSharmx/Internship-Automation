@@ -323,11 +323,14 @@ class Pipeline:
             if self._stop_requested:
                 raise self._halt("stopped")
             if state.challenge or state.login_required:
-                message = (
-                    "Sign in to Apollo in the browser window, then press Continue."
-                    if state.login_required
-                    else "Apollo wants you to verify in the browser window, then press Continue."
-                )
+                from apollo_tool.apollo import PLAN_WALL_MESSAGE
+
+                if state.login_required:
+                    message = "Sign in to Apollo in the browser window, then press Continue."
+                elif state.challenge == PLAN_WALL_MESSAGE:
+                    message = PLAN_WALL_MESSAGE
+                else:
+                    message = "Apollo wants you to verify in the browser window, then press Continue."
                 self._state["needs_attention"] = {"site": "apollo", "message": message}
                 await self._notify("needs_attention")
                 self._wake.clear()

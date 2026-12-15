@@ -101,6 +101,48 @@ def _browser_binary() -> str:
     )
 
 
+PLAN_WALL_MESSAGE = (
+    "Apollo is asking you to choose a plan because your trial ended. "
+    "In the Apollo window pick the free plan (View plans), then press Continue."
+)
+
+
+def _plan_wall(url: str, body: str) -> bool:
+    """Apollo's 'trial has ended, pick a plan' page or modal, which blocks every search."""
+    text = body.casefold()
+    return "/settings/plans/upgrade" in url.casefold() or ("trial has ended" in text and "pick a plan" in text)
+
+
+def _stray_browser_script(profile_dir: Path) -> str:
+    """PowerShell that ends Edge/Chrome processes still holding this app-owned profile."""
+    needle = str(profile_dir)  # child processes quote it, so match the bare path
+    quoted = "'" + needle.replace("'", "''") + "'"
+    return (
+        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
+        f"Where-Object {{ $_.CommandLine -and $_.CommandLine.Contains({quoted}) }} | "
+        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+    )
+
+
+async def _end_stray_browsers(profile_dir: Path) -> None:
+    """A browser left on the profile without a debug port can't be driven and makes every
+    new launch hand off to it and exit, so end it. Only this app uses the profile."""
+    if os.name != "nt":
+        return
+
+    def run() -> None:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _stray_browser_script(profile_dir)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+
+    try:
+        await asyncio.to_thread(run)
+    except Exception:  # noqa: BLE001 - the launch below reports a real failure
+        log.warning("could not end stray browsers on %s", profile_dir, exc_info=True)
+
+
 def _active_port(profile_dir: Path) -> int | None:
     """Debug port of a browser already running on this profile, if it still answers.
 
@@ -363,6 +405,7 @@ class ApolloBrowser:
             await self._connect(running)
             return
         chrome = _browser_binary()
+        await _end_stray_browsers(self.settings.profile_dir)
         (self.settings.profile_dir / "DevToolsActivePort").unlink(missing_ok=True)
         args = [
             chrome,
@@ -466,6 +509,9 @@ class ApolloBrowser:
         except Exception:  # noqa: BLE001
             pass
         self._pw = None
+        if browser is not None or process is not None:
+            # Edge can outlive its window and the process we started; make sure the profile is free.
+            await _end_stray_browsers(self.settings.profile_dir)
         log.info("Apollo Chrome closed")
 
     async def _pause(self, low: float | None = None, high: float | None = None) -> None:
@@ -477,6 +523,9 @@ class ApolloBrowser:
 
     async def _check_challenge(self) -> None:
         body = (await self._body()).lower()
+        if _plan_wall(self.page.url, body):
+            path = await self._screenshot("plan")
+            raise ChallengeDetected(PLAN_WALL_MESSAGE, screenshot=path)
         if any(marker in body for marker in CHALLENGE_MARKERS):
             path = await self._screenshot("challenge")
             raise ChallengeDetected(

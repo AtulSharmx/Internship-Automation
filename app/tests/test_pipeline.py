@@ -59,6 +59,7 @@ class FakeEmails:
         self.tmp = tmp
         self.calls = []
         self.challenge_once = False
+        self.challenge_text = "Apollo verification"
         self.hold = False
         self.stopped = False
         self.browser_closed = False
@@ -74,7 +75,7 @@ class FakeEmails:
         self.calls.append((Path(path), limit, dry_run, hide_browser))
         out = self.tmp / f"emails_{len(self.calls)}.xlsx"
         out.write_text("x")
-        challenge = "Apollo verification" if self.challenge_once and len(self.calls) == 1 else ""
+        challenge = self.challenge_text if self.challenge_once and len(self.calls) == 1 else ""
         self.state = SimpleNamespace(output_path=str(out), challenge=challenge, login_required=False,
                                      phase="stopped" if challenge else "done", last_error="",
                                      verified=1, guessed=2, credits=1)
@@ -291,6 +292,23 @@ def test_apollo_challenge_sets_needs_attention(env):
     assert len(env.emails.calls) == 2
     assert env.emails.calls[0][0] == env.emails.calls[1][0]  # same input file again
     assert status["stage"] == "done"
+
+
+def test_apollo_plan_page_tells_user_to_pick_a_plan(env):
+    from apollo_tool.apollo import PLAN_WALL_MESSAGE
+
+    env.emails.challenge_once = True
+    env.emails.challenge_text = PLAN_WALL_MESSAGE
+
+    async def go():
+        p = env.build()
+        await p.start(new_startups=5, find_emails=True, credits=2)
+        attention = await wait_attention(p)
+        await p.stop()
+        return attention
+
+    attention = asyncio.run(go())
+    assert attention["needs_attention"]["message"] == PLAN_WALL_MESSAGE
 
 
 def test_start_refused_while_running(env):

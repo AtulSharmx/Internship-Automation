@@ -79,3 +79,17 @@ def test_active_port_missing_or_dead_is_none(tmp_path):
     assert apollo._active_port(tmp_path) is None
     (tmp_path / "DevToolsActivePort").write_text("1\n")
     assert apollo._active_port(tmp_path) is None
+
+
+def test_plan_wall_seen_on_upgrade_page_or_trial_modal():
+    assert apollo._plan_wall("https://app.apollo.io/#/settings/plans/upgrade", "")
+    body = "Your Professional trial has ended\nKeep the workflows you built during your trial. Pick a plan, cancel anytime."
+    assert apollo._plan_wall("https://app.apollo.io/#/people", body)
+    assert not apollo._plan_wall("https://app.apollo.io/#/people", "People  Companies  Lists")
+
+
+def test_stray_browser_script_matches_only_this_profile():
+    script = apollo._stray_browser_script(Path(r"C:\Users\O'Neil\Startup Finder\profiles\apollo"))
+    assert "'C:\\Users\\O''Neil\\Startup Finder\\profiles\\apollo'" in script  # quote escaped for PowerShell
+    assert "msedge.exe" in script and "chrome.exe" in script
+    assert "Stop-Process" in script

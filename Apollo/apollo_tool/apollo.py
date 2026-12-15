@@ -474,9 +474,13 @@ class ApolloBrowser:
             port = _active_port(self.settings.profile_dir)
             if port is not None:
                 return port
-            if self._chrome_process.poll() is not None:
-                return None  # handed to another browser on this profile, or it failed to start
+            # Edge's launcher may hand the window to a child process and exit with 0, so a
+            # clean exit is not a failure: keep waiting for the port. Only an error code is.
+            if self._chrome_process.poll() not in (None, 0):
+                return None
             await asyncio.sleep(0.25)
+        if self._chrome_process.poll() == 0:
+            return None  # handed to a browser on this profile that never opened a debug port
         await self.close()
         raise ApolloError("The browser started but its local debugging port did not become ready.")
 

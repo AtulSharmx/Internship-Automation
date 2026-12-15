@@ -95,3 +95,30 @@ def test_stray_browser_script_matches_only_this_profile():
     assert "Stop-Process" in script
     assert "Wait-Process" in script  # the profile is only free once the processes are gone
     assert "ToLowerInvariant" in script  # Windows paths compare without case
+
+
+class _Launcher:
+    """Edge's launcher: hands the window to a child process and exits with code 0."""
+
+    pid = 1
+
+    def poll(self):
+        return 0
+
+
+def test_launcher_that_exits_cleanly_is_not_a_failed_start(monkeypatch, tmp_path):
+    ports = iter([None, None, None, 61234])
+    monkeypatch.setattr(apollo, "_active_port", lambda _profile: next(ports))
+    monkeypatch.setattr(apollo.subprocess, "Popen", lambda *a, **k: _Launcher())
+
+    async def nothing(*_a):
+        return None
+
+    monkeypatch.setattr(apollo, "_end_stray_browsers", nothing)
+    monkeypatch.setattr(apollo.asyncio, "sleep", nothing)
+    browser = apollo.ApolloBrowser.__new__(apollo.ApolloBrowser)
+    browser.settings = type("S", (), {"profile_dir": tmp_path})()
+
+    import asyncio
+
+    assert asyncio.run(browser._launch("msedge.exe")) == 61234

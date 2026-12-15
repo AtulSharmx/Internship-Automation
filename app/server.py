@@ -22,6 +22,7 @@ from .logins import SITES
 from .paths import AppPaths
 from .runlog import RunLog
 from .settings import AppSettings, save_settings
+from .telegram import TelegramClient, TelegramError, detect_chat_id
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -40,7 +41,7 @@ class AppContext:
     emails: Any
     settings: AppSettings
     on_settings_saved: Callable[[AppSettings], None] = lambda _s: None
-    telegram: Any = None
+    telegram_client: Callable[[str], Any] = TelegramClient
 
 
 class RunRequest(BaseModel):
@@ -61,6 +62,7 @@ class ResetRequest(BaseModel):
 
 class TokenRequest(BaseModel):
     token: str = Field(default="", max_length=200)
+    wait_seconds: int = Field(default=60, ge=1, le=120)
 
 
 def open_path(path: Path) -> None:
@@ -331,6 +333,37 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     async def login_close(site: str) -> dict:
         await ctx.logins.close(known_site(site))
         return {"ok": True}
+
+    # ------------------------------------------------------------ telegram
+    def bot_token(request: TokenRequest) -> str:
+        token = request.token.strip()
+        if token in ("", "set"):
+            token = ctx.settings.telegram_token
+        if not token:
+            raise HTTPException(status_code=400, detail="Paste the bot token from @BotFather first.")
+        return token
+
+    @app.post("/api/telegram/test")
+    async def telegram_test(request: TokenRequest) -> dict:
+        client = ctx.telegram_client(bot_token(request))
+        try:
+            me = await client.get_me()
+        except TelegramError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        finally:
+            await client.close()
+        return {"ok": True, "username": me.get("username", "")}
+
+    @app.post("/api/telegram/detect")
+    async def telegram_detect(request: TokenRequest) -> dict:
+        client = ctx.telegram_client(bot_token(request))
+        try:
+            chat_id = await detect_chat_id(client, wait_seconds=request.wait_seconds)
+        except TelegramError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        finally:
+            await client.close()
+        return {"chat_id": chat_id}
 
     # ------------------------------------------------------------ recovery
     @app.post("/api/reset-company")

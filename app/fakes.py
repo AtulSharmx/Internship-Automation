@@ -132,7 +132,8 @@ class DevEmails:
         return self._task is not None and not self._task.done()
 
     async def start(self, path, limit, dry_run, hide_browser=True):
-        rows = list(csv.DictReader(Path(path).open(encoding="utf-8")))[:limit]
+        with Path(path).open(encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))[:limit]
         self.state = self._fresh()
         self.state.phase, self.state.running, self.state.planned = "running", True, len(rows)
         self._stop = False

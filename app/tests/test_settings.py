@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -96,3 +97,8 @@ def test_paths_live_under_home(paths, app_home):
     assert paths.home == app_home
     assert paths.apollo_db.is_relative_to(app_home)
     assert paths.wellfound_profile.is_dir()
+
+
+def test_moved_data_folder_also_keeps_excel_files_out_of_documents(app_home):
+    # Dev and smoke runs set STARTUP_FINDER_HOME; their Excel files must not land in the user's real folder.
+    assert Path(AppSettings().exports_dir) == app_home / "Excel"

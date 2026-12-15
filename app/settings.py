@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
 
 from . import APP_NAME
 from .dpapi import protect, unprotect
@@ -28,6 +30,9 @@ BROWSERS = ("msedge", "chrome")
 
 
 def _default_exports() -> str:
+    moved = os.getenv("STARTUP_FINDER_HOME", "").strip()
+    if moved:  # a moved data folder (dev, tests) keeps its Excel files with it
+        return str(Path(moved) / "Excel")
     return str(documents_dir() / APP_NAME)
 
 

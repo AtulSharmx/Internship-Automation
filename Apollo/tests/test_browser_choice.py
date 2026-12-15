@@ -46,3 +46,36 @@ def test_none_found_raises_apollo_error(installed, monkeypatch):
     monkeypatch.setenv("APOLLO_BROWSER", "msedge")
     with pytest.raises(ApolloError, match="Neither Microsoft Edge nor Google Chrome"):
         _browser_binary()
+
+
+
+@pytest.fixture
+def debug_server():
+    """A stand-in for a browser already running on the profile with debugging on."""
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200 if self.path == "/json/version" else 404)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server.server_address[1]
+    server.shutdown()
+
+
+def test_active_port_read_from_profile(tmp_path, debug_server):
+    (tmp_path / "DevToolsActivePort").write_text(f"{debug_server}\n/devtools/browser/x\n")
+    assert apollo._active_port(tmp_path) == debug_server
+
+
+def test_active_port_missing_or_dead_is_none(tmp_path):
+    assert apollo._active_port(tmp_path) is None
+    (tmp_path / "DevToolsActivePort").write_text("1\n")
+    assert apollo._active_port(tmp_path) is None

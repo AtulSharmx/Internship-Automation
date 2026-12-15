@@ -332,6 +332,8 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             signed_in = await ctx.logins.check(site)
         except ValueError as exc:
             raise conflict(exc) from exc
+        except Exception as exc:  # noqa: BLE001 - browser failed to start or a verification page showed
+            raise HTTPException(status_code=409, detail=f"Could not check the sign-in: {exc}") from exc
         if signed_in:
             write_setup(ctx.paths, **{site: True})
         return {"signed_in": signed_in}

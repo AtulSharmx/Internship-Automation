@@ -24,6 +24,16 @@ class FakePage:
         self.url = url
         self.signed_in = signed_in
         self.visited = []
+        self.closed = False
+
+    def is_closed(self):
+        return self.closed
+
+    async def wait_for_timeout(self, _ms):
+        return None
+
+    async def bring_to_front(self):
+        return None
 
     async def goto(self, url, **_):
         self.visited.append(url)
@@ -57,6 +67,7 @@ class FakeApollo:
     def __init__(self, signed_in):
         self.signed_in = signed_in
         self.closed = False
+        self.is_open = True
 
     async def start(self):
         return None
@@ -132,10 +143,47 @@ def test_apollo_check_follows_ensure_logged_in():
     assert asyncio.run(go(h_out)) is False
 
 
-def test_check_without_open_window_is_error():
-    h, _, _ = helper()
-    with pytest.raises(ValueError, match="Open the sign-in window first"):
-        asyncio.run(h.check("apollo"))
+def test_check_without_open_window_uses_saved_profile():
+    # The user may sign in, close the window, then press the button: the profile keeps the login.
+    h, _, made = helper(apollo=FakeApollo(True))
+    assert asyncio.run(h.check("apollo")) is True
+    assert "apollo" in made
+
+
+def test_wellfound_check_after_user_closed_window_reopens_profile():
+    page = FakePage("https://wellfound.com/jobs", signed_in=True)
+    h, _, made = helper(page)
+
+    async def go():
+        await h.open("wellfound")
+        first = made["wellfound"]
+        page.closed = True  # the user closed the window
+        fresh = FakePage("about:blank", signed_in=True)
+        h._factories["wellfound"] = lambda: FakeCollector(fresh)
+        result = await h.check("wellfound")
+        return first, fresh, result
+
+    first, fresh, result = asyncio.run(go())
+    assert first.closed
+    assert result is True
+    assert fresh.visited == ["https://wellfound.com/jobs"]
+
+
+def test_apollo_open_after_user_closed_window_starts_again():
+    h, _, made = helper(apollo=FakeApollo(False))
+
+    async def go():
+        await h.open("apollo")
+        first = made["apollo"]
+        first.is_open = False  # the user closed the window
+        second = FakeApollo(False)
+        h._factories["apollo"] = lambda: second
+        await h.open("apollo")
+        return first, h._open["apollo"]
+
+    first, second = asyncio.run(go())
+    assert first.closed
+    assert second is not first
 
 
 def test_unknown_site_rejected():

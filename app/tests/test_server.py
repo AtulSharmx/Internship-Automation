@@ -229,6 +229,16 @@ def test_login_open_and_check_records_setup(client, ctx):
     assert client.get("/api/status").json()["setup"]["apollo"] is True
 
 
+def test_login_check_browser_failure_is_409_with_reason(client, ctx):
+    async def broken(site):
+        raise RuntimeError("Apollo showed a verification screen.")
+
+    ctx.logins.check = broken
+    response = client.post("/api/login/apollo/check")
+    assert response.status_code == 409
+    assert "verification screen" in response.json()["detail"]
+
+
 def test_login_open_while_running_is_409(client, ctx):
     ctx.pipeline.running = True
     assert client.post("/api/login/wellfound/open").status_code == 409

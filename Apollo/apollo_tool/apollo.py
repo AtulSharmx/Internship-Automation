@@ -12,7 +12,6 @@ import os
 import random
 import re
 import shutil
-import socket
 import subprocess
 import time
 import urllib.request
@@ -102,10 +101,17 @@ def _browser_binary() -> str:
     )
 
 
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+def _active_port(profile_dir: Path) -> int | None:
+    """Debug port of a browser already running on this profile, if it still answers.
+
+    Edge/Chrome hand a second launch on the same profile to the running one and exit,
+    so a window left open by an earlier start has to be reused, not fought."""
+    try:
+        port = int((profile_dir / "DevToolsActivePort").read_text(encoding="utf-8").split()[0])
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1) as response:
+            return port if response.status == 200 else None
+    except Exception:  # noqa: BLE001 - no file, stale port, or nothing listening
+        return None
 
 
 @dataclass
@@ -351,12 +357,19 @@ class ApolloBrowser:
             await self.close()
 
         self.settings.profile_dir.mkdir(parents=True, exist_ok=True)
+        running = _active_port(self.settings.profile_dir)
+        if running is not None:
+            log.info("Reusing the browser already open on the Apollo profile (debug port %s)", running)
+            await self._connect(running)
+            return
         chrome = _browser_binary()
-        port = _free_port()
+        (self.settings.profile_dir / "DevToolsActivePort").unlink(missing_ok=True)
         args = [
             chrome,
             f"--user-data-dir={self.settings.profile_dir}",
-            f"--remote-debugging-port={port}",
+            # Port 0: the browser picks one and writes it to DevToolsActivePort, so a window
+            # left over from an earlier start can always be found and reused.
+            "--remote-debugging-port=0",
             "--remote-allow-origins=*",
             "--no-first-run",
             "--no-default-browser-check",
@@ -372,27 +385,27 @@ class ApolloBrowser:
             stderr=subprocess.DEVNULL,
             creationflags=creationflags,
         )
-        self._debug_port = port
-        endpoint = f"http://127.0.0.1:{port}"
-        ready = False
+        port = None
         for _ in range(80):
+            port = _active_port(self.settings.profile_dir)
+            if port is not None:
+                break
             if self._chrome_process.poll() is not None:
+                # Handed to a browser already on this profile that has no debug port.
                 await self.close()
                 raise ApolloError(
-                    "Chrome exited while starting. Close any Chrome window using the apollo_profile folder and try again."
+                    "The browser closed right after starting. Another Edge or Chrome window is using "
+                    "Startup Finder's Apollo profile: close it and try again."
                 )
-            try:
-                with urllib.request.urlopen(endpoint + "/json/version", timeout=1) as response:
-                    if response.status == 200:
-                        ready = True
-                        break
-            except Exception:  # noqa: BLE001
-                pass
             await asyncio.sleep(0.25)
-        if not ready:
+        if port is None:
             await self.close()
-            raise ApolloError("Chrome started but the local debugging port did not become ready.")
+            raise ApolloError("The browser started but its local debugging port did not become ready.")
+        await self._connect(port)
 
+    async def _connect(self, port: int) -> None:
+        self._debug_port = port
+        endpoint = f"http://127.0.0.1:{port}"
         self._pw = await async_playwright().start()
         try:
             self._browser = await self._pw.chromium.connect_over_cdp(endpoint)
@@ -418,6 +431,12 @@ class ApolloBrowser:
     async def close(self) -> None:
         browser = self._browser
         process = self._chrome_process
+        if browser and process is None:
+            try:  # a reused browser has no process of ours to end; ask it to quit
+                session = await browser.new_browser_cdp_session()
+                await session.send("Browser.close")
+            except Exception:  # noqa: BLE001 - it may already be gone
+                pass
         if browser:
             try:
                 await browser.close()

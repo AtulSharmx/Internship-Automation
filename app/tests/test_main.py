@@ -2,7 +2,7 @@ import asyncio
 import socket
 from pathlib import Path
 
-from app.main import build_context, free_port, release_instance, single_instance
+from app.main import build_context, free_port, prune_diagnostics, release_instance, single_instance
 from app.paths import AppPaths
 from app.settings import AppSettings
 
@@ -63,3 +63,15 @@ def test_settings_saved_reconfigures_engines(tmp_path):
         assert ctx.emails.browser.settings.exports_dir == tmp_path / "b"
     finally:
         ctx.store.close()
+
+
+def test_old_screenshots_and_page_dumps_are_removed(tmp_path):
+    # Apollo saves a screenshot per revealed email; they hold people's details and must not pile up forever.
+    import os, time
+    old = time.time() - 31 * 86400
+    for name in ("revealed_1.png", "challenge_1.html", "app.log.1"):
+        (tmp_path / name).write_text("x")
+        os.utime(tmp_path / name, (old, old))
+    (tmp_path / "revealed_2.png").write_text("x")
+    prune_diagnostics(tmp_path, days=30)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["app.log.1", "revealed_2.png"]

@@ -80,6 +80,17 @@ def setup_logging(paths: AppPaths, get_secrets) -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
+def prune_diagnostics(folder: Path, days: int = 30) -> None:
+    """Drop old Apollo screenshots and page dumps; they show people's names and emails."""
+    cutoff = time.time() - days * 86400
+    for path in [*folder.glob("*.png"), *folder.glob("*.html")]:
+        try:
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
+        except OSError as exc:
+            log.warning("Could not remove old diagnostic file %s: %s", path.name, exc)
+
+
 def build_context(paths: AppPaths, settings: AppSettings, *, fake: bool = False, fake_speed: float = 0.6):
     """Wire engines, pipeline, Telegram and the API context together."""
     set_apollo_env(paths, settings)
@@ -176,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     token = secrets.token_urlsafe(24)
     setup_logging(paths, lambda: [token, ctx.settings.telegram_token])
     log.info("starting %s (fake engines: %s)", APP_NAME, fake)
+    prune_diagnostics(paths.logs)
 
     from .server import build_app
 

@@ -42,6 +42,7 @@ class AppContext:
     settings: AppSettings
     on_settings_saved: Callable[[AppSettings], None] = lambda _s: None
     telegram_client: Callable[[str], Any] = TelegramClient
+    quit: Callable[[], None] = lambda: None
 
 
 class RunRequest(BaseModel):
@@ -196,6 +197,12 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             return await ctx.pipeline.start_from_file(target, credits)
         except ValueError as exc:
             raise conflict(exc) from exc
+
+    @app.post("/api/quit")
+    async def quit_app() -> dict:
+        # The window asked the user first; closing it runs the normal shutdown.
+        ctx.quit()
+        return {"ok": True}
 
     @app.post("/api/stop")
     async def stop() -> dict:

@@ -250,3 +250,10 @@ def test_reset_requires_confirm(client, ctx):
     assert ctx.ledger.reset == []
     assert client.post("/api/reset-company", json={"domain": "https://Alpha.io/", "confirm": "RESET"}).status_code == 200
     assert ctx.ledger.reset == ["alpha.io"]
+
+
+def test_quit_calls_context_quit(client, ctx):
+    calls = []
+    ctx.quit = lambda: calls.append(1)
+    assert client.post("/api/quit").status_code == 200
+    assert calls == [1]

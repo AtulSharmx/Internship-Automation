@@ -390,3 +390,34 @@ def test_write_output_fills_blanks_and_formats(tmp_path):
     assert "Pattern guesses (high confidence)" in flat
     assert "1" in flat
     assert "Credits spent" in flat
+
+
+def test_write_output_never_turns_scraped_text_into_formulas(tmp_path):
+    # A startup can name itself "=HYPERLINK(...)"; Excel must show that as text, not run it.
+    path = tmp_path / "input.csv"
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["company_name", "website", "niche"])
+        writer.writerow(['=HYPERLINK("http://evil.example","Open")', "https://acme.io", "+cmd|' /C calc'!A0"])
+    source = read_input(path)
+    result = CompanyResult(
+        domain="acme.io",
+        company_name='=HYPERLINK("http://evil.example","Open")',
+        wellfound_company_id="",
+        status="processed",
+        email="hi@acme.io",
+        email_source="verified",
+        notes="-2+3",
+    )
+    output = write_output(source, [result], tmp_path / "output.xlsx")
+    wb = load_workbook(output)
+    formulas = [
+        (ws.title, cell.coordinate, cell.value)
+        for ws in wb.worksheets
+        for row in ws.iter_rows()
+        for cell in row
+        if cell.data_type == "f"
+    ]
+    assert formulas == []
+    texts = {cell.value for ws in wb.worksheets for row in ws.iter_rows() for cell in row}
+    assert '=HYPERLINK("http://evil.example","Open")' in texts

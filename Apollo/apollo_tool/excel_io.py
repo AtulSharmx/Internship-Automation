@@ -1192,6 +1192,14 @@ def write_output(
         "pattern guesses; grey = no email. See the Run summary sheet for details."
     )
 
+    # openpyxl stores any text starting with "=" as a formula; this file never writes formulas, so
+    # scraped names like '=HYPERLINK(...)' must stay plain text instead of running in Excel.
+    for sheet in wb.worksheets:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if cell.data_type == "f":
+                    cell.data_type = "s"
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = output_path.with_name(output_path.stem + ".tmp" + output_path.suffix)
     wb.save(temp_path)

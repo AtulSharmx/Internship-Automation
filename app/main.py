@@ -220,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
     import webview
 
     window = webview.create_window(APP_NAME, f"{url}/#{token}", width=1180, height=780, min_size=(960, 640),
-                                   background_color="#F6F5F2", text_select=True)
+                                   background_color="#F2F4F1", text_select=True)
     allow_close = threading.Event()
 
     def on_closing():

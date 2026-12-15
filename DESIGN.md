@@ -1,46 +1,52 @@
 # Design
 
-Startup Finder looks like a calm sorting office: envelope paper, a steel sorting rack, and one franking-ink colour. A run is outgoing post that gets checked and franked once, never twice.
+Startup Finder looks like a surveyor's field book: a green cloth cover, pale ruled pages, one ink green and the book's red margin rule. A run is a survey; every startup is a station recorded once and never surveyed twice.
 
 Source of truth: `app/ui/app.css` (tokens in `:root`, dark values in the `prefers-color-scheme: dark` block).
 
-## Colour (restrained: neutrals plus one accent)
+## Colour (restrained: neutrals, one green, one red for "act here")
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--paper` | #F6F7F9 | #14171C | Page ground |
-| `--sheet` | #FFFFFF | #1B1F26 | Inputs, tables, meter strip |
-| `--rack` | #E9ECF0 | #101317 | Left rail, notices |
-| `--rule` / `--rule-strong` | #D6DBE2 / #B9C0CA | #2B313B / #3B4350 | Hairlines, control borders |
-| `--ink` / `--ink-2` | #1A1E25 / #566070 | #E6E9EE / #98A1AF | Text, secondary text |
-| `--frank` | #C2185B | #FF5C8D | The only accent: primary buttons, credits register, done marks, attention |
-| `--airmail` | #1D4CA3 | #86A8F2 | Links, focus, the active stage |
-| `--ok` | #1F6B45 | #6FCB9C | Success text only |
+| `--paper` | #F2F4F1 | #0F1412 | Page ground, the active nav tab |
+| `--sheet` | #FFFFFF | #161E1B | Run bar, run sheet, tables, inputs |
+| `--cover` / `--cover-2` | #173A2F / #1F4A3C | #12291F / #1A3A2E | Left rail and its hover |
+| `--cover-ink` / `--cover-ink-2` | #EAF1ED / #A3BBB0 | #E2EBE6 / #8FA69B | Rail text |
+| `--rule` / `--rule-strong` | #DCE2DD / #B7C2BA | #25312C / #38463F | Hairlines, control borders, tape graduations |
+| `--ink` / `--ink-2` | #17201C / #55625B | #E3EAE6 / #98A79F | Text, secondary text |
+| `--accent` | #1D6B50 | #5DBE97 | Primary buttons, progress tape, done ticks, credit register, links, focus |
+| `--accent-wash` | #E3EFE8 | #16302A | Credit register panel, resume banner |
+| `--mark` / `--mark-wash` | #B23A28 / #F8E7E2 | #FF8B73 / #351914 | Errors, attention, and (at 55%) the red margin rule |
 
-All text pairs pass WCAG AA (checked: lowest is `--frank` on `--paper`, 5.48:1).
+All text pairs pass WCAG AA; the lowest is `--mark` on `--paper` at about 5.3:1. Green is the only action colour; red never decorates, it means "you need to act" (plus the thin margin rule it comes from).
 
 ## Type
 
-- Segoe UI Variable (Text for UI, Display for headings). One family; no web fonts, the app runs offline.
-- Bahnschrift for numbers only: counts, the credit register, the postmark date, number inputs. It reads like a meter's digits.
-- Fixed rem scale: 0.8125 / 0.875 (body) / 1 / 1.25 / 1.625rem. Sentence case everywhere, no all-caps labels except the postmark ring text, which is a stamp.
+- Segoe UI Variable (Text for UI, Display for headings). No web fonts; the app runs offline.
+- Bahnschrift for figures only: counts, dates, times, the credit register and number inputs, always tabular.
+- Rem scale 0.8125 / 0.875 (body) / 1 / 1.25 / 1.625rem. Sentence case everywhere; no all-caps labels, no eyebrows.
 
 ## Shape and depth
 
-- Radii: 6px controls, 10px panels. No pills.
-- One elevation: the selected rail item and toasts carry a soft shadow; panels use a hairline border instead. Never both.
-- The meter strip has a perforated top edge (CSS mask), its one decorative device.
+- Radii 4px controls, 8px panels. No pills.
+- Panels use a 1px hairline border on `--sheet`; only toasts and the dialog carry a shadow.
+- Every rule is 1px. The tape fill is the only thick line (4px).
 
-## Signature: the meter strip (Home)
+## Signature: the run sheet (Home)
 
-Postmark ring (date + run state) on the left, four fixed stage cells (Find startups, Check websites, Find emails, Excel file), credit register on the right. Cells never reflow during a run; only their text and a 3px airmail progress line change. When the run finishes, wavy cancel lines wipe across the postmark in franking ink. Below 1100px the register drops under the strip and the stages go 2x2.
+A white ruled sheet: a header line (This run, date, state dot that pulses while working), four station rows and a credit register panel on the right. Each row holds the station number behind the red margin rule, the stage name, its figures and a graduated tape (ticks every tenth, longer mark at half) that fills in green. A finished station's number becomes a green tick. A row that needs the person turns red-washed. Rows never reflow during a run. Below 1100px the register moves under the rows; below 860px each row stacks name over figures.
+
+## Shell
+
+The rail is the book's cover in `--cover`; the open view is a page-coloured tab cut into the page (rounded only on its left). Brand mark: a survey station (triangle with a centre point), also the app icon (`app/ui/icon.svg`, `app/ui/icon.ico`, green tile with a white mark).
 
 ## States
 
-- Attention: a franking-wash banner with a border holds until the user acts. It says which site, what to do there, and offers Show window + Continue.
-- Every button disables while its request is in flight. Errors show the server's own message in plain text.
-- Empty tables explain how to fill them. Motion is limited to 150-250ms state transitions and the running postmark ring; `prefers-reduced-motion` turns all of it off.
+- Attention: a red-wash banner with a 1px red border holds until the user acts; it says which site, what to do, and offers Show window + Continue.
+- Every button disables while its request is in flight. Errors show the server's own message.
+- First run: a ruled checklist with the same red margin; each site offers "I'm already signed in" and "Open <site>".
+- Motion: 150-250ms state transitions, the tape fill (clip-path, 600ms) and the working dot. `prefers-reduced-motion` turns all of it off.
 
 ## Layout
 
-Left rail (216px; 64px icon rail under 860px) and one main column, max 1080px, left-aligned. Settings use a two-column label/control grid in fieldset groups with a sticky save bar.
+Rail 220px (64px icon rail under 860px) and one main column, max 1100px, left-aligned. Settings use a label/control grid in fieldset groups separated by hairlines, with a sticky save bar.

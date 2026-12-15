@@ -636,7 +636,21 @@ function renderSetupStep(step, phase, message = "") {
   if (phase === "idle") {
     const open = el("button", { className: "btn", type: "button", textContent: `Open ${SITE_NAME[site]}` });
     open.addEventListener("click", () => signIn(site, open, () => renderSetupStep(step, "open")));
-    box.replaceChildren(open);
+    // The sign-in lives in the app's own browser profile, so this checks it straight away.
+    const already = el("button", { className: "btn btn-quiet", type: "button", textContent: "I'm already signed in" });
+    already.addEventListener("click", () => busy(already, async () => {
+      try {
+        const { signed_in } = await api("POST", `/api/login/${site}/check`);
+        if (signed_in) {
+          await api("POST", `/api/login/${site}/close`);
+          renderSetupStep(step, "done");
+        } else {
+          renderSetupStep(step, "open", `Not signed in yet. Sign in to ${SITE_NAME[site]} in the window that opened, then press I have signed in.`);
+        }
+      } catch (err) { renderSetupStep(step, "idle", err.message); }
+    }));
+    box.replaceChildren(already, open);
+    if (message) box.prepend(el("p", { className: "inline-status is-bad", textContent: message }));
     return;
   }
   const check = el("button", { className: "btn btn-primary", type: "button", textContent: "I have signed in" });

@@ -10,21 +10,20 @@ related_targets: ["app/ui/app.css","app/ui/app.js"]
 Mode: Operate. One window, four views (Home, Startups, Runs, Settings) plus a first-run checklist.
 Audience/job: internship seekers who press Start, glance back during a long run, then open the Excel.
 Constraints: plain HTML/CSS/JS, no build step, Edge WebView2, keyboard operable, light and dark from Windows.
-Owner preference: no option menus; Claude picked the direction (decision page skipped at the owner's instruction).
+Owner preference: no option menus; Claude picks the direction. Owner rejected the earlier pink "post office" look as unprofessional and AI-looking (2026-12-15) and asked for a professional theme colour.
 
 ## Direction contract
 
-THESIS: The run is outgoing post. Startups are addressed, checked and franked once, never twice; the app is a calm sorting office, not a dashboard of tiles and metrics.
+THESIS: A run is a survey: each startup is a station, recorded once in a field book and never surveyed twice. The app is a working field book, not a dashboard of tiles.
 
-OWN-WORLD: Cool envelope-white paper ground (dark: night sorting-room slate), steel-grey sorting-rack sidebar, franking-meter fluorescent red-pink as the only accent (primary action, the meter impression, credits), airmail blue for information and links. Segoe UI Variable for all UI; Bahnschrift (meter-register digits) only for counts and the credit register. Hairline rules, 6-10px radii, perforation edge on the meter strip.
+OWN-WORLD: Cloth-cover green rail (#173A2F; dark #12291F) with the open view cut as a page tab; pale field-page ground (#F2F4F1; dark #0F1412) and white ruled sheets; one ink green (#1D6B50; dark #5DBE97) for action, progress and credits; the field book's red rule (#B23A28) only for the station margin and "act here". Segoe UI Variable for UI, Bahnschrift for figures. Hairline rules, 4-8px radii.
 
-STORY: Press Start; watch four plain stages progress; if a site needs you, one sentence says where and what; the finished run shows its Excel with one click. The credit register makes "never paid twice" visible.
+STORY: Press Start; read four ruled stage rows whose graduated tapes fill; if a site needs you, the row and a banner turn red with one sentence; the finished run offers its Excel in one click while the credit register shows nothing was paid twice.
 
-FIRST VIEWPORT: Left rail with app name and four views. Main column: one sentence heading, two inputs (new startups, credits) and the red Start button on one line; below, a wide meter strip: postmark ring with today's date and run state at left, four stage slots across, credit register at right. Live log below in a quiet list.
+FIRST VIEWPORT: Green rail left with brand station mark and four views. Main: heading, a white run bar (two figures, emails checkbox, green Start right). Below, the run sheet: header line (This run, date, state dot), four station rows (number behind a red margin rule, name, detail, graduated tape), credit register panel right. Activity log under it.
 
-FORM: candidate 3 of 7 (post office mail room and franking meter); seed key 967a52b4.
-Raise (from split-flap board): stage slots are fixed cells whose text updates in place; nothing reflows during a run.
-Raise (from gate board): an attention state holds its colour until the user acts.
-Raise (from terminal wayfinding): when the app needs the person, the single next action is the largest thing on screen.
+FORM: candidate 4 of 7 (surveyor's field book); seed key b645264f. Decision page skipped at the owner's standing instruction.
+Raise (from rw-centre-rail-reference-setting): every rule drawn at one device pixel; states are printed marks (tick, red wash), not glows.
+Raise (from ikeda-datamatics): figures are always tabular, in one figure face.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

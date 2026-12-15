@@ -799,10 +799,7 @@ class ScanManager:
             web_rows = self.store.unverified_web_companies(limit=settings.max_profiles)
 
         new_budget = settings.max_profiles
-        if job.mode == MODE_NEW_RETRY:
-            retry_budget = max(1, settings.max_profiles // 2)
-            new_budget = max(0, settings.max_profiles - retry_budget)
-        elif job.mode == MODE_RETRY:
+        if job.mode == MODE_RETRY:
             new_budget = 0
 
         if job.mode in (MODE_RETRY, MODE_NEW_RETRY):
@@ -810,6 +807,8 @@ class ScanManager:
             candidates.extend(("verify", row) for row in web_rows)
             if job.mode == MODE_NEW_RETRY:
                 retry_budget = min(len(candidates), max(1, settings.max_profiles // 2))
+                # Whatever retries do not use goes to new startups.
+                new_budget = max(0, settings.max_profiles - retry_budget)
             else:
                 retry_budget = min(len(candidates), settings.max_profiles)
             for kind, row in candidates[:retry_budget]:

@@ -32,6 +32,7 @@ from startup_agent.jobs import (
     JOB_STOPPED,
     JOB_STOPPING,
     MODE_NEW,
+    MODE_NEW_RETRY,
     MODE_RETRY,
     JobBusy,
     JobError,
@@ -518,6 +519,17 @@ class JobLifecycleTests(ScanManagerTestCase):
         # The original discovery date is kept.
         company = self.store.list_companies(limit=1)[0]
         self.assertTrue(company.discovered_at)
+
+    async def test_unused_retry_budget_goes_to_new_startups(self) -> None:
+        # The app's normal mode. With nothing to retry, a one-startup run must
+        # still look for one new startup instead of finishing empty.
+        card = _card("Alpha", "1-10 Employees")
+        self.cards = [card]
+        self.profiles = {card.profile_url: _profile("Alpha", website="https://alpha.test")}
+        job = await self.jobs.start(MODE_NEW_RETRY, max_profiles=1)
+        snapshot = await self.wait_for_status(job.job_id, {JOB_COMPLETED, JOB_FAILED})
+        self.assertEqual(snapshot["discovered"], 1)
+        self.assertEqual(snapshot["new_verified"], 1)
 
     async def test_retry_only_touches_incomplete_records(self) -> None:
         card = _card("Alpha", "1-10 Employees")

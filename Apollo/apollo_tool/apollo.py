@@ -27,6 +27,7 @@ from .names import looks_masked
 
 log = logging.getLogger(__name__)
 
+CHALLENGE_FRAME_HOST = "challenges.cloudflare.com"
 CHALLENGE_MARKERS = (
     "verify you are human",
     "security check",
@@ -559,12 +560,27 @@ class ApolloBrowser:
         assert self.page is not None
         return await self.page.evaluate("document.body ? document.body.innerText : ''")
 
+    async def _challenge_frame_visible(self) -> bool:
+        """Cloudflare draws its "Verify you are human" box in its own iframe, so the page text never shows it."""
+        assert self.page is not None
+        for frame in self.page.frames:
+            if CHALLENGE_FRAME_HOST not in (frame.url or ""):
+                continue
+            try:
+                element = await frame.frame_element()
+                box = await element.bounding_box()
+            except Exception:  # noqa: BLE001 - a frame can detach while we look
+                continue
+            if box and box.get("width", 0) > 0 and box.get("height", 0) > 0:
+                return True
+        return False
+
     async def _check_challenge(self) -> None:
         body = (await self._body()).lower()
         if _plan_wall(self.page.url, body):
             path = await self._screenshot("plan")
             raise ChallengeDetected(PLAN_WALL_MESSAGE, screenshot=path)
-        if any(marker in body for marker in CHALLENGE_MARKERS):
+        if any(marker in body for marker in CHALLENGE_MARKERS) or await self._challenge_frame_visible():
             path = await self._screenshot("challenge")
             raise ChallengeDetected(
                 "Apollo showed a verification/challenge screen. The browser was left open.",
@@ -660,8 +676,10 @@ class ApolloBrowser:
                 }""",
                 timeout=35_000,
             )
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:  # noqa: BLE001 - a timeout, or the page navigated away
+            # Never read a page that did not load as "no people": that would mark the company done for good.
+            await self._check_challenge()
+            raise ApolloError("Apollo's search results did not load in time. This company will be tried again next run.")
 
     async def _extract_people(self) -> tuple[list[Person], str, str]:
         assert self.page is not None

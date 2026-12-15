@@ -122,3 +122,88 @@ def test_launcher_that_exits_cleanly_is_not_a_failed_start(monkeypatch, tmp_path
     import asyncio
 
     assert asyncio.run(browser._launch("msedge.exe")) == 61234
+
+
+class _Box:
+    def __init__(self, box):
+        self.box = box
+
+    async def bounding_box(self):
+        return self.box
+
+
+class _Frame:
+    def __init__(self, url, box=None):
+        self.url = url
+        self._box = box
+
+    async def frame_element(self):
+        return _Box(self._box)
+
+
+class _Page:
+    """Just enough of a Playwright page for the challenge and wait checks."""
+
+    def __init__(self, frames=(), body="", results_load=True):
+        self.url = "https://app.apollo.io/#/people"
+        self.frames = list(frames)
+        self.body = body
+        self.results_load = results_load
+
+    async def evaluate(self, _script):
+        return self.body
+
+    async def wait_for_function(self, _script, timeout=0):
+        if not self.results_load:
+            raise TimeoutError("Timeout 35000ms exceeded")
+
+    def is_closed(self):
+        return False
+
+
+def _browser_on(page, tmp_path):
+    browser = apollo.ApolloBrowser.__new__(apollo.ApolloBrowser)
+    browser.settings = type("S", (), {"profile_dir": tmp_path, "logs_dir": tmp_path})()
+    browser.page = page
+
+    async def no_screenshot(_name):
+        return ""
+
+    browser._screenshot = no_screenshot
+    return browser
+
+
+def test_cloudflare_box_inside_an_iframe_is_a_challenge(tmp_path):
+    # The "Verify you are human" text lives in Cloudflare's iframe, not in Apollo's page text.
+    import asyncio
+
+    page = _Page(frames=[_Frame("https://app.apollo.io/"),
+                         _Frame("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/if/ov2/av0/rcv/x", {"x": 0, "y": 0, "width": 300, "height": 65})])
+    with pytest.raises(apollo.ChallengeDetected):
+        asyncio.run(_browser_on(page, tmp_path)._check_challenge())
+
+
+def test_hidden_cloudflare_frame_is_not_a_challenge(tmp_path):
+    import asyncio
+
+    page = _Page(frames=[_Frame("https://challenges.cloudflare.com/turnstile/if/x", None),
+                         _Frame("https://challenges.cloudflare.com/turnstile/if/y", {"x": 0, "y": 0, "width": 0, "height": 0})])
+    asyncio.run(_browser_on(page, tmp_path)._check_challenge())
+
+
+def test_results_that_never_load_are_an_error_not_an_empty_company(tmp_path):
+    # Treating a timeout as "no people" marked companies done for good without checking them.
+    import asyncio
+
+    page = _Page(results_load=False)
+    with pytest.raises(apollo.ApolloError, match="did not load"):
+        asyncio.run(_browser_on(page, tmp_path)._wait_for_results())
+
+
+def test_results_timeout_behind_a_challenge_asks_the_user(tmp_path):
+    import asyncio
+
+    page = _Page(results_load=False,
+                 frames=[_Frame("https://challenges.cloudflare.com/turnstile/if/x", {"x": 1, "y": 1, "width": 300, "height": 65})])
+    with pytest.raises(apollo.ChallengeDetected):
+        asyncio.run(_browser_on(page, tmp_path)._wait_for_results())

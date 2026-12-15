@@ -76,21 +76,29 @@ class RevealCaptureError(ApolloError):
         self.html_path = html_path
 
 
-def _chrome_binary() -> str:
-    configured = os.getenv("APOLLO_CHROME_PATH", "").strip()
-    candidates = [
-        configured,
-        shutil.which("chrome") or "",
-        shutil.which("google-chrome") or "",
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-    ]
-    for candidate in candidates:
+EDGE_PATHS = (
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+)
+CHROME_PATHS = (
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+)
+
+
+def _browser_binary() -> str:
+    """The installed browser to drive: the chosen one first, the other as fallback."""
+    edge = [shutil.which("msedge") or "", *EDGE_PATHS]
+    chrome = [shutil.which("chrome") or "", shutil.which("google-chrome") or "", *CHROME_PATHS]
+    preferred = os.getenv("APOLLO_BROWSER", "msedge").strip().lower()
+    ordered = edge + chrome if preferred != "chrome" else chrome + edge
+    for candidate in [os.getenv("APOLLO_CHROME_PATH", "").strip(), *ordered]:
         if candidate and Path(candidate).is_file():
             return candidate
     raise ApolloError(
-        "Google Chrome was not found. Set APOLLO_CHROME_PATH to chrome.exe in .env."
+        "Neither Microsoft Edge nor Google Chrome was found. Install one of them, "
+        "or choose the other browser in Settings."
     )
 
 
@@ -343,7 +351,7 @@ class ApolloBrowser:
             await self.close()
 
         self.settings.profile_dir.mkdir(parents=True, exist_ok=True)
-        chrome = _chrome_binary()
+        chrome = _browser_binary()
         port = _free_port()
         args = [
             chrome,

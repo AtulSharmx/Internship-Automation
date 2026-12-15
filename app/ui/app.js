@@ -692,14 +692,15 @@ async function showRun(runId) {
   $("#run-stats").replaceChildren(...stats);
 
   const problem = $("#run-problem");
-  problem.hidden = !(r.error && r.status !== "done") && !r.companies_failed;
-  if (!problem.hidden && r.status === "done") {
+  const showError = Boolean(r.error && r.status !== "done");
+  problem.hidden = !showError && !r.companies_failed;
+  if (!showError && r.companies_failed) {
     problem.className = "callout callout-info";
     $("#run-problem-title").textContent = "Some companies were not checked";
     $("#run-problem-text").textContent = failedText(r.companies_failed);
     $("#run-problem-tech").textContent = "";
     problem.querySelector(".tech").hidden = true;
-  } else if (!problem.hidden) {
+  } else if (showError) {
     const why = explainError(r.error);
     problem.className = `callout ${r.status === "error" ? "callout-error" : "callout-info"}`;
     $("#run-problem-title").textContent = r.status === "error" ? why.title : "This run stopped early";

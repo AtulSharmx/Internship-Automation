@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 from .apollo import (
     ApolloBrowser,
+    ApolloError,
     ChallengeDetected,
     LoginRequired,
     PeoplePage,
@@ -38,6 +39,12 @@ from .patterns import (
 )
 
 log = logging.getLogger(__name__)
+
+
+WINDOW_CLOSED_MESSAGE = (
+    "The Apollo window was closed, so the run stopped. "
+    "Companies not checked yet will be tried on the next run."
+)
 
 
 class StopRequested(Exception):
@@ -515,6 +522,9 @@ class RunManager:
                     self._sync_summary(summary)
                     raise
                 except Exception as exc:  # noqa: BLE001
+                    if not self.browser.is_open:
+                        # Every remaining company would fail the same way; they stay unchecked for the next run.
+                        raise ApolloError(WINDOW_CLOSED_MESSAGE) from exc
                     self.state.errors += 1
                     self.state.last_error = f"{type(exc).__name__}: {exc}"
                     self._log(f"ERROR on {row.domain}: {self.state.last_error}")

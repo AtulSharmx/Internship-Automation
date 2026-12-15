@@ -6,7 +6,7 @@ Set-Location $root
 
 $python = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {
-    throw "No .venv found. Create it first: py -3 -m venv .venv; .venv\Scripts\pip install -r requirements.txt -r requirements-build.txt"
+    throw "No .venv found. Create it first: py -3.14 -m venv .venv; .venv\Scripts\pip install -r requirements.txt -r requirements-build.txt -c requirements-lock.txt"
 }
 
 Write-Host "Running tests..."

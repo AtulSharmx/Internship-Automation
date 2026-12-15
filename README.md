@@ -86,11 +86,11 @@ Uninstalling leaves both, so delete them yourself if you want them gone.
 
 ## Building from source
 
-Needs Python 3.11 or newer (tested on 3.14).
+Needs Python 3.14 (the version in `.python-version`; `requirements-lock.txt` pins what the app is built with).
 
 ```powershell
-py -3 -m venv .venv
-.venv\Scripts\pip install -r requirements.txt -r requirements-build.txt
+py -3.14 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt -r requirements-build.txt -c requirements-lock.txt
 .venv\Scripts\python -m app
 ```
 

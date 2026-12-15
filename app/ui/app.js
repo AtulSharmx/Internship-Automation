@@ -128,6 +128,9 @@ function explainError(raw) {
     [/browser closed right after starting|another edge or chrome window/i,
       "Apollo's browser could not start",
       "Close any browser window that Startup Finder opened, then start the run again."],
+    [/window was closed|has been closed|target closed/i,
+      "A browser window was closed during the run",
+      "Leave the Wellfound and Apollo windows open until the run finishes, then start the run again. Companies not checked yet are tried then."],
     [/debugging port did not become ready|could not open the browser/i,
       "The browser took too long to start",
       "Close other browser windows to free up memory, then start the run again."],
@@ -219,7 +222,7 @@ function stageStates(s) {
   STAGES.forEach((name, i) => {
     if (s.stage === "idle") states[name] = "waiting";
     else if (i < reached) states[name] = "done";
-    else if (i === reached) states[name] = at >= 0 ? "active" : "attention";
+    else if (i === reached) states[name] = at >= 0 ? "active" : s.stage === "stopped" ? "stopped" : "attention";
     else states[name] = "waiting";
   });
   if (s.stage !== "idle" && !hasScan && hasEmails) states.discover = states.websites = "skipped";
@@ -235,7 +238,8 @@ function stageDetail(name, st, s) {
   const line = (...parts) => { const f = document.createDocumentFragment(); f.append(...parts); return f; };
   if (st === "waiting") return line("Waiting");
   if (st === "skipped") return line("Skipped");
-  if (st === "attention") return line(s.needs_attention ? "Needs you" : s.stage === "error" ? "Stopped by a problem" : "Stopped here");
+  if (st === "stopped") return line("Stopped here");
+  if (st === "attention") return line(s.needs_attention ? "Needs you" : "Stopped by a problem");
   const active = st === "active";
   switch (name) {
     case "discover":
@@ -304,7 +308,8 @@ function renderAttention(s) {
   if (!need) return;
   const name = SITE_NAME[need.site] || need.site;
   $("#attention-title").textContent = `${name} needs you before the run can go on`;
-  $("#attention-message").textContent = `${need.message} Show the ${name} window, finish what it asks there, then press Continue.`;
+  const how = /press continue/i.test(need.message) ? "" : ` Show the ${name} window, finish what it asks there, then press Continue.`;
+  $("#attention-message").textContent = `${need.message}${how}`;
   $("#attention-open").textContent = `Show the ${name} window`;
   $("#attention-open").dataset.site = need.site;
 }
@@ -373,14 +378,15 @@ const STAGE_EVENT = {
 };
 
 function trackEvents(s) {
-  if (s.stage !== state.lastStage && state.lastStage !== "" && STAGE_EVENT[s.stage]) {
-    state.events.unshift({ time: clock(), text: STAGE_EVENT[s.stage] });
-  }
-  state.lastStage = s.stage;
+  // Apollo's own lines first, so "Run finished" lands after the last company, not before it.
   const logs = (s.emails || {}).logs || [];
   if (logs.length < state.logSeen) state.logSeen = 0;
   for (const raw of logs.slice(state.logSeen)) state.events.unshift(parseLogLine(raw));
   state.logSeen = logs.length;
+  if (s.stage !== state.lastStage && state.lastStage !== "" && STAGE_EVENT[s.stage]) {
+    state.events.unshift({ time: clock(), text: STAGE_EVENT[s.stage] });
+  }
+  state.lastStage = s.stage;
   state.events.length = Math.min(state.events.length, 80);
 }
 
@@ -571,7 +577,7 @@ function showStartupsEmpty(query) {
   const action = $("#startups-empty-action");
   action.textContent = query ? "Clear search" : "Go to Home";
   action.onclick = () => {
-    if (query) { $("#startup-search").value = ""; loadStartups(true); } else go("home");
+    if (query) { $("#startup-search").value = ""; $("#startup-search").focus(); loadStartups(true); } else go("home");
   };
 }
 
@@ -607,11 +613,14 @@ async function loadStartups(reset) {
     toast(err.message, "error");
   }
 }
-$("#startup-more").addEventListener("click", (ev) => busy(ev.currentTarget, () => loadStartups(false)));
+$("#startup-more").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
+  await loadStartups(false);
+  if ($("#startup-more").hidden) $("#startup-search").focus();  // the button just left; keep keyboard focus in the view
+}));
 $("#startup-export").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try {
     const data = await api("POST", "/api/startups/export");
-    toast(`Saved ${data.path.split(/[\\/]/).pop()} in your Excel folder.`, "success");
+    toast(`Opened ${data.path.split(/[\\/]/).pop()}. It is saved in your Excel folder.`, "success");
   } catch (err) { toast(err.message, "error"); }
 }));
 

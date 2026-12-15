@@ -309,6 +309,10 @@ input[type="file"]::file-selector-button {
 .stage[data-state="attention"] .stage-name { color: var(--error-text); }
 .stage[data-state="attention"] .stage-mark { border-color: var(--error); color: var(--error-text); background: var(--surface); }
 .stage[data-state="attention"] .stage-bar::after { background: var(--error); }
+/* The user pressed Stop: not a failure, so no red. */
+.stage[data-state="stopped"] { background: var(--info-soft); --fill: var(--progress, 0); }
+.stage[data-state="stopped"] .stage-mark { border-color: var(--info); color: var(--info); background: var(--surface); }
+.stage[data-state="stopped"] .stage-bar::after { background: var(--info); }
 .meter[data-needs="1"] .stage[data-state="attention"] { background: var(--warning-soft); }
 .meter[data-needs="1"] .stage[data-state="attention"] .stage-name { color: var(--warning-text); }
 .meter[data-needs="1"] .stage[data-state="attention"] .stage-mark { border-color: var(--warning); color: var(--warning-text); }

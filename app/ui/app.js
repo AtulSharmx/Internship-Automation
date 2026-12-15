@@ -315,6 +315,8 @@ function renderAttention(s) {
 }
 
 const RESULT_TONE = { done: ["callout-success", "done"], stopped: ["callout-info", "info"], error: ["callout-error", "alert"] };
+const failedText = (n) => `${plural(n, "company", "companies")} could not be checked because of an error. They will be tried again on the next run.`;
+
 function renderResult(s) {
   const box = $("#result");
   const show = !s.running && ["done", "stopped", "error"].includes(s.stage);
@@ -335,6 +337,12 @@ function renderResult(s) {
     if (Object.keys(em).length) parts.push(`${plural((em.verified || 0) + (em.guessed || 0), "email", "emails")} (${fmt(em.verified)} verified)`);
     title.textContent = "Run finished";
     line.textContent = parts.length ? `Found ${parts.join(" and ")}.` : "Nothing new this time. Every startup found was already in your list.";
+    if (em.errors) {
+      box.className = "callout callout-info";
+      $("#result-icon").setAttribute("href", "#i-info");
+      title.textContent = "Run finished, but some companies were not checked";
+      line.textContent += ` ${failedText(em.errors)}`;
+    }
   } else if (s.stage === "stopped") {
     title.textContent = "Run stopped";
     line.textContent = "Everything it found is saved.";
@@ -684,13 +692,20 @@ async function showRun(runId) {
   $("#run-stats").replaceChildren(...stats);
 
   const problem = $("#run-problem");
-  problem.hidden = !(r.error && r.status !== "done");
-  if (!problem.hidden) {
+  problem.hidden = !(r.error && r.status !== "done") && !r.companies_failed;
+  if (!problem.hidden && r.status === "done") {
+    problem.className = "callout callout-info";
+    $("#run-problem-title").textContent = "Some companies were not checked";
+    $("#run-problem-text").textContent = failedText(r.companies_failed);
+    $("#run-problem-tech").textContent = "";
+    problem.querySelector(".tech").hidden = true;
+  } else if (!problem.hidden) {
     const why = explainError(r.error);
     problem.className = `callout ${r.status === "error" ? "callout-error" : "callout-info"}`;
     $("#run-problem-title").textContent = r.status === "error" ? why.title : "This run stopped early";
     $("#run-problem-text").textContent = r.status === "error" ? `${why.action} Everything found before this was saved.` : r.error;
     $("#run-problem-tech").textContent = why.detail;
+    problem.querySelector(".tech").hidden = !why.detail;
   }
 
   const hasFile = Boolean(r.output_path);

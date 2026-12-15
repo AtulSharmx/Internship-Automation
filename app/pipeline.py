@@ -374,4 +374,5 @@ class Pipeline:
             emails_verified=getattr(emails, "verified", 0),
             emails_guessed=getattr(emails, "guessed", 0),
             credits_used=getattr(emails, "credits", 0),
+            companies_failed=getattr(emails, "errors", 0),
         )

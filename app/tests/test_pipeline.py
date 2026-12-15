@@ -63,6 +63,7 @@ class FakeEmails:
         self.hold = False
         self.stopped = False
         self.browser_closed = False
+        self.errors = 0
         self._running = False
         self.state = SimpleNamespace(output_path="", challenge="", login_required=False, phase="idle",
                                      last_error="", verified=0, guessed=0, credits=0)
@@ -78,7 +79,7 @@ class FakeEmails:
         challenge = self.challenge_text if self.challenge_once and len(self.calls) == 1 else ""
         self.state = SimpleNamespace(output_path=str(out), challenge=challenge, login_required=False,
                                      phase="stopped" if challenge else "done", last_error="",
-                                     verified=1, guessed=2, credits=1,
+                                     verified=1, guessed=2, credits=1, errors=self.errors,
                                      logs=["[10:00:01] [1/1] Acme <acme.io>", "[10:00:09] Run finished"])
         self._running = self.hold
         return {}
@@ -239,6 +240,20 @@ def test_stages_run_in_order(env):
     # what the run details page shows without reading technical logs
     assert entry["found"] == 3 and entry["new_startups"] == 2
     assert entry["activity"] == ["[10:00:01] [1/1] Acme <acme.io>", "[10:00:09] Run finished"]
+    assert entry["companies_failed"] == 0
+
+
+def test_companies_that_failed_are_kept_in_the_run_entry(env):
+    # A run where Apollo could not check some companies must not read as a clean success later.
+    env.emails.errors = 2
+
+    async def go():
+        p = env.build()
+        await p.start(new_startups=5, find_emails=True, credits=3)
+        return await finish(p)
+
+    asyncio.run(go())
+    assert env.runlog.recent()[0]["companies_failed"] == 2
 
 
 def test_no_emails_uses_wellfound_export(env):

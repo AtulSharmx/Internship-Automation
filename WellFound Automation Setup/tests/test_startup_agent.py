@@ -19,7 +19,6 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from startup_agent.app import SecretFilter
 from startup_agent.config import Config, ConfigError
 from startup_agent.discovery import DiscoveryService
 from startup_agent.export import EXPORT_COLUMNS
@@ -34,7 +33,6 @@ from startup_agent.normalize import (
     record_id_for,
     website_key,
 )
-from startup_agent.setup_wizard import write_env
 from startup_agent.sources.datasets import DbpediaSource
 from startup_agent.sources.files import FileImportError, FileImporter
 from startup_agent.sources.web import ComplianceError, WebDiscoverySource
@@ -46,7 +44,6 @@ from startup_agent.sources.wellfound_browser import (
     _looks_like_url,
 )
 from startup_agent.store import Store
-from startup_agent.telegram import Telegram, _fmt_hhmm, status_word
 
 
 SPARQL_FIXTURE = {
@@ -183,11 +180,6 @@ class NormalizationTests(unittest.TestCase):
     def test_name_key_does_not_merge_by_name_only(self) -> None:
         self.assertEqual(name_key("Acme Technologies Pvt Ltd"), "acme")
         self.assertNotEqual(name_key("Acme Labs"), name_key("Beta Labs"))
-
-    def test_twelve_hour_time_display(self) -> None:
-        self.assertEqual(_fmt_hhmm("20:00"), "8:00 PM")
-        self.assertEqual(_fmt_hhmm("00:05"), "12:05 AM")
-        self.assertEqual(_fmt_hhmm(""), "manual only")
 
 
 class ConfigTests(unittest.TestCase):
@@ -1212,165 +1204,6 @@ class WellfoundBrowserTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await service.close()
             store.close()
-
-
-class TelegramPanelTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
-        self.cfg = _cfg(self.root, telegram_token="123456:TEST", telegram_chat_id="42")
-        self.cfg.ensure_dirs()
-        self.store = Store(self.cfg.db_path)
-        self.service = DiscoveryService(self.cfg, self.store)
-        self.bot = Telegram(self.cfg, self.service)
-
-    async def asyncTearDown(self) -> None:
-        await self.bot.close()
-        await self.service.close()
-        self.store.close()
-        self.temp.cleanup()
-
-    async def test_main_keyboard_has_three_actions(self) -> None:
-        keyboard = self.bot.main_keyboard()["keyboard"]
-        labels = [button["text"] for row in keyboard for button in row]
-        self.assertEqual(labels, ["🚀 Start Scan", "⏹ Stop", "📥 Download"])
-
-    async def test_download_menu_has_two_options(self) -> None:
-        keyboard = self.bot.download_keyboard()["inline_keyboard"]
-        labels = [button["text"] for row in keyboard for button in row]
-        self.assertEqual(
-            labels,
-            ["📄 Download this file", "🗂 Download all past"],
-        )
-
-    async def test_download_this_file_contains_all_data(self) -> None:
-        path = self.root / "one.csv"
-        _write_csv(
-            path,
-            [
-                {
-                    "name": "Acme",
-                    "website": "https://acme.test",
-                    "employee_count": "1-10",
-                    "industry": "Fintech",
-                    "location": "Delhi",
-                    "source_url": "https://acme.test",
-                },
-                {
-                    "name": "Beta",
-                    "website": "",
-                    "employee_count": "1-10",
-                    "industry": "Robotics",
-                    "location": "Pune",
-                    "source_url": "https://wellfound.com/company/beta",
-                },
-            ],
-        )
-        await self.service.import_file(path)
-        result = self.service.exporter.export_report("all", "xlsx")
-        self.assertEqual(result.row_count, 2)
-        self.assertTrue(result.path.exists())
-
-    async def test_callback_routing_is_authorized_and_offline(self) -> None:
-        edits: list[tuple[int, str]] = []
-        answers: list[tuple[str, str]] = []
-        sent: list[str] = []
-        downloaded: list[str] = []
-
-        async def fake_edit(message_id: int, text: str, keyboard=None) -> bool:
-            edits.append((message_id, text))
-            return True
-
-        async def fake_send(text: str, keyboard=None, *, preview: bool = False) -> bool:
-            sent.append(text)
-            return True
-
-        async def fake_answer(callback_id: str, text: str = "") -> None:
-            answers.append((callback_id, text))
-
-        async def fake_this() -> None:
-            downloaded.append("this")
-
-        async def fake_past() -> None:
-            downloaded.append("past")
-
-        self.bot.edit_message = fake_edit  # type: ignore[method-assign]
-        self.bot.send = fake_send  # type: ignore[method-assign]
-        self.bot.answer_callback = fake_answer  # type: ignore[method-assign]
-        self.bot.send_this_file = fake_this  # type: ignore[method-assign]
-        self.bot.send_all_past = fake_past  # type: ignore[method-assign]
-
-        async def callback(data: str, chat_id: int = 42) -> None:
-            await self.bot._handle_callback(
-                {
-                    "id": "cb1",
-                    "data": data,
-                    "message": {"message_id": 9, "chat": {"id": chat_id}},
-                }
-            )
-
-        await callback("m:download")
-        self.assertIn("Download", edits[-1][1])
-        await callback("m:download:this")
-        await callback("m:download:past")
-        self.assertEqual(downloaded, ["this", "past"])
-        await callback("m:reports")
-        self.assertIn("Download", edits[-1][1])
-        await callback("m:menu")
-        self.assertEqual(sent[-1], "🤖 Wellfound Scanner")
-        await callback("m:settings")
-        self.assertEqual(sent[-1], "🤖 Wellfound Scanner")
-        before = len(edits) + len(sent)
-        await callback("m:menu", chat_id=999)
-        self.assertEqual(len(edits) + len(sent), before)
-        self.assertTrue(answers)
-
-    async def test_authorization_and_result_formatting(self) -> None:
-        self.assertTrue(self.bot._authorized({"id": 42}))
-        self.assertFalse(self.bot._authorized({"id": 99}))
-        summary = RunSummary(kind="url")
-        summary.finish()
-        self.assertEqual(self.bot._run_text(summary), "✅ Done")
-        self.assertEqual(status_word("running"), "🏃 Running")
-        self.assertEqual(status_word("completed"), "✅ Done")
-
-    async def test_secret_filter(self) -> None:
-        record = logging.LogRecord(
-            name="test",
-            level=logging.INFO,
-            pathname=__file__,
-            lineno=1,
-            msg="token=%s",
-            args=("123456:TEST",),
-            exc_info=None,
-        )
-        SecretFilter(["123456:TEST"]).filter(record)
-        self.assertNotIn("123456:TEST", record.getMessage())
-        self.assertIn("<redacted>", record.getMessage())
-
-
-class SetupWizardTests(unittest.TestCase):
-    def test_write_env_preserves_legacy_keys_and_comments(self) -> None:
-        root = Path(tempfile.mkdtemp())
-        env = root / ".env"
-        env.write_text(
-            "# keep this comment\nWF_EMAIL=legacy@example.test\nSTARTUP_TARGET_SIZE=1-5\n",
-            encoding="utf-8",
-        )
-        write_env(
-            {
-                "STARTUP_TARGET_SIZE": "1-10",
-                "TELEGRAM_CHAT_ID": "42",
-                "TEST_QUOTED": "value # with hash",
-            },
-            path=env,
-        )
-        text = env.read_text(encoding="utf-8")
-        self.assertIn("# keep this comment", text)
-        self.assertIn("WF_EMAIL=legacy@example.test", text)
-        self.assertIn("STARTUP_TARGET_SIZE=1-10", text)
-        self.assertIn("TELEGRAM_CHAT_ID=42", text)
-        self.assertIn('TEST_QUOTED="value # with hash"', text)
 
 
 class ParserSafetyTests(unittest.TestCase):

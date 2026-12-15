@@ -212,7 +212,7 @@ class Config:
         if require_telegram and (not token or not chat_id):
             raise ConfigError(
                 "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are required. "
-                "Run `python setup_discovery.py` first."
+                "Set them in the environment or a .env file."
             )
 
         target_min, target_max = _size_range("STARTUP_TARGET_SIZE", "1-10")

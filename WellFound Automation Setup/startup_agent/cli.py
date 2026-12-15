@@ -174,21 +174,12 @@ async def _cmd_collect(args: argparse.Namespace) -> int:
 
 async def _cmd_scrape(args: argparse.Namespace) -> int:
     """Scrape Wellfound's public pages for target-sized companies."""
-    from .telegram import Telegram
     from .wfscrape.runner import ScrapeRunner
 
     cfg = Config.from_env(require_telegram=False)
     cfg.ensure_dirs()
     store = Store(cfg.db_path)
-    bot = None
-    service = None
-    if cfg.telegram_token and cfg.telegram_chat_id:
-        try:
-            service = DiscoveryService(cfg, store)
-            bot = Telegram(cfg, service)
-        except Exception as exc:  # noqa: BLE001 - the scrape still runs
-            print(f"  (Telegram unavailable: {exc})")
-    runner = ScrapeRunner(cfg, store, bot)
+    runner = ScrapeRunner(cfg, store)
     roles = load_roles(args.roles) if args.roles else None
 
     def progress(message: str) -> None:
@@ -206,10 +197,6 @@ async def _cmd_scrape(args: argparse.Namespace) -> int:
             on_progress=progress,
         )
     finally:
-        if bot is not None:
-            await bot.close()
-        if service is not None:
-            await service.close()
         store.close()
 
     print("")

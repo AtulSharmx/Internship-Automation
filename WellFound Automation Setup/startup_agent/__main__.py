@@ -1,16 +1,14 @@
-"""Run the Telegram agent with ``python -m startup_agent``."""
+"""Run the command-line tools with ``python -m startup_agent``."""
 
 from __future__ import annotations
 
-import asyncio
-
 from . import configure_console
-from .app import amain
+from .cli import main as cli_main
 
 
 def main() -> int:
     configure_console()
-    return asyncio.run(amain())
+    return cli_main()
 
 
 if __name__ == "__main__":

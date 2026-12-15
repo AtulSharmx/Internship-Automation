@@ -3,6 +3,11 @@
 How the agent is put together: the pipeline, the database, the exports and the
 test coverage.
 
+> **Status (December 2026):** this engine now runs inside the Startup Finder desktop
+> app (root `README.md`). The Telegram control panel, `run.py`, `watchdog.py`, the setup
+> wizards, `deploy/` and the legacy `wfbot/` package were removed. Sections below that
+> describe them are history; the pipeline, schema and export sections still apply.
+
 ## 1. WHAT THIS PROJECT IS
 
 A **local-first agent that finds real 1–10 employee startups** on Wellfound

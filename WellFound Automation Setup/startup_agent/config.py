@@ -168,6 +168,11 @@ class Config:
     wellfound_max_companies: int = 25
     browser_profile: Path = field(default_factory=lambda: ROOT / "browser_profile")
     browser_headless: bool = False
+    #: Wellfound company-size filter ids and the labels Wellfound shows for them.
+    wellfound_size_ids: tuple[str, ...] = ("form-input--companySizes--SIZE_1_10",)
+    wellfound_size_labels: tuple[str, ...] = ("1-10 employees",)
+    #: Installed browser to drive ("msedge" or "chrome"); "" = Playwright's own Chromium.
+    browser_channel: str = ""
     startup_auto_scan: bool = True
     daily_run_at: str = ""
     max_urls_per_run: int = 20

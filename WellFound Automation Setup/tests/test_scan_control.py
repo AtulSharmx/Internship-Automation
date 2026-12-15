@@ -131,8 +131,10 @@ class FakeCollector:
     async def close(self) -> None:
         self.closed = True
 
-    async def discover_profiles(self, max_profiles: int, on_card=None) -> list[ProfileCard]:
-        cards = self.cards[:max_profiles]
+    async def discover_profiles(self, max_profiles: int, on_card=None, skip=None) -> list[ProfileCard]:
+        fresh = [card for card in self.cards if skip is None or not skip(card.profile_url)]
+        self.last_skipped = len(self.cards) - len(fresh)
+        cards = fresh[:max_profiles]
         for card in cards:
             if on_card is not None:
                 on_card(card)

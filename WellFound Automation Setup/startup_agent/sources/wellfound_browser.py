@@ -289,7 +289,10 @@ class WellfoundBrowserCollector:
         nav_timeout_ms: int = 45_000,
         min_delay: float = 1.2,
         max_delay: float = 2.4,
-        max_scrolls: int = 25,
+        max_scrolls: int = 60,
+        size_ids: tuple[str, ...] = (SIZE_FILTER_ID,),
+        size_labels: tuple[str, ...] = ("1-10 employees",),
+        channel: str = "",
     ) -> None:
         self.cfg = cfg
         self.profile_dir = Path(profile_dir or cfg.browser_profile)
@@ -299,6 +302,10 @@ class WellfoundBrowserCollector:
         self.min_delay = max(0.0, float(min_delay))
         self.max_delay = max(self.min_delay, float(max_delay))
         self.max_scrolls = max(1, int(max_scrolls))
+        self.size_ids = tuple(size_ids)
+        self.size_labels = tuple(label.lower() for label in size_labels)
+        self.channel = channel
+        self.last_skipped = 0
         self._playwright = None
         self._context = None
 
@@ -316,11 +323,13 @@ class WellfoundBrowserCollector:
         self._playwright = await async_playwright().start()
         self.profile_dir.mkdir(parents=True, exist_ok=True)
         try:
+            options = {"channel": self.channel} if self.channel else {}
             self._context = await self._playwright.chromium.launch_persistent_context(
                 user_data_dir=str(self.profile_dir),
                 headless=self.headless,
                 viewport={"width": 1440, "height": 900},
                 locale="en-US",
+                **options,
             )
         except Exception as exc:  # noqa: BLE001 - locked profile is a normal case
             await self._stop_playwright()
@@ -394,11 +403,11 @@ class WellfoundBrowserCollector:
     # filter
     # ------------------------------------------------------------------
     async def _size_filter_active(self, page) -> bool:
-        labels = await page.evaluate(_ACTIVE_FILTER_LABELS_JS)
-        return any("1-10 employees" in str(label).lower() for label in labels)
+        labels = [str(label).lower() for label in await page.evaluate(_ACTIVE_FILTER_LABELS_JS)]
+        return all(any(want in label for label in labels) for want in self.size_labels)
 
     async def _apply_size_filter(self, page) -> bool:
-        """Switch Wellfound's own company-size filter to 1-10 employees."""
+        """Switch Wellfound's own company-size filter to the selected sizes."""
         if await self._size_filter_active(page):
             return True
 
@@ -411,16 +420,16 @@ class WellfoundBrowserCollector:
         await toggle.first.click()
         await self._pause(1.4, 2.4)
 
-        label = page.locator(f'label[for="{SIZE_FILTER_ID}"]')
-        if not await label.count():
-            log.warning("Wellfound has no %s filter", SIZE_FILTER_ID)
-            return False
+        for size_id in self.size_ids:
+            if not await page.locator(f'label[for="{size_id}"]').count():
+                log.warning("Wellfound has no %s filter", size_id)
+                return False
 
-        # Switch off every other company size, keep only 1-10.
+        # Switch off every company size that was not selected.
         for index in range(await page.locator(f'input[id^="{SIZE_FILTER_PREFIX}"]').count()):
             box = page.locator(f'input[id^="{SIZE_FILTER_PREFIX}"]').nth(index)
             box_id = await box.get_attribute("id") or ""
-            if box_id == SIZE_FILTER_ID:
+            if box_id in self.size_ids:
                 continue
             try:
                 if await box.is_checked():
@@ -431,16 +440,18 @@ class WellfoundBrowserCollector:
             except Exception:  # noqa: BLE001 - a stubborn filter is not fatal
                 continue
 
-        checkbox = page.locator(f'input[id="{SIZE_FILTER_ID}"]')
-        await checkbox.first.wait_for(state="attached", timeout=8_000)
-        for _ in range(2):
-            if await checkbox.first.is_checked():
-                break
-            await label.first.evaluate("el => el.click()")
-            await self._pause(0.8, 1.4)
-        if not await checkbox.first.is_checked():
-            log.warning("could not switch on the 1-10 employees filter")
-            return False
+        for size_id in self.size_ids:
+            checkbox = page.locator(f'input[id="{size_id}"]')
+            label = page.locator(f'label[for="{size_id}"]')
+            await checkbox.first.wait_for(state="attached", timeout=8_000)
+            for _ in range(2):
+                if await checkbox.first.is_checked():
+                    break
+                await label.first.evaluate("el => el.click()")
+                await self._pause(0.8, 1.4)
+            if not await checkbox.first.is_checked():
+                log.warning("could not switch on the %s filter", size_id)
+                return False
 
         view = page.get_by_role("button", name="View results", exact=False)
         if await view.count():
@@ -463,21 +474,27 @@ class WellfoundBrowserCollector:
         applied = await self._apply_size_filter(page)
         if not applied:
             raise BrowserError(
-                "Could not apply the 1-10 employees filter. The collector stopped "
-                "rather than guessing the result set."
+                "Could not apply the selected team-size filter. The collector "
+                "stopped rather than guessing the result set."
             )
-        await self._report("Filter applied: 1-10 employees", 0, 0)
+        await self._report("Filter applied: " + ", ".join(self.size_labels), 0, 0)
         return page
 
     async def discover_profiles(
-        self, max_profiles: int, *, on_card: Callable[[ProfileCard], None] | None = None
+        self,
+        max_profiles: int,
+        *,
+        on_card: Callable[[ProfileCard], None] | None = None,
+        skip: Callable[[str], bool] | None = None,
     ) -> list[ProfileCard]:
         """Read company cards, scrolling/paging until ``max_profiles``.
 
         Only the Wellfound results list is touched here.  Profile visits happen
         later, one at a time, so a crash or pause never loses the discovered
-        queue.
+        queue.  Cards for which ``skip(profile_url)`` is true (startups already
+        known) are passed over and do not count towards ``max_profiles``.
         """
+        self.last_skipped = 0
         limit = max(1, int(max_profiles))
         page = await self._open_search()
         cards: list[ProfileCard] = []
@@ -493,6 +510,10 @@ class WellfoundBrowserCollector:
                 if not profile or not name or profile in seen:
                     continue
                 seen.add(profile)
+                new_cards += 1
+                if skip is not None and skip(profile):
+                    self.last_skipped += 1
+                    continue
                 card = ProfileCard(
                     name=name,
                     profile_url=profile,
@@ -500,7 +521,6 @@ class WellfoundBrowserCollector:
                     text=clean_text(raw.get("text", ""), 400),
                 )
                 cards.append(card)
-                new_cards += 1
                 if on_card is not None:
                     on_card(card)
                 if len(cards) >= limit:
@@ -524,8 +544,8 @@ class WellfoundBrowserCollector:
                 still_filtered = True
             if not still_filtered:
                 raise BrowserError(
-                    "The 1-10 employees filter was lost while paging. The "
-                    "collector stopped rather than collecting unfiltered results."
+                    "The team-size filter was lost while paging. The collector "
+                    "stopped rather than collecting unfiltered results."
                 )
         return cards[:limit]
 

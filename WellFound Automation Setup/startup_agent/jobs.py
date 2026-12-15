@@ -605,7 +605,14 @@ class ScanManager:
             nav_timeout_ms=settings.nav_timeout_ms,
             min_delay=round(delay * 0.6, 2),
             max_delay=round(delay * 1.4, 2),
+            size_ids=self.cfg.wellfound_size_ids,
+            size_labels=self.cfg.wellfound_size_labels,
+            channel=self.cfg.browser_channel,
         )
+
+    def _known_verified(self, profile_url: str) -> bool:
+        existing = self.store.company_by_wellfound_url(profile_url)
+        return existing is not None and existing.lead_status == LeadStatus.VERIFIED
 
     def _new_job_id(self) -> str:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -834,8 +841,11 @@ class ScanManager:
                     )
 
         if new_budget > 0:
-            cards = await collector.discover_profiles(new_budget)
+            cards = await collector.discover_profiles(
+                new_budget, skip=self._known_verified
+            )
             discovered = len(cards)
+            skipped += int(getattr(collector, "last_skipped", 0) or 0)
             for card in cards:
                 existing = self.store.company_by_wellfound_url(card.profile_url)
                 if existing is not None and existing.lead_status == LeadStatus.VERIFIED:

@@ -331,10 +331,10 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             attention = ctx.pipeline.status().get("needs_attention")
             if not attention or attention.get("site") != site:
                 raise HTTPException(status_code=409, detail="Stop the current run first.")
-            if site == "apollo":
-                # The run keeps Apollo's own window open; show it instead of a second one.
-                await ctx.emails.show_browser()
+            if site == "apollo" and await ctx.emails.show_browser():
+                # The run kept Apollo's own window open; show it instead of a second one.
                 return {"ok": True}
+            # Its window was closed by hand: open Apollo on the same profile instead.
         try:
             await ctx.logins.open(site)
         except Exception as exc:  # noqa: BLE001 - e.g. no browser installed, profile locked

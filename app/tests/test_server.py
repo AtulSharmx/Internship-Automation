@@ -294,3 +294,30 @@ def test_run_details_by_id_and_list_without_activity(client, ctx):
     detail = client.get("/api/runs/r9").json()
     assert detail["activity"] == ["[10:00:01] hello"]
     assert client.get("/api/runs/missing").status_code == 404
+
+
+class _Emails:
+    def __init__(self, window_open):
+        self.window_open = window_open
+        self.shown = 0
+
+    async def show_browser(self):
+        self.shown += 1
+        return self.window_open
+
+
+def test_show_apollo_window_uses_the_runs_own_window(client, ctx):
+    ctx.emails = _Emails(window_open=True)
+    ctx.pipeline.running = True
+    ctx.pipeline.attention = {"site": "apollo", "message": "verify"}
+    assert client.post("/api/login/apollo/open").status_code == 200
+    assert ctx.emails.shown == 1 and ctx.logins.opened == []
+
+
+def test_show_apollo_window_reopens_it_if_it_was_closed(client, ctx):
+    # The user closed Apollo's window; the button must still put Apollo on screen.
+    ctx.emails = _Emails(window_open=False)
+    ctx.pipeline.running = True
+    ctx.pipeline.attention = {"site": "apollo", "message": "verify"}
+    assert client.post("/api/login/apollo/open").status_code == 200
+    assert ctx.logins.opened == ["apollo"]

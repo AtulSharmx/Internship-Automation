@@ -393,6 +393,16 @@ const EMAIL_LABEL = {
   stopped: ["Not looked up", ""],
   "": ["Not yet", ""],
 };
+// Websites come from scraped pages and uploads: link only real http(s) URLs.
+function webUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
 const statusCell = (map, value) => {
   const [text, cls] = map[value] || [String(value).replace(/_/g, " "), ""];
   return el("td", {}, el("span", { className: `status ${cls}`, textContent: text }));
@@ -411,7 +421,9 @@ async function loadStartups(reset) {
   try {
     const data = await api("GET", `/api/startups?q=${encodeURIComponent(q)}&offset=${state.startupOffset}&limit=50`);
     const rows = data.items.map((c) => {
-      const site = c.website ? el("a", { href: c.website, textContent: c.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""), target: "_blank", rel: "noopener" }) : "";
+      const href = webUrl(c.website);
+      const shown = (c.website || "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+      const site = href ? el("a", { href, textContent: shown, target: "_blank", rel: "noopener noreferrer" }) : shown;
       return el("tr", {},
         el("td", { className: "name", textContent: c.name }),
         el("td", {}, site),

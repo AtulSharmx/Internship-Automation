@@ -291,6 +291,8 @@ def test_apollo_challenge_sets_needs_attention(env):
     status = asyncio.run(go())
     assert len(env.emails.calls) == 2
     assert env.emails.calls[0][0] == env.emails.calls[1][0]  # same input file again
+    hidden = [call[3] for call in env.emails.calls]
+    assert hidden == [True, False]  # after the user verified, the window stays on screen
     assert status["stage"] == "done"
 
 

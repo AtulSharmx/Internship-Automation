@@ -312,9 +312,10 @@ class Pipeline:
     async def _emails(self, path: Path, credits: int) -> str:
         s = self.get_settings()
         self._state["emails_started"] = True
+        hide = not s.show_browser
         while True:
             self._check_stop()
-            await self.emails.start(path, credits, False, not s.show_browser)
+            await self.emails.start(path, credits, False, hide)
             while self.emails.running:
                 if self._stop_requested and not self.emails.state.phase == "stopping":
                     await self.emails.stop()
@@ -332,6 +333,7 @@ class Pipeline:
                 else:
                     message = "Apollo wants you to verify in the browser window, then press Continue."
                 self._state["needs_attention"] = {"site": "apollo", "message": message}
+                hide = False  # the user is working in that window; don't move it away on Continue
                 await self._notify("needs_attention")
                 self._wake.clear()
                 await self._wake.wait()

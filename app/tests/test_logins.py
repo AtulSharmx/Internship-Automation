@@ -203,3 +203,32 @@ def test_close_all():
     asyncio.run(go())
     assert not h.busy()
     assert made["wellfound"].closed and made["apollo"].closed
+
+
+def test_window_closed_by_hand_does_not_block_a_run():
+    # Settings > Sign in, sign in, close the window yourself: Start run must not ask you to close it.
+    page = FakePage("https://wellfound.com/jobs", signed_in=True)
+    h, _, made = helper(page, apollo=FakeApollo(True))
+
+    async def go():
+        await h.open("wellfound")
+        await h.open("apollo")
+        page.closed = True
+        made["apollo"].is_open = False
+        assert not h.busy()
+        await h.drop_closed()
+        return h.open_sites
+
+    assert asyncio.run(go()) == set()
+    assert made["wellfound"].closed and made["apollo"].closed
+
+
+def test_open_window_still_blocks_a_run():
+    h, _, _ = helper()
+
+    async def go():
+        await h.open("wellfound")
+        await h.drop_closed()
+        return h.busy()
+
+    assert asyncio.run(go()) is True

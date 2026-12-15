@@ -26,7 +26,14 @@ class LoginHelper:
         return set(self._open)
 
     def busy(self) -> bool:
-        return bool(self._open)
+        """A sign-in window is still on screen (one the user closed by hand does not count)."""
+        return any(self._alive(site, browser) for site, browser in self._open.items())
+
+    async def drop_closed(self) -> None:
+        """Let go of windows the user closed by hand, so their browser profile is free for a run."""
+        for site, browser in list(self._open.items()):
+            if not self._alive(site, browser):
+                await self.close(site)
 
     @staticmethod
     def _site(site: str) -> str:

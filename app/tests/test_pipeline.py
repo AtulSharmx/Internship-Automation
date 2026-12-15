@@ -140,6 +140,9 @@ class FakeLogins:
         for site in list(self.open_sites):
             await self.close(site)
 
+    async def drop_closed(self):
+        return None
+
 
 def company(name, website, slug=""):
     return Company(record_id=name, name=name, website=website, employee_count="1-10",
@@ -336,7 +339,7 @@ def test_start_refused_while_login_open(env):
     env.logins.open_sites.add("apollo")
 
     async def go():
-        with pytest.raises(ValueError, match="Close the sign-in window first"):
+        with pytest.raises(ValueError, match="sign-in window is still open"):
             await env.build().start(new_startups=5, find_emails=True, credits=2)
 
     asyncio.run(go())

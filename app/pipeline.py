@@ -146,11 +146,13 @@ class Pipeline:
             log.warning("notification %r failed", kind, exc_info=True)
 
     # ---------------------------------------------------------- commands
-    def _guard(self) -> None:
+    async def _guard(self) -> None:
         if self.running:
             raise ValueError("A run is already active.")
-        if self.logins is not None and self.logins.busy():
-            raise ValueError("Close the sign-in window first.")
+        if self.logins is not None:
+            await self.logins.drop_closed()
+            if self.logins.busy():
+                raise ValueError("A sign-in window is still open. Finish signing in and close that window, then start the run.")
 
     def _begin(self, **summary: Any) -> str:
         run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -163,13 +165,13 @@ class Pipeline:
         return run_id
 
     async def start(self, new_startups: int, find_emails: bool, credits: int) -> dict:
-        self._guard()
+        await self._guard()
         self._begin(new_startups=new_startups, find_emails=find_emails, credits_cap=credits)
         self._task = asyncio.create_task(self._run(new_startups, find_emails, credits, resume_id=""))
         return self.status()
 
     async def resume_last(self) -> dict:
-        self._guard()
+        await self._guard()
         if not self._resumable:
             raise ValueError("There is no unfinished run to resume.")
         s = self.get_settings()
@@ -181,7 +183,7 @@ class Pipeline:
         return self.status()
 
     async def start_from_file(self, path: Path, credits: int) -> dict:
-        self._guard()
+        await self._guard()
         self._begin(input_file=path.name, credits_cap=credits)
         self._task = asyncio.create_task(self._run_file(path, credits))
         return self.status()

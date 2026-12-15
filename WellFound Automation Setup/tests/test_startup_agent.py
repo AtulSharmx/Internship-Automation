@@ -1130,7 +1130,8 @@ class WellfoundBrowserTests(unittest.IsolatedAsyncioTestCase):
         except ImportError:  # pragma: no cover - depends on the machine
             self.skipTest("playwright is not installed")
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(headless=True)
+            # The app drives the installed Edge, not a downloaded Playwright Chromium.
+            browser = await playwright.chromium.launch(headless=True, channel="msedge")
             page = await browser.new_page()
             await page.set_content(listing)
             cards = await page.evaluate(EXTRACT_STARTUPS_JS)

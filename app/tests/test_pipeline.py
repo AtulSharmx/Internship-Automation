@@ -78,7 +78,8 @@ class FakeEmails:
         challenge = self.challenge_text if self.challenge_once and len(self.calls) == 1 else ""
         self.state = SimpleNamespace(output_path=str(out), challenge=challenge, login_required=False,
                                      phase="stopped" if challenge else "done", last_error="",
-                                     verified=1, guessed=2, credits=1)
+                                     verified=1, guessed=2, credits=1,
+                                     logs=["[10:00:01] [1/1] Acme <acme.io>", "[10:00:09] Run finished"])
         self._running = self.hold
         return {}
 
@@ -230,7 +231,11 @@ def test_stages_run_in_order(env):
     assert path.read_text(encoding="utf-8").count("\n") == 3  # header + 2 companies
     assert status["output_path"] == str(env.emails.tmp / "emails_1.xlsx")
     assert env.events == ["started", "finished"]
-    assert env.runlog.recent()[0]["status"] == "done"
+    entry = env.runlog.recent()[0]
+    assert entry["status"] == "done"
+    # what the run details page shows without reading technical logs
+    assert entry["found"] == 3 and entry["new_startups"] == 2
+    assert entry["activity"] == ["[10:00:01] [1/1] Acme <acme.io>", "[10:00:09] Run finished"]
 
 
 def test_no_emails_uses_wellfound_export(env):
@@ -402,6 +407,17 @@ def test_scan_failure_is_error_stage(env):
     assert status["error"]
     assert env.emails.calls == []
     assert "error" in env.events
+
+
+def test_runlog_marks_runs_cut_off_by_closing_the_app(tmp_path):
+    log = RunLog(tmp_path / "runs.jsonl")
+    log.add({"run_id": "a", "status": "done"})
+    log.add({"run_id": "b", "status": "running"})
+    log.close_stale()
+    entries = {e["run_id"]: e for e in log.recent()}
+    assert entries["a"]["status"] == "done"
+    assert entries["b"]["status"] == "stopped"
+    assert "closed" in entries["b"]["error"]
 
 
 def test_runlog_keeps_last_entries(tmp_path):

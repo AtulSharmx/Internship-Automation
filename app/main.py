@@ -121,6 +121,7 @@ def build_context(paths: AppPaths, settings: AppSettings, *, fake: bool = False,
         )
 
     runlog = RunLog(paths.runs_file)
+    runlog.close_stale()  # only one copy runs, so nothing is running yet
     pipeline = Pipeline(scan=scan, store=store, discovery=discovery, emails=emails, ledger=ledger,
                         runlog=runlog, paths=paths, get_settings=lambda: holder["settings"], logins=logins,
                         poll=0.05 if fake else 0.5)

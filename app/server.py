@@ -228,7 +228,14 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
 
     @app.get("/api/runs")
     async def runs() -> dict:
-        return {"items": ctx.runlog.recent()}
+        return {"items": [{k: v for k, v in e.items() if k != "activity"} for e in ctx.runlog.recent()]}
+
+    @app.get("/api/runs/{run_id}")
+    async def run_details(run_id: str) -> dict:
+        entry = ctx.runlog.get(run_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="That run is no longer in the history.")
+        return entry
 
     @app.post("/api/open")
     async def open_output(request: OpenRequest) -> dict:

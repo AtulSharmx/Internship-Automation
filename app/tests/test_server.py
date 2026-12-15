@@ -285,3 +285,12 @@ def test_quit_calls_context_quit(client, ctx):
     ctx.quit = lambda: calls.append(1)
     assert client.post("/api/quit").status_code == 200
     assert calls == [1]
+
+
+def test_run_details_by_id_and_list_without_activity(client, ctx):
+    ctx.runlog.add({"run_id": "r9", "status": "done", "activity": ["[10:00:01] hello"]})
+    listed = client.get("/api/runs").json()["items"][0]
+    assert listed["run_id"] == "r9" and "activity" not in listed
+    detail = client.get("/api/runs/r9").json()
+    assert detail["activity"] == ["[10:00:01] hello"]
+    assert client.get("/api/runs/missing").status_code == 404

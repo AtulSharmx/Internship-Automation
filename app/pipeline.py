@@ -46,6 +46,7 @@ EMAIL_COLUMNS = [
 # Ledger states that must never be sent to Apollo again (one credit per company).
 DONE_IN_LEDGER = {"processed", "attempting", "unknown"}
 SHUTDOWN_WAIT_SECONDS = 10
+ACTIVITY_KEEP = 150  # activity lines kept per run for the run details page
 
 
 class _Halt(Exception):
@@ -365,6 +366,9 @@ class Pipeline:
             output_path=self._state["output_path"],
             error=self._state["error"],
             new_startups=scan.get("new_verified", 0),
+            found=scan.get("discovered", 0),
+            already_seen=scan.get("duplicates_skipped", 0),
+            activity=list(getattr(emails, "logs", []))[-ACTIVITY_KEEP:],
             emails_verified=getattr(emails, "verified", 0),
             emails_guessed=getattr(emails, "guessed", 0),
             credits_used=getattr(emails, "credits", 0),

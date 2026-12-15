@@ -46,6 +46,17 @@ class RunLog:
                     entry.update(fields)
             self._write(entries)
 
+    def close_stale(self) -> None:
+        """A run still marked running when the app starts was cut off when the app closed."""
+        with self._lock:
+            entries = self._read()
+            stale = [e for e in entries if e.get("status") == "running"]
+            for entry in stale:
+                entry["status"] = "stopped"
+                entry["error"] = entry.get("error") or "Startup Finder was closed while this run was going. Everything found before that is saved."
+            if stale:
+                self._write(entries)
+
     def recent(self, limit: int = 50) -> list[dict]:
         with self._lock:
             return list(reversed(self._read()))[:limit]

@@ -204,11 +204,10 @@ class DevEmails:
             await asyncio.sleep(self.speed)
             trouble, self.trouble = self.trouble, ""
             if trouble == "challenge":
-                self.state.challenge = (
-                    "Apollo showed a verification/challenge screen. The browser was left open."
-                )
-                self.state.phase, self.state.running = "stopped", False
-                return
+                # Like the real run: wait in place while the user ticks the box, then go on.
+                self.state.challenge = "Apollo showed a verification screen."
+                await asyncio.sleep(self.speed * 4)
+                self.state.challenge = ""
             if trouble == "errors":
                 self.state.errors += 2  # two companies failed; the run carries on
             if trouble == "closed":

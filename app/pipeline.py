@@ -47,6 +47,7 @@ EMAIL_COLUMNS = [
 # Ledger states that must never be sent to Apollo again (one credit per company).
 DONE_IN_LEDGER = {"processed", "attempting", "unknown"}
 SHUTDOWN_WAIT_SECONDS = 10
+VERIFY_MESSAGE = 'Apollo wants to check you are human. Show the Apollo window and tick the "Verify you are human" box. The run carries on by itself once you do.'
 ACTIVITY_KEEP = 150  # activity lines kept per run for the run details page
 
 
@@ -355,6 +356,7 @@ class Pipeline:
             while self.emails.running:
                 if self._stop_requested and self.emails.state.phase != "stopping":
                     await self.emails.stop()
+                await self._track_verification(self.emails.state.challenge)
                 await asyncio.sleep(self.poll)
             state = self.emails.state
             if self._stop_requested:
@@ -381,6 +383,19 @@ class Pipeline:
             if state.phase == "error":
                 raise self._halt("error", state.last_error or "Finding emails failed.")
             return state.output_path
+
+    async def _track_verification(self, challenge: str) -> None:
+        """While the email run waits for "Verify you are human", ask the user; clear it once they tick it."""
+        attention = self._state["needs_attention"]
+        if challenge and not attention:
+            self._state["needs_attention"] = {
+                "site": "apollo",
+                "message": VERIFY_MESSAGE,
+                "auto": True,  # nothing to press afterwards
+            }
+            await self._notify("needs_attention")
+        elif not challenge and attention and attention.get("auto"):
+            self._state["needs_attention"] = None
 
     def _check_stop(self) -> None:
         if self._stop_requested:

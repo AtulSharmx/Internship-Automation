@@ -65,9 +65,11 @@ class LoginRequired(ApolloError):
 
 
 class ChallengeDetected(ApolloError):
-    def __init__(self, message: str, screenshot: Path | None = None) -> None:
+    def __init__(self, message: str, screenshot: Path | None = None, solvable: bool = True) -> None:
         super().__init__(message)
         self.screenshot = screenshot
+        # False for pages a click cannot clear, such as Apollo's plan page.
+        self.solvable = solvable
 
 
 class RevealCaptureError(ApolloError):
@@ -489,16 +491,26 @@ class ApolloBrowser:
                 return True
         return False
 
+    async def challenge_visible(self) -> bool:
+        """True while Apollo shows a "Verify you are human" check."""
+        body = (await self._body()).lower()
+        return any(marker in body for marker in CHALLENGE_MARKERS) or (
+            await self._challenge_frame_visible()
+        )
+
+    async def reload_if_only_text_is_left(self) -> None:
+        """Apollo can keep an old error line after the box is solved; a reload is free and shows the real page."""
+        assert self.page is not None
+        if not await self._challenge_frame_visible():
+            await self.page.reload(wait_until="domcontentloaded", timeout=60_000)
+
     async def _check_challenge(self) -> None:
         assert self.page is not None
         body = (await self._body()).lower()
         if _plan_wall(self.page.url, body):
             path = await self._screenshot("plan")
-            raise ChallengeDetected(PLAN_WALL_MESSAGE, screenshot=path)
-        if (
-            any(marker in body for marker in CHALLENGE_MARKERS)
-            or await self._challenge_frame_visible()
-        ):
+            raise ChallengeDetected(PLAN_WALL_MESSAGE, screenshot=path, solvable=False)
+        if await self.challenge_visible():
             path = await self._screenshot("challenge")
             raise ChallengeDetected(
                 "Apollo showed a verification/challenge screen. The browser was left open.",

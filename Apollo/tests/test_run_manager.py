@@ -103,3 +103,102 @@ def test_companies_already_in_the_ledger_are_never_picked_again(tmp_path):
 
     picked = [row.domain for row in manager._select_work(read_input(csv), limit=10)]
     assert picked == ["new.io"]
+
+
+class _VerifyOnceBrowser(_ClosedWindowBrowser):
+    """Apollo shows "Verify you are human" on the first search; the user ticks it a moment later."""
+
+    def __init__(self, solvable=True, clears_after=1, reloads_on_tick=False):
+        super().__init__()
+        self.reloads_on_tick = reloads_on_tick
+        self.solvable = solvable
+        self.clears_after = clears_after
+        self.polls = 0
+        self.shown = False
+
+    async def search_people(self, domain, page_num):
+        from apollo_tool.apollo import ChallengeDetected, PeoplePage
+
+        self.searched.append(domain)
+        if len(self.searched) == 1:
+            raise ChallengeDetected("Apollo showed a verification screen.", solvable=self.solvable)
+        return PeoplePage(people=[], total_text="0 people", org_id="", body_text="")
+
+    async def challenge_visible(self):
+        self.polls += 1
+        if self.polls == 1 and self.reloads_on_tick:
+            from playwright.async_api import Error
+
+            raise Error("Execution context was destroyed, most likely because of a navigation")
+        return self.polls <= self.clears_after
+
+    async def reload_if_only_text_is_left(self):
+        return None
+
+    async def show_window(self):
+        self.shown = True
+
+
+def _settings(tmp_path, **extra):
+    settings = Settings(
+        root=tmp_path,
+        profile_dir=tmp_path / "p",
+        db_path=tmp_path / "a.db",
+        imports_dir=tmp_path,
+        uploads_dir=tmp_path,
+        exports_dir=tmp_path / "out",
+        logs_dir=tmp_path / "logs",
+        company_delay_min=0,
+        company_delay_max=0,
+        challenge_poll_seconds=0,
+        **extra,
+    )
+    settings.ensure_dirs()
+    return settings
+
+
+def _run_one_company(tmp_path, browser, **extra):
+    csv = tmp_path / "in.csv"
+    csv.write_text("company,website\nAcme,acme.io\n", encoding="utf-8")
+    manager = RunManager(_settings(tmp_path, **extra), Database(tmp_path / "a.db"))
+    manager.browser = browser
+
+    async def run():
+        await manager.start(csv, limit=1, dry_run=False, hide_browser=True)
+        await manager._task
+
+    asyncio.run(run())
+    return manager
+
+
+def test_run_waits_for_the_user_to_verify_then_retries_the_same_company(tmp_path):
+    browser = _VerifyOnceBrowser(clears_after=2)
+    manager = _run_one_company(tmp_path, browser)
+    assert browser.shown  # the hidden Chrome window came up so the box can be ticked
+    assert browser.searched == ["acme.io", "acme.io"]
+    assert manager.state.phase == "done"
+    assert manager.state.challenge == ""
+    assert manager.db.result_for("acme.io", "").status == "no_candidate"
+
+
+def test_run_stops_when_nobody_verifies_in_time(tmp_path):
+    browser = _VerifyOnceBrowser(clears_after=10**6)
+    manager = _run_one_company(tmp_path, browser, challenge_wait_seconds=0)
+    assert browser.searched == ["acme.io"]
+    assert manager.state.phase == "stopped"
+    assert manager.state.challenge
+    assert manager.db.result_for("acme.io", "") is None  # left for the next run
+
+
+def test_plan_page_is_not_waited_on(tmp_path):
+    browser = _VerifyOnceBrowser(solvable=False)
+    manager = _run_one_company(tmp_path, browser)
+    assert browser.polls == 0
+    assert manager.state.phase == "stopped"
+
+
+def test_page_reloading_as_the_box_is_ticked_does_not_drop_the_company(tmp_path):
+    browser = _VerifyOnceBrowser(clears_after=1, reloads_on_tick=True)
+    manager = _run_one_company(tmp_path, browser)
+    assert browser.searched == ["acme.io", "acme.io"]
+    assert manager.state.errors == 0

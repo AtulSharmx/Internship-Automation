@@ -308,8 +308,10 @@ function renderAttention(s) {
   if (!need) return;
   const name = SITE_NAME[need.site] || need.site;
   $("#attention-title").textContent = `${name} needs you before the run can go on`;
-  const how = /press continue/i.test(need.message) ? "" : ` Show the ${name} window, finish what it asks there, then press Continue.`;
+  // need.auto: the run is still going and carries on once the box is ticked, so there is nothing to press.
+  const how = need.auto || /press continue/i.test(need.message) ? "" : ` Show the ${name} window, finish what it asks there, then press Continue.`;
   $("#attention-message").textContent = `${need.message}${how}`;
+  $("#attention-continue").hidden = Boolean(need.auto);
   $("#attention-open").textContent = `Show the ${name} window`;
   $("#attention-open").dataset.site = need.site;
 }

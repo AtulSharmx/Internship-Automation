@@ -68,6 +68,9 @@ class Settings:
     company_delay_min: float = 8.0
     company_delay_max: float = 15.0
     reveal_timeout_seconds: int = 25
+    # How long a run waits for the user to tick Apollo's "Verify you are human" box before it stops.
+    challenge_wait_seconds: int = 900
+    challenge_poll_seconds: float = 2.0
 
     def ensure_dirs(self) -> None:
         for folder in (

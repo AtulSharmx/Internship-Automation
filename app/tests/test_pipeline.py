@@ -373,6 +373,34 @@ def test_apollo_challenge_sets_needs_attention(env):
     assert status["stage"] == "done"
 
 
+def test_apollo_verification_mid_run_clears_itself_once_the_user_ticks_the_box(env):
+    # The user ticks "Verify you are human" in Chrome; the run must carry on without a Continue press.
+    env.emails.hold = True
+
+    async def go():
+        p = env.build()
+        await p.start(new_startups=5, find_emails=True, credits=2)
+        while not env.emails.calls:
+            await asyncio.sleep(0.01)
+        env.emails.state.challenge = "Apollo verification"  # the email run waits in place
+        attention = (await wait_attention(p))["needs_attention"]
+        assert attention["site"] == "apollo"
+        assert attention["auto"] is True
+        assert "by itself" in attention["message"]
+        env.emails.state.challenge = ""  # ticked
+        for _ in range(500):
+            if p.status()["needs_attention"] is None:
+                break
+            await asyncio.sleep(0.01)
+        assert p.status()["needs_attention"] is None
+        env.emails._running = False
+        return await finish(p)
+
+    status = asyncio.run(go())
+    assert len(env.emails.calls) == 1  # the same run went on; nothing was restarted
+    assert status["stage"] == "done"
+
+
 def test_apollo_plan_page_tells_user_to_pick_a_plan(env):
     from apollo_tool.apollo import PLAN_WALL_MESSAGE
 

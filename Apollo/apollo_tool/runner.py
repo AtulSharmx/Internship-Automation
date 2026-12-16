@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from playwright.async_api import Error as PlaywrightError
+
 from .apollo import (
     ApolloBrowser,
     ApolloError,
@@ -48,6 +50,8 @@ from .selection import (
 log = logging.getLogger(__name__)
 
 
+# A company that keeps asking to verify is left for the next run instead of looping.
+MAX_CHECKS_PER_COMPANY = 3
 WINDOW_CLOSED_MESSAGE = (
     "The Apollo window was closed, so the run stopped. "
     "Companies not checked yet will be tried on the next run."
@@ -265,7 +269,14 @@ class RunManager:
                     f"[{index}/{len(selected)}] {row.company_name or '(no name)'} <{row.domain}>"
                 )
                 try:
-                    await self._process_company(row, run_id, dry_run)
+                    for check in range(1, MAX_CHECKS_PER_COMPANY + 1):
+                        try:
+                            await self._process_company(row, run_id, dry_run)
+                            break
+                        except ChallengeDetected as exc:
+                            if not exc.solvable or check == MAX_CHECKS_PER_COMPANY:
+                                raise
+                            await self._wait_for_verification(exc)
                 except StopRequested:
                     raise
                 except ChallengeDetected as exc:
@@ -389,6 +400,38 @@ class RunManager:
                 self.state.status_text = f"Error: {stop_reason or summary.status}"
             self.state.finished_at = summary.finished_at
             self.state.stop_requested = False
+
+    async def _wait_for_verification(self, exc: ChallengeDetected) -> None:
+        """Keep the run alive while the user ticks "Verify you are human", then let it retry the company."""
+        self.state.challenge = str(exc)
+        self.state.status_text = "Waiting for you to verify in the Apollo window"
+        self._log("Apollo asked to verify you are human - tick the box in the Chrome window")
+        await self.browser.show_window()
+        self.state.browser_hidden = self.browser.window_hidden
+        deadline = time.monotonic() + self.settings.challenge_wait_seconds
+        waited = 0.0
+        while True:
+            self._check_stop()
+            if not self.browser.is_open:
+                raise ApolloError(WINDOW_CLOSED_MESSAGE)
+            try:
+                if not await self.browser.challenge_visible():
+                    break
+                if waited >= 30:
+                    waited = 0.0
+                    await self.browser.reload_if_only_text_is_left()
+            except PlaywrightError as err:  # the page reloads as the check finishes; look again
+                log.debug("verification check: page busy: %r", err)
+            if time.monotonic() >= deadline:
+                raise exc
+            await asyncio.sleep(self.settings.challenge_poll_seconds)
+            waited += self.settings.challenge_poll_seconds
+        self.state.challenge = ""
+        self.state.status_text = "Verified - carrying on"
+        # Going slower right after a check makes the next one less likely.
+        delay = 2 * random.uniform(self.settings.company_delay_min, self.settings.company_delay_max)
+        self._log(f"Verified - waiting {delay:.0f}s, then trying this company again")
+        await asyncio.sleep(delay)
 
     def _select_work(self, workbook: InputWorkbook, limit: int) -> list[InputRow]:
         if limit <= 0:

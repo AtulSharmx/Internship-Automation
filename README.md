@@ -1,1 +1,7 @@
-#this is not the project but yes u are on correct repo this is repo in going to update at 16 December 2026: at 8 -9 pm and after ( u can use this app
+Work in Progress
+
+This is not the final project yet, though you are in the right repository!
+Update Schedule:
+• Date: December 16, 2026
+• Time: 8:00 PM – 9:00 PM IST
+The live app and full project files will be uploaded during this window. Check back after 9:00 PM to try it out!

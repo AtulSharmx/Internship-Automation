@@ -20,6 +20,14 @@ in, the run pauses until you do and press Continue. If Apollo's check fails on i
 ("Security challenge did not complete: widget error"), there is nothing to tick: the run stops
 at once and says so. Nothing is bypassed.
 
+With an Apollo API key saved in the app's Settings, the email step uses Apollo's official API
+instead and never opens Chrome. Per company it makes free People API Search calls
+(`mixed_people/api_search`: `q_organization_domains_list`, `page`, `per_page`, and
+`person_titles` for the title search), then one People Enrichment call (`people/match`: the
+person `id`, with `reveal_personal_emails`, `reveal_phone_number`, `run_waterfall_email` and
+`run_waterfall_phone` all `false`). That asks for the work email only, which costs 1 credit. Only
+an email Apollo marks `verified` is saved as verified; anything else is set aside for review.
+
 ## Package layout
 
 - `apollo_tool/apollo.py` drives the browser (Edge or Chrome, persistent profile).

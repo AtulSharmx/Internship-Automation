@@ -129,7 +129,7 @@ press **Find my chat**, send `/start` to the bot, then save.
 - The code signing step is not set up, so Windows SmartScreen warns on first launch.
 - Apollo's security check can fail inside the app's browser ("Security challenge did not
   complete: widget error") with no box to tick. The email step then stops and says so; the
-  app does not try to get around it.
+  app does not try to get around it. Saving an Apollo API key in Settings avoids the browser.
 
 ### Privacy
 

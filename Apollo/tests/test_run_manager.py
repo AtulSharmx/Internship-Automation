@@ -132,9 +132,6 @@ class _VerifyOnceBrowser(_ClosedWindowBrowser):
             raise Error("Execution context was destroyed, most likely because of a navigation")
         return self.polls <= self.clears_after
 
-    async def reload_if_only_text_is_left(self):
-        return None
-
     async def show_window(self):
         self.shown = True
 

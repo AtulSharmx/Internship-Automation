@@ -125,6 +125,9 @@ function explainError(raw) {
   const text = String(raw || "");
   const plain = text.replace(/^[A-Za-z]*(Error|Exception|Required|Detected):\s*/, "");
   const rules = [
+    [/security check could not complete/i,
+      "Apollo's security check did not work in the app's browser",
+      "Nothing was bypassed. Look the emails up in Apollo yourself, or try again later. Companies not checked yet stay for the next run."],
     [/browser closed right after starting|another edge or chrome window/i,
       "Apollo's browser could not start",
       "Close any browser window that Startup Finder opened, then start the run again."],

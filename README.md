@@ -127,6 +127,9 @@ press **Find my chat**, send `/start` to the bot, then save.
 - Team sizes other than 1 to 10 depend on Wellfound's filter names; check the first run.
 - It is built for one person on one laptop: one browser at a time, with deliberate pauses.
 - The code signing step is not set up, so Windows SmartScreen warns on first launch.
+- Apollo's security check can fail inside the app's browser ("Security challenge did not
+  complete: widget error") with no box to tick. The email step then stops and says so; the
+  app does not try to get around it.
 
 ### Privacy
 

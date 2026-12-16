@@ -228,3 +228,26 @@ def test_results_timeout_behind_a_challenge_asks_the_user(tmp_path):
     )
     with pytest.raises(apollo.ChallengeDetected):
         asyncio.run(_browser_on(page, tmp_path)._wait_for_results())
+
+
+WIDGET_ERROR = "Failed to fetch results: Security challenge did not complete: widget error"
+
+
+def test_failed_security_widget_stops_instead_of_waiting(tmp_path):
+    # Apollo's own check failed and showed no box, so there is nothing for the user to tick.
+    import asyncio
+
+    page = _Page(body=WIDGET_ERROR)
+    with pytest.raises(apollo.ChallengeDetected) as caught:
+        asyncio.run(_browser_on(page, tmp_path)._check_challenge())
+    assert caught.value.solvable is False
+    assert str(caught.value) == apollo.CHALLENGE_FAILED_MESSAGE
+
+
+def test_failed_widget_during_the_wait_is_not_taken_for_a_tick(tmp_path):
+    import asyncio
+
+    page = _Page(body=WIDGET_ERROR)
+    with pytest.raises(apollo.ChallengeDetected) as caught:
+        asyncio.run(_browser_on(page, tmp_path).challenge_visible())
+    assert caught.value.solvable is False

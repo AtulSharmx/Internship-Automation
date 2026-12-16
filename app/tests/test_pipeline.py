@@ -418,6 +418,24 @@ def test_apollo_plan_page_tells_user_to_pick_a_plan(env):
     assert attention["needs_attention"]["message"] == PLAN_WALL_MESSAGE
 
 
+def test_apollo_check_that_cannot_complete_stops_the_run_with_a_clear_message(env):
+    from apollo_tool.apollo import CHALLENGE_FAILED_MESSAGE
+
+    env.emails.challenge_once = True
+    env.emails.challenge_text = CHALLENGE_FAILED_MESSAGE
+
+    async def go():
+        p = env.build()
+        await p.start(new_startups=5, find_emails=True, credits=2)
+        return await finish(p)
+
+    status = asyncio.run(go())
+    assert status["stage"] == "error"
+    assert status["error"] == CHALLENGE_FAILED_MESSAGE
+    assert status["needs_attention"] is None  # no Continue and no 15-minute wait
+    assert len(env.emails.calls) == 1
+
+
 def test_start_refused_while_running(env):
     env.emails.hold = True
 

@@ -16,7 +16,9 @@ already in the ledger is never charged again, and every run has a hard credit ca
 
 If Apollo shows a "Verify you are human" box, the Chrome window comes up and the run waits
 (up to 15 minutes) for you to tick it, then carries on by itself. If Apollo asks you to sign
-in, the run pauses until you do and press Continue. Nothing is bypassed.
+in, the run pauses until you do and press Continue. If Apollo's check fails on its own
+("Security challenge did not complete: widget error"), there is nothing to tick: the run stops
+at once and says so. Nothing is bypassed.
 
 ## Package layout
 

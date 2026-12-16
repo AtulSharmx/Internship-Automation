@@ -409,23 +409,19 @@ class RunManager:
         await self.browser.show_window()
         self.state.browser_hidden = self.browser.window_hidden
         deadline = time.monotonic() + self.settings.challenge_wait_seconds
-        waited = 0.0
         while True:
             self._check_stop()
             if not self.browser.is_open:
                 raise ApolloError(WINDOW_CLOSED_MESSAGE)
             try:
+                # Raises a not-solvable ChallengeDetected if Apollo's check fails meanwhile.
                 if not await self.browser.challenge_visible():
                     break
-                if waited >= 30:
-                    waited = 0.0
-                    await self.browser.reload_if_only_text_is_left()
             except PlaywrightError as err:  # the page reloads as the check finishes; look again
                 log.debug("verification check: page busy: %r", err)
             if time.monotonic() >= deadline:
                 raise exc
             await asyncio.sleep(self.settings.challenge_poll_seconds)
-            waited += self.settings.challenge_poll_seconds
         self.state.challenge = ""
         self.state.status_text = "Verified - carrying on"
         # Going slower right after a check makes the next one less likely.

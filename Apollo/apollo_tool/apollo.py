@@ -46,6 +46,18 @@ CHALLENGE_MARKERS = (
     "just a moment",
 )
 
+# Apollo's own Cloudflare widget gave up. No box is shown, so there is nothing to tick.
+CHALLENGE_FAILED_MARKERS = (
+    "security challenge did not complete",
+    "widget error",
+    "failed to fetch results",
+)
+CHALLENGE_FAILED_MESSAGE = (
+    "Apollo's security check could not complete in the app's browser (\"widget error\"), "
+    "so there was nothing to tick. The app does not get around Apollo's checks, so the "
+    "email step stopped. Companies not checked yet stay for the next run."
+)
+
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.IGNORECASE)
 IGNORE_EMAIL_DOMAINS = {
     "apollo.io",
@@ -492,17 +504,17 @@ class ApolloBrowser:
         return False
 
     async def challenge_visible(self) -> bool:
-        """True while Apollo shows a "Verify you are human" check."""
+        """True while Apollo shows a "Verify you are human" check the user can tick.
+
+        Raises ChallengeDetected (not solvable) when Apollo's check failed instead.
+        """
         body = (await self._body()).lower()
+        if any(marker in body for marker in CHALLENGE_FAILED_MARKERS):
+            path = await self._screenshot("challenge_failed")
+            raise ChallengeDetected(CHALLENGE_FAILED_MESSAGE, screenshot=path, solvable=False)
         return any(marker in body for marker in CHALLENGE_MARKERS) or (
             await self._challenge_frame_visible()
         )
-
-    async def reload_if_only_text_is_left(self) -> None:
-        """Apollo can keep an old error line after the box is solved; a reload is free and shows the real page."""
-        assert self.page is not None
-        if not await self._challenge_frame_visible():
-            await self.page.reload(wait_until="domcontentloaded", timeout=60_000)
 
     async def _check_challenge(self) -> None:
         assert self.page is not None

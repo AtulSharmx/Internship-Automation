@@ -361,9 +361,12 @@ class Pipeline:
             state = self.emails.state
             if self._stop_requested:
                 raise self._halt("stopped")
-            if state.challenge or state.login_required:
-                from apollo_tool.apollo import PLAN_WALL_MESSAGE
+            from apollo_tool.apollo import CHALLENGE_FAILED_MESSAGE, PLAN_WALL_MESSAGE
 
+            if state.challenge == CHALLENGE_FAILED_MESSAGE:
+                # Nothing for the user to do in the window, so stop instead of asking.
+                raise self._halt("error", CHALLENGE_FAILED_MESSAGE)
+            if state.challenge or state.login_required:
                 if state.login_required:
                     message = "Sign in to Apollo in the browser window, then press Continue."
                 elif state.challenge == PLAN_WALL_MESSAGE:
@@ -386,6 +389,10 @@ class Pipeline:
 
     async def _track_verification(self, challenge: str) -> None:
         """While the email run waits for "Verify you are human", ask the user; clear it once they tick it."""
+        from apollo_tool.apollo import CHALLENGE_FAILED_MESSAGE
+
+        if challenge == CHALLENGE_FAILED_MESSAGE:
+            return  # the run is stopping; there is nothing to tick
         attention = self._state["needs_attention"]
         if challenge and not attention:
             self._state["needs_attention"] = {

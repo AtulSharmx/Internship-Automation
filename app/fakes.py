@@ -154,7 +154,7 @@ class DevEmails:
         self._task: asyncio.Task | None = None
         self._stop = False
         self.state = self._fresh()
-        # Dev only: "challenge", "closed" or "errors" makes the first email run hit that problem once, to check the UI.
+        # Dev only: "challenge", "check_failed", "closed" or "errors" makes the first email run hit that problem once, to check the UI.
         self.trouble = os.environ.get("STARTUP_FINDER_FAKE_TROUBLE", "")
 
     @staticmethod
@@ -208,6 +208,12 @@ class DevEmails:
                 self.state.challenge = "Apollo showed a verification screen."
                 await asyncio.sleep(self.speed * 4)
                 self.state.challenge = ""
+            if trouble == "check_failed":
+                from apollo_tool.apollo import CHALLENGE_FAILED_MESSAGE
+
+                self.state.challenge = CHALLENGE_FAILED_MESSAGE
+                self.state.phase, self.state.running = "stopped", False
+                return
             if trouble == "errors":
                 self.state.errors += 2  # two companies failed; the run carries on
             if trouble == "closed":

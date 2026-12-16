@@ -128,6 +128,40 @@ press **Find my chat**, send `/start` to the bot, then save.
 - It is built for one person on one laptop: one browser at a time, with deliberate pauses.
 - The code signing step is not set up, so Windows SmartScreen warns on first launch.
 
+### Privacy
+
+Everything stays on your laptop unless you turn on Telegram. Nothing is sent to me or to
+any server of this project; there is none.
+
+- `%LOCALAPPDATA%\Startup Finder\data`: `startups.db` (company names, websites, Wellfound
+  links), `apollo.db` (people's names, titles and emails, and the credit ledger) and
+  `runs.jsonl` (run history).
+- `%LOCALAPPDATA%\Startup Finder\profiles`: the browser profiles holding your Wellfound and
+  Apollo sign-ins.
+- `%LOCALAPPDATA%\Startup Finder\logs`: the app log, plus screenshots and saved pages from
+  Apollo, which show names and emails. These are deleted after 30 days.
+- `%LOCALAPPDATA%\Startup Finder\settings.json`: your settings. The Telegram token is
+  encrypted with Windows DPAPI, so only your Windows account can read it.
+- The Excel files, in your Excel folder (`Documents\Startup Finder` by default).
+- With Telegram on, run summaries and the finished Excel file (names and emails included)
+  are sent to your own Telegram chat through Telegram's servers.
+
+Uninstalling leaves the data folder and the Excel files; delete them yourself if you want
+them gone. The emails are personal data about real people: keep them private and handle
+them under the data-protection law that applies to you.
+
+### Disclaimer
+
+Startup Finder automates your own Wellfound and Apollo accounts in your own browser. It
+does not get past security checks, CAPTCHAs or rate limits; when a site asks you to verify,
+the run waits for you. Both sites' terms limit automated access: Apollo's Terms of Service
+(section 3(f)) bar bots, crawlers and scraping except for features Apollo provides or
+approves in writing, and Wellfound's General Terms (section III) bar automated systems and
+"scraping" of its content. Using this app may break those terms and could get your
+accounts limited or closed. You are responsible for following each site's terms. This
+project is not affiliated with Wellfound or Apollo, and it comes with no warranty (see
+`LICENSE`).
+
 ## License
 
 MIT. See `LICENSE`.

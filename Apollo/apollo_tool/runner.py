@@ -9,35 +9,54 @@ import re
 import time
 import traceback
 import uuid
-from collections import Counter, deque
+from collections import deque
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
+
+from playwright.async_api import Error as PlaywrightError
 
 from .apollo import (
     ApolloBrowser,
+    ApolloError,
     ChallengeDetected,
     LoginRequired,
     PeoplePage,
     RevealCaptureError,
 )
-from .config import LEADERSHIP_TITLES, Settings, TALENT_TITLES
+from .apollo_api import ApiAccessError, ApolloApi
+from .config import LEADERSHIP_TITLES, TALENT_TITLES, Settings
 from .db import Database, now_iso
-from .email_check import MXChecker, validate_email
-from .excel_io import InputWorkbook, read_input, write_output
-from .models import CompanyFacts, CompanyResult, InputRow, Person, RunSummary
+from .email_check import MXChecker
+from .excel_input import read_input
+from .excel_output import write_output
+from .models import CompanyFacts, CompanyResult, InputRow, InputWorkbook, Person, RunSummary
 from .names import split_full_name
 from .patterns import (
-    TEMPLATE_BY_DESCRIPTION,
-    can_render_partial_name,
     email_domain,
-    guess_email,
     infer_pattern,
     is_free_email_domain,
 )
+from .selection import (
+    dedupe_people,
+    guess_from_pattern,
+    merge_facts,
+    reenrich_result,
+    rendered_email_counts,
+    select_candidate,
+    title_tier,
+)
 
 log = logging.getLogger(__name__)
+
+
+# A company that keeps asking to verify is left for the next run instead of looping.
+MAX_CHECKS_PER_COMPANY = 3
+WINDOW_CLOSED_MESSAGE = (
+    "The Apollo window was closed, so the run stopped. "
+    "Companies not checked yet will be tried on the next run."
+)
 
 
 class StopRequested(Exception):
@@ -89,244 +108,6 @@ class RunState:
         return data
 
 
-def title_tier(title: str) -> int:
-    value = (title or "").lower()
-    if re.search(r"\bco[- ]?founder\b", value) or re.search(r"\bfounder\b", value):
-        return 0
-    if re.search(r"\b(ceo|chief executive officer)\b", value) and "assistant" not in value:
-        return 1
-    if re.search(r"\b(cto|chief technology officer)\b", value):
-        return 2
-    if re.search(
-        r"(head of (talent|people|hr|recruiting)|talent acquisition|people operations|"
-        r"people ops|recruit|human resources|\bhr\b|chief people|talent)",
-        value,
-    ):
-        return 3
-    return 4
-
-
-def _merge_facts(base: CompanyFacts, extra: CompanyFacts) -> CompanyFacts:
-    merged = CompanyFacts(
-        employees=base.employees or extra.employees,
-        industries=list(dict.fromkeys([*base.industries, *extra.industries])),
-        stage=base.stage or extra.stage,
-        revenue=base.revenue or extra.revenue,
-        founded=base.founded or extra.founded,
-        location=base.location or extra.location,
-        funding=base.funding or extra.funding,
-        description=base.description or extra.description,
-        keywords=list(dict.fromkeys([*base.keywords, *extra.keywords])),
-    )
-    return merged
-
-
-def _dedupe_people(people: list[Person]) -> list[Person]:
-    result: list[Person] = []
-    seen: set[str] = set()
-    for person in people:
-        if not person.person_key or person.person_key in seen:
-            continue
-        seen.add(person.person_key)
-        person.tier = title_tier(person.title)
-        result.append(person)
-    return result
-
-
-def select_candidate(people: list[Person]) -> tuple[Person | None, str]:
-    """Choose the best available candidate, preferring verified + full name."""
-    # Person.reason carries the data-tour-id from Apollo. Treat unavailable as no email.
-    available = [
-        p
-        for p in people
-        if p.reason
-        and "unavailable" not in (p.reason or "").lower()
-        and p.full_name
-    ]
-    if not available:
-        return None, "Apollo showed no people with an available email"
-
-    for person in available:
-        person.tier = title_tier(person.title)
-    tiers = sorted({p.tier for p in available})
-    notes: list[str] = []
-    for tier in tiers:
-        same_tier = [p for p in available if p.tier == tier]
-        full = [p for p in same_tier if not p.masked and split_full_name(p.full_name).usable]
-        if not full:
-            notes.append(f"tier {tier} candidates were masked")
-            continue
-        verified = [
-            p
-            for p in full
-            if (p.reason or "").lower().strip() == "email-cell-verified"
-        ]
-        chosen = verified[0] if verified else full[0]
-        if tier > 0:
-            notes.append(f"fell back to title tier {tier}")
-        return chosen, "; ".join(notes)
-    return None, "no full-name candidate with an available email (all masked on the Free plan)"
-
-
-def _rendered_email_counts(
-    people: list[Person], template: str, domain: str
-) -> dict[str, int]:
-    """Count how many contacts would produce each address under a pattern.
-
-    A count above one means the guess is ambiguous. Masked teammates whose
-    first name (or initial combination) collides with another contact are left
-    blank instead of being given a duplicate address.
-    """
-    counts: dict[str, int] = {}
-    for person in people:
-        if not person.full_name:
-            continue
-        email = guess_email(template, person.full_name, domain)
-        if email:
-            counts[email] = counts.get(email, 0) + 1
-    return counts
-
-
-def _skip_person(person: Person, message: str, reason: str) -> bool:
-    person.email = ""
-    person.source = ""
-    person.validation = message
-    person.confidence = "n/a"
-    person.reason = reason
-    return False
-
-
-def _guess_from_pattern(
-    person: Person,
-    template: str,
-    pattern_confidence: str,
-    domain: str,
-    mx: MXChecker,
-    rendered_counts: dict[str, int],
-) -> bool:
-    """Fill one person's email from a company pattern.
-
-    Returns True when an email was assigned. A masked/incomplete name is only
-    guessed when the pattern can be rendered without the full last name; those
-    guesses are always low confidence and are skipped when the address would be
-    ambiguous (for example two masked people with the same first name).
-    """
-    parts = split_full_name(person.full_name)
-    if not parts.first:
-        return _skip_person(
-            person,
-            "skipped: contact has no usable first name",
-            "incomplete_name",
-        )
-
-    partial = person.masked or not parts.usable
-    if partial:
-        if not can_render_partial_name(template, parts):
-            if person.masked:
-                return _skip_person(
-                    person,
-                    "skipped: pattern needs the full last name; Apollo masked this contact",
-                    "masked_name",
-                )
-            return _skip_person(
-                person,
-                "skipped: pattern needs the full name; this contact is incomplete",
-                "incomplete_name",
-            )
-        email = guess_email(template, person.full_name, domain)
-        if not email:
-            return _skip_person(
-                person,
-                "skipped: name could not be rendered with the pattern",
-                "render_failed",
-            )
-        if rendered_counts.get(email, 0) > 1:
-            reason = (
-                "duplicate_first_name" if template == "{first}" else "duplicate_rendered_email"
-            )
-            message = (
-                "skipped: duplicate first name; masked contact cannot be disambiguated"
-                if reason == "duplicate_first_name"
-                else "skipped: rendered email would collide with another contact"
-            )
-            return _skip_person(person, message, reason)
-        validation = validate_email(email, mx)
-        person.email = email
-        person.source = "guessed"
-        person.validation = "partial name; " + validation.validation
-        person.confidence = "low"
-        person.reason = "partial_name_guess"
-        return True
-
-    email = guess_email(template, person.full_name, domain)
-    if not email:
-        return _skip_person(
-            person,
-            "skipped: name could not be rendered with the pattern",
-            "render_failed",
-        )
-
-    validation = validate_email(email, mx)
-    person.email = email
-    person.source = "guessed"
-    person.validation = validation.validation
-    duplicate_first = template == "{first}" and rendered_counts.get(email, 0) > 1
-    if duplicate_first:
-        person.validation += "; duplicate first name in team"
-        person.confidence = "low"
-    else:
-        person.confidence = (
-            "high"
-            if pattern_confidence == "high" and validation.confidence == "high"
-            else "low"
-        )
-    person.reason = "pattern_guess"
-    return True
-
-
-def reenrich_result(result: CompanyResult, mx: MXChecker) -> int:
-    """Re-fill teammates on a saved result after the pattern engine improves.
-
-    Older database rows already contain the revealed name/email but may have
-    been written before a format was understood. This runs when output is
-    rebuilt, so no new Apollo credit is spent.
-    """
-    if result.dry_run or not result.email or not result.revealed_name:
-        return 0
-
-    match = infer_pattern(result.email, result.revealed_name)
-    if match is not None:
-        template = match.template
-        pattern_confidence = match.confidence
-        result.pattern = match.description
-        result.pattern_note = match.note
-    else:
-        template = TEMPLATE_BY_DESCRIPTION.get(result.pattern or "", "")
-        pattern_confidence = "low"
-    if not template:
-        return 0
-
-    domain = email_domain(result.email) or result.domain
-    counts = _rendered_email_counts(result.people, template, domain)
-    # Reserve the verified address too: a masked teammate must never be given
-    # the same address as the person Apollo already revealed.
-    if result.email:
-        counts[result.email.lower()] = counts.get(result.email.lower(), 0) + 1
-    filled = 0
-    for person in result.people:
-        if person.email:
-            continue
-        if _guess_from_pattern(person, template, pattern_confidence, domain, mx, counts):
-            filled += 1
-    if filled:
-        note = (
-            f"re-enriched {filled} teammate(s) with the stored "
-            f"{result.pattern or template} pattern"
-        )
-        result.notes = f"{result.notes}; {note}" if result.notes else note
-    return filled
-
-
 class RunManager:
     def __init__(self, settings: Settings, db: Database) -> None:
         self.settings = settings
@@ -341,6 +122,13 @@ class RunManager:
         self._dry_results: dict[str, CompanyResult] = {}
 
     # ------------------------------------------------------------------ public
+    def use_engine_for_settings(self) -> None:
+        """Apollo's API when a key is saved, otherwise the browser. Checked at every run start."""
+        if self.settings.api_key and not isinstance(self.browser, ApolloApi):
+            self.browser = ApolloApi(self.settings)
+        elif not self.settings.api_key and isinstance(self.browser, ApolloApi):
+            self.browser = ApolloBrowser(self.settings)
+
     @property
     def running(self) -> bool:
         return bool(self._task and not self._task.done()) or self.state.running
@@ -356,6 +144,7 @@ class RunManager:
             if self.running:
                 raise RunAlreadyActive("A run is already in progress")
             workbook = await asyncio.to_thread(read_input, input_path)
+            self.use_engine_for_settings()
             run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4]
             self._stop = asyncio.Event()
             self._dry_results = {}
@@ -471,10 +260,11 @@ class RunManager:
                 return
 
             self.state.phase = "browser"
-            self.state.status_text = "Opening Chrome"
+            using_api = isinstance(self.browser, ApolloApi)
+            self.state.status_text = "Using Apollo's API" if using_api else "Opening Chrome"
             self.browser.hide_window_preference = hide_browser
             await self.browser.start()
-            self.state.browser_open = True
+            self.state.browser_open = not using_api
             self.state.browser_hidden = self.browser.window_hidden
             await self.browser.ensure_logged_in()
             self.state.login_required = False
@@ -489,7 +279,14 @@ class RunManager:
                     f"[{index}/{len(selected)}] {row.company_name or '(no name)'} <{row.domain}>"
                 )
                 try:
-                    await self._process_company(row, run_id, dry_run)
+                    for check in range(1, MAX_CHECKS_PER_COMPANY + 1):
+                        try:
+                            await self._process_company(row, run_id, dry_run)
+                            break
+                        except ChallengeDetected as exc:
+                            if not exc.solvable or check == MAX_CHECKS_PER_COMPANY:
+                                raise
+                            await self._wait_for_verification(exc)
                 except StopRequested:
                     raise
                 except ChallengeDetected as exc:
@@ -507,14 +304,28 @@ class RunManager:
                     await self._write_output(output_path)
                     self._sync_summary(summary)
                     raise
+                except ApiAccessError:
+                    await self._write_output(output_path)
+                    self._sync_summary(summary)
+                    raise
                 except RevealCaptureError as exc:
+                    if using_api:
+                        # The ledger marked it for review; no page was left in a strange state.
+                        self.state.errors += 1
+                        self.state.last_error = str(exc)
+                        self._log(f"{row.domain}: {exc}")
+                        await self._write_output(output_path)
+                        continue
                     self.state.last_error = str(exc)
                     keep_browser = True
                     stop_reason = str(exc)
                     await self._write_output(output_path)
                     self._sync_summary(summary)
                     raise
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
+                    if not self.browser.is_open:
+                        # Every remaining company would fail the same way; they stay unchecked for the next run.
+                        raise ApolloError(WINDOW_CLOSED_MESSAGE) from exc
                     self.state.errors += 1
                     self.state.last_error = f"{type(exc).__name__}: {exc}"
                     self._log(f"ERROR on {row.domain}: {self.state.last_error}")
@@ -557,6 +368,11 @@ class RunManager:
             self.state.login_required = True
             stop_reason = str(exc)
             self._log("Run stopped: login required")
+        except ApiAccessError as exc:
+            summary.status = "error"
+            self.state.last_error = str(exc)
+            stop_reason = str(exc)
+            self._log("Run stopped: " + str(exc))
         except RevealCaptureError as exc:
             summary.status = "error"
             keep_browser = True
@@ -572,8 +388,8 @@ class RunManager:
             log.debug(traceback.format_exc())
             try:
                 await self._write_output(output_path)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.warning("could not write the output file after a failed run: %r", exc)
         finally:
             try:
                 await self._write_output(output_path)
@@ -590,7 +406,8 @@ class RunManager:
                 self._log(f"Could not record run history: {exc}")
             if not keep_browser:
                 await self.browser.close()
-                self._log("Chrome closed after the run")
+                if not isinstance(self.browser, ApolloApi):
+                    self._log("Chrome closed after the run")
             else:
                 # Restore the window on challenge/login/capture failures so the
                 # user can review or solve the screen that stopped the run.
@@ -611,13 +428,41 @@ class RunManager:
             self.state.finished_at = summary.finished_at
             self.state.stop_requested = False
 
+    async def _wait_for_verification(self, exc: ChallengeDetected) -> None:
+        """Keep the run alive while the user ticks "Verify you are human", then let it retry the company."""
+        self.state.challenge = str(exc)
+        self.state.status_text = "Waiting for you to verify in the Apollo window"
+        self._log("Apollo asked to verify you are human - tick the box in the Chrome window")
+        await self.browser.show_window()
+        self.state.browser_hidden = self.browser.window_hidden
+        deadline = time.monotonic() + self.settings.challenge_wait_seconds
+        while True:
+            self._check_stop()
+            if not self.browser.is_open:
+                raise ApolloError(WINDOW_CLOSED_MESSAGE)
+            try:
+                # Raises a not-solvable ChallengeDetected if Apollo's check fails meanwhile.
+                if not await self.browser.challenge_visible():
+                    break
+            except PlaywrightError as err:  # the page reloads as the check finishes; look again
+                log.debug("verification check: page busy: %r", err)
+            if time.monotonic() >= deadline:
+                raise exc
+            await asyncio.sleep(self.settings.challenge_poll_seconds)
+        self.state.challenge = ""
+        self.state.status_text = "Verified - carrying on"
+        # Going slower right after a check makes the next one less likely.
+        delay = 2 * random.uniform(self.settings.company_delay_min, self.settings.company_delay_max)
+        self._log(f"Verified - waiting {delay:.0f}s, then trying this company again")
+        await asyncio.sleep(delay)
+
     def _select_work(self, workbook: InputWorkbook, limit: int) -> list[InputRow]:
         if limit <= 0:
             return []
         seen: set[str] = set()
         seen_wfid: set[str] = set()
         selected: list[InputRow] = []
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for row in workbook.rows:
             if not row.domain or row.domain in seen:
                 continue
@@ -687,12 +532,16 @@ class RunManager:
         else:
             self._log("no people found in the domain search; skipping the title search")
 
-        people = _dedupe_people(people)
+        people = dedupe_people(people)
         full_count = sum(1 for p in people if not p.masked and split_full_name(p.full_name).usable)
         masked_count = sum(1 for p in people if p.masked)
-        self._log(f"collected {len(people)} unique people ({full_count} full names, {masked_count} masked)")
+        self._log(
+            f"collected {len(people)} unique people ({full_count} full names, {masked_count} masked)"
+        )
 
-        candidate, candidate_note = select_candidate(people)
+        candidate, candidate_note = select_candidate(
+            people, masked_ok=isinstance(self.browser, ApolloApi)
+        )
         if candidate:
             self.state.current_person = f"{candidate.full_name} — {candidate.title}"
             self._log(f"candidate: {candidate.full_name} | {candidate.title} | {candidate.reason}")
@@ -713,7 +562,7 @@ class RunManager:
                 try:
                     await self.browser.goto(self._absolute_person(candidate.href))
                     await asyncio.sleep(3)
-                    facts = _merge_facts(facts, await self.browser.person_facts())
+                    facts = merge_facts(facts, await self.browser.person_facts())
                 except Exception as exc:  # noqa: BLE001
                     self._log(f"profile read failed in dry run: {exc}")
             result = self._build_dry_result(row, people, candidate, candidate_note, facts)
@@ -760,8 +609,8 @@ class RunManager:
                 domain,
                 before_click_cb=before_click,
             )
-            facts = _merge_facts(facts, await self.browser.person_facts())
-        except (ChallengeDetected, LoginRequired):
+            facts = merge_facts(facts, await self.browser.person_facts())
+        except ChallengeDetected, LoginRequired:
             if attempted:
                 self.db.mark_unknown(
                     domain,
@@ -814,9 +663,7 @@ class RunManager:
             guessed = sum(1 for p in enriched_people if p.source == "guessed" and p.email)
             low = sum(1 for p in enriched_people if p.source == "guessed" and p.confidence == "low")
             partial = sum(
-                1
-                for p in enriched_people
-                if p.reason == "partial_name_guess" and p.email
+                1 for p in enriched_people if p.reason == "partial_name_guess" and p.email
             )
             masked = sum(1 for p in enriched_people if p.masked and not p.email)
             covered = sum(1 for p in enriched_people if p.email)
@@ -838,7 +685,9 @@ class RunManager:
                 reveal,
             )
             if reveal_domain and reveal_domain != domain:
-                notes += f"; revealed email domain {reveal_domain} differs from input domain {domain}"
+                notes += (
+                    f"; revealed email domain {reveal_domain} differs from input domain {domain}"
+                )
             result = CompanyResult(
                 domain=domain,
                 company_name=company_name,
@@ -867,8 +716,8 @@ class RunManager:
                         f"email was revealed but post-processing failed: {type(exc).__name__}: {exc}",
                         run_id,
                     )
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("could not record a post-processing failure: %r", exc)
             raise
 
         if credit_delta is not None:
@@ -903,18 +752,16 @@ class RunManager:
     ) -> list[Person]:
         found_candidate = False
         result: list[Person] = []
-        rendered_counts = (
-            _rendered_email_counts(people, template, domain) if template else {}
-        )
+        rendered_counts = rendered_email_counts(people, template, domain) if template else {}
         if reveal.email:
             # The verified address is reserved even if the candidate's old
             # masked row happens to render a different local part.
-            rendered_counts[reveal.email.lower()] = (
-                rendered_counts.get(reveal.email.lower(), 0) + 1
-            )
+            rendered_counts[reveal.email.lower()] = rendered_counts.get(reveal.email.lower(), 0) + 1
         for person in people:
             if person.person_key == candidate.person_key or (
-                person.href and candidate.href and person.href.split("?")[0] == candidate.href.split("?")[0]
+                person.href
+                and candidate.href
+                and person.href.split("?")[0] == candidate.href.split("?")[0]
             ):
                 found_candidate = True
                 person = Person(
@@ -944,9 +791,7 @@ class RunManager:
                     person.validation = "skipped: last name masked by Apollo Free plan"
                     person.reason = "masked_name"
                 elif not split_full_name(person.full_name).usable:
-                    person.validation = (
-                        "skipped: contact name is incomplete (single name or initial-only last name)"
-                    )
+                    person.validation = "skipped: contact name is incomplete (single name or initial-only last name)"
                     person.reason = "incomplete_name"
                 else:
                     person.validation = "skipped: no company pattern could be derived"
@@ -955,7 +800,7 @@ class RunManager:
                 result.append(person)
                 continue
 
-            if _guess_from_pattern(
+            if guess_from_pattern(
                 person,
                 template,
                 pattern_confidence,
@@ -1075,7 +920,10 @@ class RunManager:
             bits.append(f"filled niche with '{facts.niche}'")
         if facts.employees and not str(row.data.get("team_size") or "").strip():
             bits.append(f"filled team_size with '{facts.employees}'")
-        if facts.employees and str(row.data.get("team_size") or "").strip() not in {"", facts.employees}:
+        if facts.employees and str(row.data.get("team_size") or "").strip() not in {
+            "",
+            facts.employees,
+        }:
             bits.append(
                 f"Apollo reports {facts.employees} employees (kept input team_size "
                 f"'{row.data.get('team_size')}')"

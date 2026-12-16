@@ -53,10 +53,7 @@ class MXChecker:
         try:
             answers = resolver.resolve(domain, "MX")
             records = sorted(
-                (
-                    (int(rdata.preference), str(rdata.exchange).rstrip("."))
-                    for rdata in answers
-                ),
+                ((int(rdata.preference), str(rdata.exchange).rstrip(".")) for rdata in answers),
                 key=lambda item: item[0],
             )
             result = MXResult(
@@ -66,7 +63,7 @@ class MXChecker:
             )
         except dns.resolver.NXDOMAIN:
             result = MXResult("domain_not_found", "domain does not exist")
-        except (dns.resolver.NoAnswer, dns.resolver.NoMetaqueries):
+        except dns.resolver.NoAnswer, dns.resolver.NoMetaqueries:
             try:
                 resolver.resolve(domain, "A")
                 result = MXResult("no_mx_record", "domain resolves but has no MX record")

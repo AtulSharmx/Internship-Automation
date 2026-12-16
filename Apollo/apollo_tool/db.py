@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from .models import CompanyFacts, CompanyResult, Person, RunSummary
 
+log = logging.getLogger(__name__)
+
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class Database:
@@ -106,9 +110,7 @@ class Database:
     # ------------------------------------------------------------------ lookup
     def get_by_domain(self, domain: str) -> sqlite3.Row | None:
         with self._connect() as conn:
-            return conn.execute(
-                "SELECT * FROM companies WHERE domain = ?", (domain,)
-            ).fetchone()
+            return conn.execute("SELECT * FROM companies WHERE domain = ?", (domain,)).fetchone()
 
     def get_by_wfid(self, wfid: str) -> sqlite3.Row | None:
         if not wfid:
@@ -162,7 +164,10 @@ class Database:
         if row["company_json"]:
             try:
                 facts = CompanyFacts(**json.loads(row["company_json"]))
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                log.warning(
+                    "result_for: stored company facts for %s are unreadable: %r", row["domain"], exc
+                )
                 facts = CompanyFacts()
         people = self.get_people(row["domain"])
         return CompanyResult(
@@ -215,7 +220,9 @@ class Database:
             )
             conn.commit()
 
-    def save_people(self, domain: str, people: list[Person], conn: sqlite3.Connection | None = None) -> None:
+    def save_people(
+        self, domain: str, people: list[Person], conn: sqlite3.Connection | None = None
+    ) -> None:
         def _write(c: sqlite3.Connection) -> None:
             c.execute("DELETE FROM people WHERE domain = ?", (domain,))
             c.executemany(
@@ -422,7 +429,7 @@ class Database:
                 FROM companies
                 """
             ).fetchone()
-        return {key: int(row[key] or 0) for key in row.keys()}
+        return {key: int(value or 0) for key, value in dict(row).items()}
 
     def domain_statuses(self) -> dict[str, dict[str, Any]]:
         with self._connect() as conn:

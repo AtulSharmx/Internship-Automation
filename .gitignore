@@ -27,8 +27,8 @@ Thumbs.db
 
 # Secrets & credentials
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 *.pem
 *.key
 *.crt
@@ -77,8 +77,8 @@ Apollo/apollo_tool/templates/__pycache__/
 Apollo/apollo_tool/static/__pycache__/
 
 # WellFound specific
-WellFound Automation Setup/wfbot-deploy.tar.gz
-WellFound Automation Setup/deploy/bundle/
+wellfound/wfbot-deploy.tar.gz
+wellfound/deploy/bundle/
 
 # Coverage
 htmlcov/

@@ -5,7 +5,7 @@ from apollo_tool.patterns import (
     infer_pattern,
     render_pattern,
 )
-from apollo_tool.runner import title_tier
+from apollo_tool.selection import title_tier
 
 
 def test_split_simple():

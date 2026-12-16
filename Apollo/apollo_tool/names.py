@@ -46,10 +46,6 @@ class NameParts:
     def usable(self) -> bool:
         return bool(self.first and self.last and len(self.last) > 1)
 
-    @property
-    def display(self) -> str:
-        return " ".join(part for part in (self.first, self.middle, self.last) if part).title()
-
 
 def split_full_name(full_name: str) -> NameParts:
     original = (full_name or "").strip()

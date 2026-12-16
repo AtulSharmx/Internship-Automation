@@ -180,18 +180,16 @@ def render_pattern(template: str, parts: NameParts) -> str | None:
     """
     if not parts.first:
         return None
-    if any(blocker in template for blocker in PARTIAL_NAME_BLOCKERS):
-        if not parts.usable:
-            return None
+    if any(blocker in template for blocker in PARTIAL_NAME_BLOCKERS) and not parts.usable:
+        return None
     if "{l}" in template and not parts.last:
         return None
     values = _values(parts)
-    if "{middle}" in template or "{m}" in template:
-        if not parts.middle:
-            return None
+    if ("{middle}" in template or "{m}" in template) and not parts.middle:
+        return None
     try:
         rendered = template.format(**values)
-    except (KeyError, IndexError):
+    except KeyError, IndexError:
         return None
     rendered = rendered.strip().lower()
     rendered = re.sub(r"[-_.]{2,}", lambda m: m.group(0)[0], rendered)
@@ -257,13 +255,17 @@ def infer_pattern(email: str, full_name: str) -> PatternMatch | None:
         return None
 
     _, spec, rendered, exact = best
-    note = "separator confirmed by the revealed address" if exact else (
-        "punctuation was stripped in the revealed address; separator inferred"
+    note = (
+        "separator confirmed by the revealed address"
+        if exact
+        else ("punctuation was stripped in the revealed address; separator inferred")
     )
     if exact and spec.template not in COMMON_TEMPLATES:
         note += "; unusual format, so guesses from it stay low confidence"
     if suffix:
-        note += f"; revealed address has numeric suffix '{suffix}', which was excluded from the pattern"
+        note += (
+            f"; revealed address has numeric suffix '{suffix}', which was excluded from the pattern"
+        )
     return PatternMatch(
         template=spec.template,
         example=f"{rendered}@{domain.lower()}",

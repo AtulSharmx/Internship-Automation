@@ -1,7 +1,4 @@
-fastapi>=0.115
-uvicorn[standard]>=0.30
-python-multipart>=0.0.9
-jinja2>=3.1
+# Engine-only dependencies. The desktop app installs everything from the root requirements.txt.
 playwright>=1.49
 openpyxl>=3.1
 dnspython>=2.6

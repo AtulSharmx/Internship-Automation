@@ -59,7 +59,6 @@ SCRAPE_WIDTHS: dict[str, float] = {
 SCRAPE_LINK_COLUMNS: tuple[str, ...] = ("website", "wellfound_profile_url")
 
 #: The file kinds this module writes.
-SCRAPE_KINDS: tuple[str, ...] = ("csv", "xlsx", "json")
 
 _SUFFIXES = {"csv": ".csv", "xlsx": ".xlsx", "json": ".json"}
 

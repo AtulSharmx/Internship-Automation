@@ -33,13 +33,6 @@ class CompanyStatus:
         DUPLICATE: "Possible duplicate",
         FAILED: "Failed to process",
     }
-    ICONS: ClassVar[dict[str, str]] = {
-        DISCOVERED: "🆕",
-        VALIDATED: "✅",
-        NEEDS_REVIEW: "🕵️",
-        DUPLICATE: "♻️",
-        FAILED: "❌",
-    }
 
 
 class WebsiteStatus:
@@ -61,14 +54,6 @@ class WebsiteStatus:
         MISSING: "No website listed",
         BLOCKED: "Blocked / not an official site",
     }
-    ICONS: ClassVar[dict[str, str]] = {
-        NOT_CHECKED: "❔",
-        VERIFIED: "✅",
-        REDIRECTED: "↪️",
-        UNREACHABLE: "⚠️",
-        MISSING: "🚫",
-        BLOCKED: "⛔",
-    }
 
 
 class LeadStatus:
@@ -89,14 +74,6 @@ class LeadStatus:
         INCOMPLETE: "Incomplete",
         FAILED: "Failed",
         SKIPPED_DUPLICATE: "Skipped duplicate",
-    }
-    ICONS: ClassVar[dict[str, str]] = {
-        DISCOVERED: "🆕",
-        PROCESSING: "⏳",
-        VERIFIED: "✅",
-        INCOMPLETE: "🕵️",
-        FAILED: "❌",
-        SKIPPED_DUPLICATE: "♻️",
     }
 
 
@@ -132,12 +109,6 @@ class SizeStatus:
         PARTIAL: "Partly overlaps range",
         OUTSIDE: "Outside range",
         UNKNOWN: "Unknown",
-    }
-    ICONS: ClassVar[dict[str, str]] = {
-        CONFIRMED: "🎯",
-        PARTIAL: "〰️",
-        OUTSIDE: "🏢",
-        UNKNOWN: "❔",
     }
 
 

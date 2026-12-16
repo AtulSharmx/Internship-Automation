@@ -10,10 +10,8 @@ import hashlib
 import html
 import json
 import re
-from collections.abc import Iterable
 from datetime import UTC, datetime
 from html.parser import HTMLParser
-from typing import Any
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from .models import Company, CompanyStatus, SizeInfo, SizeStatus
@@ -80,18 +78,6 @@ def clean_name(value: object) -> str:
     return text.strip(" -–—|·")
 
 
-def truncate(value: str, limit: int = 3900) -> str:
-    if len(value) <= limit:
-        return value
-    return value[: limit - 1].rstrip() + "…"
-
-
-def safe_filename(name: str, fallback: str = "file") -> str:
-    name = re.sub(r"[^A-Za-z0-9._ -]+", "_", str(name or "")).strip(" ._")
-    name = re.sub(r"\s+", "_", name)
-    return (name or fallback)[:120]
-
-
 # ---------------------------------------------------------------------------
 # URLs and company identity
 # ---------------------------------------------------------------------------
@@ -136,17 +122,6 @@ _SOCIAL_AND_DIRECTORY_HOSTS = {
     "yourstory.com",
     "techcrunch.com",
 }
-
-
-def is_http_url(value: object) -> bool:
-    text = str(value or "").strip()
-    if not re.match(r"^https?://", text, flags=re.IGNORECASE):
-        return False
-    try:
-        parts = urlsplit(text)
-    except ValueError:
-        return False
-    return bool(parts.netloc and parts.hostname)
 
 
 def normalize_url(value: object, base: str = "") -> str:
@@ -689,26 +664,3 @@ def parse_datetime(value: object) -> str:
                 except ValueError:
                     continue
     return datetime.now(UTC).isoformat(timespec="seconds")
-
-
-def split_text_values(value: object) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, (list, tuple, set)):
-        return [clean_text(item, 1000) for item in value if clean_text(item, 1000)]
-    return [part.strip() for part in re.split(r"[;\n|]+", str(value)) if part.strip()]
-
-
-def unique_strings(values: Iterable[str]) -> list[str]:
-    seen: set[str] = set()
-    result: list[str] = []
-    for value in values:
-        text = str(value or "").strip()
-        if text and text not in seen:
-            seen.add(text)
-            result.append(text)
-    return result
-
-
-def is_unknown(value: Any) -> bool:
-    return clean_text(value, 200).lower() in _UNKNOWN_VALUES

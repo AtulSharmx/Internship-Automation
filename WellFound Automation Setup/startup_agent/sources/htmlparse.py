@@ -44,10 +44,6 @@ class Node:
     def attr(self, name: str, default: str = "") -> str:
         return self.attrs.get(name.lower(), default)
 
-    @property
-    def classes(self) -> set[str]:
-        return set(self.attr("class").split())
-
     def append(self, child: Node | str) -> None:
         if isinstance(child, Node):
             child.parent = self
@@ -120,9 +116,6 @@ class Node:
             yield node
             node = node.parent
             count += 1
-
-    def has_ancestor_tag(self, tag: str) -> bool:
-        return any(node.tag == tag.lower() for node in self.ancestors())
 
 
 class _TreeParser(HTMLParser):

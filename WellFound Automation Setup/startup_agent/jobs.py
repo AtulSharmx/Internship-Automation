@@ -44,26 +44,11 @@ JOB_INTERRUPTED = "interrupted"
 
 ACTIVE_STATUSES = (JOB_RUNNING, JOB_PAUSED, JOB_STOPPING)
 RESUMABLE_STATUSES = (JOB_PAUSED, JOB_STOPPED, JOB_INTERRUPTED, JOB_FAILED)
-TERMINAL_STATUSES = (JOB_COMPLETED, JOB_STOPPED, JOB_FAILED)
 
-JOB_LABELS = {
-    JOB_RUNNING: "🟢 Running",
-    JOB_PAUSED: "⏸ Paused",
-    JOB_STOPPING: "🟠 Stopping",
-    JOB_STOPPED: "⏹ Stopped",
-    JOB_COMPLETED: "✅ Completed",
-    JOB_FAILED: "❌ Failed",
-    JOB_INTERRUPTED: "⚠️ Interrupted",
-}
 
 MODE_NEW = "new"
 MODE_NEW_RETRY = "new_retry"
 MODE_RETRY = "retry"
-MODE_LABELS = {
-    MODE_NEW: "New companies only",
-    MODE_NEW_RETRY: "New companies + retry incomplete",
-    MODE_RETRY: "Retry incomplete only",
-}
 
 
 class JobBusy(RuntimeError):
@@ -263,24 +248,12 @@ class ScanJob:
         )
 
     @property
-    def label(self) -> str:
-        return JOB_LABELS.get(self.status, self.status)
-
-    @property
     def active(self) -> bool:
         return self.status in ACTIVE_STATUSES
 
     @property
     def resumable(self) -> bool:
         return self.status in RESUMABLE_STATUSES
-
-    @property
-    def terminal(self) -> bool:
-        return self.status in TERMINAL_STATUSES
-
-    @property
-    def mode_label(self) -> str:
-        return MODE_LABELS.get(self.mode, self.mode)
 
     def elapsed_seconds(self) -> float:
         start = self.started_at
@@ -299,17 +272,6 @@ class ScanJob:
             int(counts.get(key) or 0) for key in ("done", "rejected", "failed", "skipped_duplicate")
         )
         return max(0, total - done)
-
-    def eta_seconds(self) -> float | None:
-        """A rough remaining time, only when the numbers support one."""
-        remaining = self.remaining()
-        if remaining <= 0 or self.inspected <= 0 or self.status != JOB_RUNNING:
-            return None
-        per_item = self.elapsed_seconds() / max(1, self.inspected)
-        estimate = per_item * remaining
-        if estimate <= 0 or estimate > 24 * 3600:
-            return None
-        return estimate
 
 
 # ---------------------------------------------------------------------------
@@ -397,16 +359,6 @@ class ScanManager:
 
     def active_job(self) -> ScanJob | None:
         return ScanJob.from_row(self.store.active_scan_job())
-
-    def latest_job(self) -> ScanJob | None:
-        return ScanJob.from_row(self.store.latest_scan_job())
-
-    def list_jobs(self, limit: int = 8) -> list[ScanJob]:
-        return [
-            job
-            for job in (ScanJob.from_row(row) for row in self.store.list_scan_jobs(limit))
-            if job is not None
-        ]
 
     def snapshot(self, job_id: str) -> dict[str, Any]:
         job = self.get_job(job_id)
@@ -1154,10 +1106,6 @@ class ScanManager:
                 await task
             except (asyncio.CancelledError, Exception) as exc:  # noqa: BLE001
                 log.debug("close: best-effort step failed: %r", exc)
-
-
-class _PlanComplete(Exception):
-    """Kept for backwards compatibility; planning now returns a flag."""
 
 
 def _looks_like_url(value: str) -> bool:

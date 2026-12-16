@@ -8,7 +8,7 @@ import sqlite3
 import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -612,13 +612,6 @@ class Store:
                 "SELECT * FROM imports ORDER BY imported_at DESC, id DESC LIMIT 1"
             ).fetchone()
 
-    def recent_imports(self, limit: int = 5) -> list[sqlite3.Row]:
-        with self._lock:
-            return self.conn.execute(
-                "SELECT * FROM imports ORDER BY imported_at DESC, id DESC LIMIT ?",
-                (max(1, limit),),
-            ).fetchall()
-
     def import_seen(self, file_hash: str) -> bool:
         if not file_hash:
             return False
@@ -650,13 +643,6 @@ class Store:
         with self._lock:
             row = self.conn.execute("SELECT COUNT(*) AS n FROM exports").fetchone()
         return int(row["n"] or 0)
-
-    def recent_exports(self, limit: int = 5) -> list[sqlite3.Row]:
-        with self._lock:
-            return self.conn.execute(
-                "SELECT * FROM exports ORDER BY created_at DESC, id DESC LIMIT ?",
-                (max(1, limit),),
-            ).fetchall()
 
     # ------------------------------------------------------------------
     # Company upsert
@@ -1523,15 +1509,3 @@ class Store:
                 self.conn.commit()
             finally:
                 self.conn.close()
-
-    # ------------------------------------------------------------------
-    # Convenience
-    # ------------------------------------------------------------------
-    def count_since(self, hours: int) -> int:
-        cutoff = datetime.now(UTC) - timedelta(hours=max(0, hours))
-        with self._lock:
-            row = self.conn.execute(
-                "SELECT COUNT(*) AS n FROM companies WHERE discovered_at >= ?",
-                (cutoff.isoformat(timespec="seconds"),),
-            ).fetchone()
-        return int(row["n"] or 0)

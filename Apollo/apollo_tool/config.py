@@ -22,16 +22,6 @@ REQUIRED_COLUMNS = [
     "wellfound_company_id",
 ]
 ADDED_COLUMNS = ["email", "email_source", "notes"]
-TEAM_COLUMNS = [
-    "company",
-    "domain",
-    "full_name",
-    "title",
-    "email",
-    "source",
-    "syntax/mx validation",
-    "confidence",
-]
 
 LEADERSHIP_TITLES = ["Founder", "Co-Founder", "CEO", "CTO"]
 TALENT_TITLES = [

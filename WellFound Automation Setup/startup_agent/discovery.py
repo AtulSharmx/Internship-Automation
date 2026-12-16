@@ -139,26 +139,6 @@ class DiscoveryService:
             )
             return summary
 
-    async def sync_imports(self) -> list[ImportSummary]:
-        """Import new/changed files from the local imports directory."""
-        self.cfg.import_dir.mkdir(parents=True, exist_ok=True)
-        summaries: list[ImportSummary] = []
-        for path in sorted(self.cfg.import_dir.iterdir()):
-            if not path.is_file() or path.name.startswith("."):
-                continue
-            if path.name.lower() in {"readme.md", "readme.txt"}:
-                continue
-            if path.suffix.lower() not in SUPPORTED_SUFFIXES:
-                continue
-            try:
-                summary = await self.import_file(path, source_name=path.stem)
-            except Exception as exc:  # noqa: BLE001 - keep scanning other files
-                summary = ImportSummary(file_name=path.name, failed=1)
-                summary.errors.append(f"{type(exc).__name__}: {exc}")
-            if not summary.already_imported:
-                summaries.append(summary)
-        return summaries
-
     # ------------------------------------------------------------------
     # Permitted URL discovery
     # ------------------------------------------------------------------
@@ -304,9 +284,6 @@ class DiscoveryService:
             summary.finish()
             self.store.record_run(summary)
             return summary
-
-    async def discover_urls(self, urls: Iterable[str], *, source_name: str = "web") -> RunSummary:
-        return await self.discover(urls, source_name=source_name)
 
     async def discover_datasets(self, source_key: str = "", limit: int = 0) -> RunSummary:
         """Query permitted open datasets (DBpedia) for real company records."""
@@ -509,39 +486,6 @@ class DiscoveryService:
             summary.finish()
             self.store.record_run(summary)
             return summary
-
-    async def run_daily(self) -> RunSummary:
-        """The scheduled run: the browser collector, the datasets, then the URLs."""
-        combined: RunSummary | None = None
-        if self.cfg.enable_wellfound_browser:
-            combined = await self.collect_wellfound()
-        if self.cfg.enable_datasets:
-            dataset_summary = await self.discover_datasets()
-            combined = self._merge_summaries(combined, dataset_summary)
-        if self.cfg.enable_url_discovery and self.cfg.seed_urls:
-            url_summary = await self.discover(self.cfg.seed_urls)
-            combined = self._merge_summaries(combined, url_summary)
-        if combined is not None:
-            return combined
-        return await self.discover(self.cfg.seed_urls)
-
-    @staticmethod
-    def _merge_summaries(first: RunSummary | None, second: RunSummary) -> RunSummary:
-        """Combine two run summaries into one report."""
-        if first is None:
-            return second
-        first.discovered += second.discovered
-        first.inserted += second.inserted
-        first.updated += second.updated
-        first.duplicates += second.duplicates
-        first.skipped += second.skipped
-        first.failed += second.failed
-        first.errors.extend(second.errors)
-        if second.note:
-            first.note = second.note
-        if second.finished_at:
-            first.finished_at = second.finished_at
-        return first
 
     # ------------------------------------------------------------------
     # Exports

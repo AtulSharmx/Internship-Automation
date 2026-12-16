@@ -237,19 +237,3 @@ class WebsiteVerifier:
 
     async def close(self) -> None:
         """Kept for symmetry; the client is short-lived per check."""
-
-
-async def verify_many(
-    verifier: WebsiteVerifier,
-    items: list[tuple[str, str]],
-    *,
-    concurrency: int = 1,
-) -> list[WebsiteCheck]:
-    """Verify a small batch, sequentially by default (polite and simple)."""
-    semaphore = asyncio.Semaphore(max(1, concurrency))
-
-    async def one(url: str, name: str) -> WebsiteCheck:
-        async with semaphore:
-            return await verifier.verify(url, company_name=name)
-
-    return await asyncio.gather(*(one(url, name) for url, name in items))

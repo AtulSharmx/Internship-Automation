@@ -23,10 +23,6 @@ class Person:
     confidence: str = ""
     reason: str = ""
 
-    @property
-    def is_full_name(self) -> bool:
-        return not self.masked and bool(self.full_name) and " " in self.full_name.strip()
-
 
 @dataclass
 class CompanyFacts:
@@ -118,10 +114,6 @@ class CompanyResult:
     people: list[Person] = field(default_factory=list)
     dry_run: bool = False
     updated_at: str = ""
-
-    @property
-    def guessed_count(self) -> int:
-        return sum(1 for p in self.people if p.source == "guessed" and p.email)
 
     @property
     def masked_count(self) -> int:

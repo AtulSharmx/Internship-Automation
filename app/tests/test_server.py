@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -322,6 +323,32 @@ def test_quit_calls_context_quit(client, ctx):
     ctx.quit = lambda: calls.append(1)
     assert client.post("/api/quit").status_code == 200
     assert calls == [1]
+
+
+def test_quit_stops_the_run_before_closing(client, ctx):
+    order = []
+
+    async def stop():
+        order.append("stop")
+
+    ctx.pipeline.stop = stop
+    ctx.quit = lambda: order.append("quit")
+    assert client.post("/api/quit").status_code == 200
+    assert order == ["stop", "quit"]
+
+
+def test_quit_logs_a_failed_stop_and_still_closes(client, ctx, caplog):
+    calls = []
+
+    async def stop():
+        raise RuntimeError("scan did not answer")
+
+    ctx.pipeline.stop = stop
+    ctx.quit = lambda: calls.append(1)
+    with caplog.at_level(logging.ERROR, logger="app.server"):
+        assert client.post("/api/quit").status_code == 200
+    assert calls == [1]
+    assert "scan did not answer" in caplog.text
 
 
 def test_run_details_by_id_and_list_without_activity(client, ctx):

@@ -974,7 +974,6 @@ window.app = {
 $("#quit-cancel").addEventListener("click", () => quitDialog.close());
 $("#quit-confirm").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try {
-    await api("POST", "/api/stop").catch(() => {});
     await api("POST", "/api/quit");
   } catch (err) {
     quitDialog.close();

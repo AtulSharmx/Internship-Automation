@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 import secrets
@@ -24,6 +25,8 @@ from .paths import AppPaths
 from .runlog import RunLog
 from .settings import AppSettings, save_settings
 from .telegram import TelegramClient, TelegramError, detect_chat_id
+
+log = logging.getLogger(__name__)
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -210,7 +213,12 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
 
     @app.post("/api/quit")
     async def quit_app() -> dict:
-        # The window asked the user first; closing it runs the normal shutdown.
+        # The window asked the user first. Stop here so the scan saves its checkpoint
+        # while the window is still up; shutdown stops again if this fails.
+        try:
+            await ctx.pipeline.stop()
+        except Exception:
+            log.exception("stopping the run before quitting failed")
         ctx.quit()
         return {"ok": True}
 

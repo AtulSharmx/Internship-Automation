@@ -139,7 +139,7 @@ def _profile_processes(profile_dir: Path) -> str:
     try:
         out = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
         return out.stdout.strip() or "none"
@@ -157,7 +157,7 @@ async def _end_stray_browsers(profile_dir: Path) -> None:
         subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", _stray_browser_script(profile_dir)],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
+            timeout=30, check=False, creationflags=subprocess.CREATE_NO_WINDOW,
         )
 
     try:
@@ -464,7 +464,8 @@ class ApolloBrowser:
             "https://app.apollo.io/",
         ]
         creationflags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-        self._chrome_process = subprocess.Popen(
+        self._chrome_process = await asyncio.to_thread(
+            subprocess.Popen,
             args,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -593,9 +594,9 @@ class ApolloBrowser:
         if "/login" in url or "/signup" in url:
             raise LoginRequired("Apollo is not logged in. Log in in the Chrome window, then try again.")
         try:
-            if await self.page.locator('input[type="password"]').count():
-                if await self.page.locator('input[type="password"]').first.is_visible():
-                    raise LoginRequired("Apollo is showing a login form.")
+            password = self.page.locator('input[type="password"]')
+            if await password.count() and await password.first.is_visible():
+                raise LoginRequired("Apollo is showing a login form.")
         except LoginRequired:
             raise
         except Exception:  # noqa: BLE001

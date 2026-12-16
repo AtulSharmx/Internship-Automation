@@ -132,8 +132,8 @@ class DevEmails:
         return self._task is not None and not self._task.done()
 
     async def start(self, path, limit, dry_run, hide_browser=True):
-        with Path(path).open(encoding="utf-8") as fh:
-            rows = list(csv.DictReader(fh))[:limit]
+        text = await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
+        rows = list(csv.DictReader(text.splitlines()))[:limit]
         self.state = self._fresh()
         self.state.phase, self.state.running, self.state.planned = "running", True, len(rows)
         self._stop = False

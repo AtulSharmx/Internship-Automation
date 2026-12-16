@@ -61,7 +61,7 @@ def _resource_label(value: str) -> str:
     """Turn a DBpedia resource URI into a human label."""
     if not value:
         return ""
-    if value.startswith("http://") or value.startswith("https://"):
+    if value.startswith(("http://", "https://")):
         slug = value.rstrip("/").split("/")[-1]
     else:
         slug = value

@@ -82,7 +82,7 @@ class FakePage:
     def locator(self, selector: str) -> FakeLocator:
         if selector.startswith('input[id^="'):
             return FakeLocator(self, list(self.checked), "input")
-        if selector.startswith('label[for="') or selector.startswith('input[id="'):
+        if selector.startswith(('label[for="', 'input[id="')):
             box = selector.split('"')[1]
             return FakeLocator(self, [box] if box in self.checked else [], "label")
         return FakeLocator(self, ["toggle"], "button")

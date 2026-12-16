@@ -350,7 +350,7 @@ def _read_json(path: Path) -> InputWorkbook:
     if not records:
         raise InputError("The JSON file has no records")
 
-    headers = [_stringify_header(key) for key in records[0].keys()]
+    headers = [_stringify_header(key) for key in records[0]]
     headers = [header for header in headers if header]
     canonical_headers = [_canonical_header(header) for header in headers]
     missing = _missing_core_columns(canonical_headers)
@@ -938,37 +938,37 @@ def _add_run_summary_sheet(
         ),
         (
             "Pattern guesses",
-            "One real company email is revealed, its local format is learned (for example "
+            ("One real company email is revealed, its local format is learned (for example "
             "first.last), and the same format is applied to teammates. These addresses are "
-            "plausible but are not confirmed by Apollo.",
+            "plausible but are not confirmed by Apollo."),
         ),
         (
             "Low-confidence guesses",
-            "Used when the revealed format is unusual (for example last-initial + first name) "
+            ("Used when the revealed format is unusual (for example last-initial + first name) "
             "or the teammate's last name is masked by Apollo's Free plan. Treat them as leads, "
-            "not verified addresses.",
+            "not verified addresses."),
         ),
         (
             "Masked names",
-            "Apollo Free hides most last names. A masked contact is only guessed when the "
+            ("Apollo Free hides most last names. A masked contact is only guessed when the "
             "company pattern can be rendered from the first name and last initial. Patterns "
-            "that need the full last name are left blank instead of inventing one.",
+            "that need the full last name are left blank instead of inventing one."),
         ),
         (
             "Re-enrichment",
-            "When an older saved result is rebuilt, its already-revealed email is reused to "
-            "re-check teammates locally. This costs no additional Apollo credits.",
+            ("When an older saved result is rebuilt, its already-revealed email is reused to "
+            "re-check teammates locally. This costs no additional Apollo credits."),
         ),
         (
             "Blank rows",
-            "Blanks are deliberate. They usually mean Apollo masked the name, no reliable "
+            ("Blanks are deliberate. They usually mean Apollo masked the name, no reliable "
             "company pattern existed, or the contact had no available email. The reason is on "
-            "the blank cell's comment and in the table above.",
+            "the blank cell's comment and in the table above."),
         ),
         (
             "Before outreach",
-            "Treat yellow and orange addresses as candidates. Verify them with a mail checker "
-            "or a small test send before using them for bulk email.",
+            ("Treat yellow and orange addresses as candidates. Verify them with a mail checker "
+            "or a small test send before using them for bulk email."),
         ),
     ]
     table_header("Topic", "", "Explanation")

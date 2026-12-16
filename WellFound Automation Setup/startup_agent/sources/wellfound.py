@@ -174,13 +174,13 @@ def parse_wellfound_saved(markup: str, filename: str = "") -> list[Company]:
         if companies:
             return companies
 
-    if not profile and not anchor_profiles:
-        if any(marker in lowered for marker in _CHALLENGE_MARKERS + _LOGIN_MARKERS):
-            raise SavedPageError(
-                "The saved page looks like a login or CAPTCHA/challenge page. "
-                "Open Wellfound manually in your own browser, complete the normal "
-                "sign-in yourself, then save the company page and import it again."
-            )
+    looks_blocked = any(marker in lowered for marker in _CHALLENGE_MARKERS + _LOGIN_MARKERS)
+    if not profile and not anchor_profiles and looks_blocked:
+        raise SavedPageError(
+            "The saved page looks like a login or CAPTCHA/challenge page. "
+            "Open Wellfound manually in your own browser, complete the normal "
+            "sign-in yourself, then save the company page and import it again."
+        )
 
     if profile:
         page.url = profile

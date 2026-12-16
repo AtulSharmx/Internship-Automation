@@ -42,7 +42,7 @@ def _print_summary(summary) -> None:
 
 
 async def _cmd_import(args: argparse.Namespace) -> int:
-    cfg, store, service = _build()
+    _cfg, store, service = _build()
     try:
         path = Path(args.path)
         paths = sorted(path.iterdir()) if path.is_dir() else [path]
@@ -119,7 +119,7 @@ async def _cmd_discover(args: argparse.Namespace) -> int:
 
 
 async def _cmd_export(args: argparse.Namespace) -> int:
-    cfg, store, service = _build()
+    _cfg, store, service = _build()
     try:
         if args.format == "all":
             results = await service.export_all(confirmed_only=args.confirmed_only)
@@ -136,7 +136,7 @@ async def _cmd_export(args: argparse.Namespace) -> int:
 
 
 async def _cmd_sheet(args: argparse.Namespace) -> int:
-    cfg, store, service = _build()
+    _cfg, store, service = _build()
     try:
         result = await service.export_sheet(args.format, platform=args.platform)
         print(f"{result.kind.upper()}: {result.row_count} rows -> {result.path}")
@@ -149,7 +149,7 @@ async def _cmd_sheet(args: argparse.Namespace) -> int:
 
 
 async def _cmd_collect(args: argparse.Namespace) -> int:
-    cfg, store, service = _build()
+    _cfg, store, service = _build()
     try:
         async def progress(update) -> None:
             print(f"  {update.message}")
@@ -355,7 +355,7 @@ async def _cmd_scan(args: argparse.Namespace) -> int:
 
 
 async def _cmd_runs(args: argparse.Namespace) -> int:
-    cfg, store, service = _build()
+    _cfg, store, service = _build()
     try:
         rows = store.list_scan_jobs(limit=args.limit)
         if not rows:
@@ -374,7 +374,7 @@ async def _cmd_runs(args: argparse.Namespace) -> int:
 
 
 async def _cmd_report(args: argparse.Namespace) -> int:
-    cfg, store, service = _build()
+    _cfg, store, service = _build()
     try:
         exporter = service.exporter
         try:

@@ -37,6 +37,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
 from ..config import Config
 from ..models import Company
@@ -355,7 +356,7 @@ class WellfoundBrowserCollector:
             self._context = None
         await self._stop_playwright()
 
-    async def __aenter__(self) -> WellfoundBrowserCollector:
+    async def __aenter__(self) -> Self:
         await self.start()
         return self
 

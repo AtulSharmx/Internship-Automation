@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from .models import (
     Company,
@@ -691,13 +691,18 @@ class Store:
             # A record_id from a prior export is also an explicit identity.
             # This avoids an IntegrityError when an edited export keeps the old
             # id but changes its website/name fields.
-            if company.record_id and self.get_company(company.record_id) is not None:
-                if company.record_id not in matches:
-                    matches.append(company.record_id)
-                    def _sort_key(rid):
-                        c = self.get_company(rid)
-                        return (c.discovered_at or "") if c else ""
-                    matches.sort(key=_sort_key)
+            if (
+                company.record_id
+                and company.record_id not in matches
+                and self.get_company(company.record_id) is not None
+            ):
+                matches.append(company.record_id)
+
+                def _sort_key(rid):
+                    c = self.get_company(rid)
+                    return (c.discovered_at or "") if c else ""
+
+                matches.sort(key=_sort_key)
             if matches:
                 primary = matches[0]
                 existing = self.get_company(primary)
@@ -973,7 +978,7 @@ class Store:
     # ------------------------------------------------------------------
     # Scan jobs / checkpoints
     # ------------------------------------------------------------------
-    _JOB_SET_FIELDS = {
+    _JOB_SET_FIELDS: ClassVar[frozenset[str]] = frozenset({
         "mode",
         "status",
         "finished_at",
@@ -986,8 +991,8 @@ class Store:
         "recovered",
         "discovered",
         "duplicates_skipped",
-    }
-    _JOB_BUMP_FIELDS = {
+    })
+    _JOB_BUMP_FIELDS: ClassVar[frozenset[str]] = frozenset({
         "discovered",
         "inspected",
         "eligible",
@@ -1000,7 +1005,7 @@ class Store:
         "new_verified",
         "inserted",
         "updated",
-    }
+    })
 
     def create_scan_job(
         self,

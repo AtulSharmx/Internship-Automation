@@ -229,7 +229,7 @@ def test_stages_run_in_order(env):
 
     status = asyncio.run(go())
     assert status["stage"] == "done"
-    mode, scan_settings = env.scan.started[0]
+    _mode, scan_settings = env.scan.started[0]
     assert scan_settings.max_profiles == 5
     path, limit, dry_run, hide = env.emails.calls[0]
     assert limit == 3 and dry_run is False and hide is True

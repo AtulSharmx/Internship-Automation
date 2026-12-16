@@ -35,7 +35,7 @@ def test_fake_engines_run_completes(tmp_path):
     settings = AppSettings(exports_dir=str(tmp_path / "out"))
 
     async def go():
-        ctx, notifier = build_context(_paths(), settings, fake=True, fake_speed=0.0)
+        ctx, _notifier = build_context(_paths(), settings, fake=True, fake_speed=0.0)
         await ctx.pipeline.start(new_startups=3, find_emails=True, credits=2)
         for _ in range(500):
             status = ctx.pipeline.status()

@@ -66,10 +66,8 @@ def _safe_display_url(url: str) -> str:
 def is_wellfound_host(host: str) -> bool:
     host = (host or "").lower().rstrip(".")
     return (
-        host == "wellfound.com"
-        or host.endswith(".wellfound.com")
-        or host == "angel.co"
-        or host.endswith(".angel.co")
+        host in ("wellfound.com", "angel.co")
+        or host.endswith((".wellfound.com", ".angel.co"))
     )
 
 
@@ -204,22 +202,22 @@ class WebDiscoverySource:
             return (
                 False,
                 url,
-                "Wellfound's terms prohibit automated harvesting. "
-                "Save/export the data manually and use Import Data instead.",
+                ("Wellfound's terms prohibit automated harvesting. "
+                "Save/export the data manually and use Import Data instead."),
             )
         if not self.cfg.enable_url_discovery:
             return (
                 False,
                 url,
-                "URL discovery is disabled. Set STARTUP_ENABLE_URL_DISCOVERY=true "
-                "and STARTUP_ALLOWED_DOMAINS to sites whose terms permit your use.",
+                ("URL discovery is disabled. Set STARTUP_ENABLE_URL_DISCOVERY=true "
+                "and STARTUP_ALLOWED_DOMAINS to sites whose terms permit your use."),
             )
         if not self.cfg.domain_allowed(host):
             return (
                 False,
                 url,
-                f"{host} is not in STARTUP_ALLOWED_DOMAINS. Add only sources you are "
-                "authorized to query.",
+                (f"{host} is not in STARTUP_ALLOWED_DOMAINS. Add only sources you are "
+                "authorized to query."),
             )
         return True, url, ""
 
@@ -274,7 +272,7 @@ class WebDiscoverySource:
         if any(token in path for token in ("/login", "/signin", "/sign-in", "/auth/", "/register")):
             return True
         text = (getattr(page, "text", "") or "")[:4000].lower()
-        if any(
+        return any(
             token in text
             for token in (
                 "captcha",
@@ -285,9 +283,7 @@ class WebDiscoverySource:
                 "you must be signed in",
                 "authentication required",
             )
-        ):
-            return True
-        return False
+        )
 
     async def _request_with_retries(
         self, client: httpx.AsyncClient, url: str

@@ -21,6 +21,7 @@ import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Self
 
 from ..config import Config
 from ..normalize import normalize_url, website_key
@@ -190,7 +191,7 @@ class ProfileFetcher:
                 pass
             self._playwright = None
 
-    async def __aenter__(self) -> ProfileFetcher:
+    async def __aenter__(self) -> Self:
         await self.start()
         return self
 
@@ -371,10 +372,10 @@ class ProfileFetcher:
                     raise BrowserUnavailable(
                         f"{url}: could not open the page ({type(exc).__name__})"
                     ) from exc
-                if await self._looks_like_challenge(page):
-                    if not await self._wait_for_challenge(page):
-                        self._report(f"  {url} is still showing the security check")
-                        break
+                challenge = await self._looks_like_challenge(page)
+                if challenge and not await self._wait_for_challenge(page):
+                    self._report(f"  {url} is still showing the security check")
+                    break
                 self._report(f"  {url} opened")
                 await asyncio.sleep(2.0)
             else:

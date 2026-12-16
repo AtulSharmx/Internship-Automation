@@ -321,7 +321,7 @@ class Pipeline:
             self._check_stop()
             await self.emails.start(path, credits, False, hide)
             while self.emails.running:
-                if self._stop_requested and not self.emails.state.phase == "stopping":
+                if self._stop_requested and self.emails.state.phase != "stopping":
                     await self.emails.stop()
                 await asyncio.sleep(self.poll)
             state = self.emails.state

@@ -97,7 +97,7 @@ class ScanSettings:
     def validate(self) -> ScanSettings:
         """Raise ``ValueError`` for anything out of range."""
         if not isinstance(self.max_profiles, int) or isinstance(self.max_profiles, bool):
-            raise ValueError("Maximum profiles per run must be a whole number.")
+            raise TypeError("Maximum profiles per run must be a whole number.")
         low, high = self.MAX_PROFILES_RANGE
         if not (low <= self.max_profiles <= high):
             raise ValueError(
@@ -114,7 +114,7 @@ class ScanSettings:
             )
         self.delay_seconds = delay
         if not isinstance(self.max_retries, int) or isinstance(self.max_retries, bool):
-            raise ValueError("Maximum retry attempts must be a whole number.")
+            raise TypeError("Maximum retry attempts must be a whole number.")
         low, high = self.RETRIES_RANGE
         if not (low <= self.max_retries <= high):
             raise ValueError(
@@ -290,8 +290,8 @@ class ScanJob:
         start = self.started_at
         end = self.finished_at or datetime.now(UTC).isoformat(timespec="seconds")
         try:
-            begin = datetime.fromisoformat(start.replace("Z", "+00:00"))
-            finish = datetime.fromisoformat(end.replace("Z", "+00:00"))
+            begin = datetime.fromisoformat(start)
+            finish = datetime.fromisoformat(end)
         except (TypeError, ValueError):
             return 0.0
         return max(0.0, (finish - begin).total_seconds())
@@ -462,7 +462,7 @@ class ScanManager:
                 )
             if self._task is not None and not self._task.done():
                 raise JobBusy("A scan is already running.")
-            owner_job, owner_pid = self._other_browser_owner()
+            _owner_job, owner_pid = self._other_browser_owner()
             if owner_pid:
                 raise JobBusy(
                     "Another agent process (pid "
@@ -501,7 +501,7 @@ class ScanManager:
                 )
             if not job.resumable:
                 raise JobError(f"Run {job_id} is {job.status} and cannot be resumed.")
-            owner_job, owner_pid = self._other_browser_owner()
+            _owner_job, owner_pid = self._other_browser_owner()
             if owner_pid:
                 raise JobBusy(
                     "Another agent process (pid "

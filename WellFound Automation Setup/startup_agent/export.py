@@ -787,11 +787,11 @@ class ExportService:
             f"  Errors              : {int(job.get('errors') or 0)}",
             f"  Retries             : {int(job.get('retries') or 0)}",
             f"  New verified leads  : {int(job.get('new_verified') or 0)}",
-            f"  Records written     : {int(job.get('inserted') or 0)} new / "
-            f"{int(job.get('updated') or 0)} updated",
-            f"  Queue               : {counts.get('done', 0)} done, "
+            (f"  Records written     : {int(job.get('inserted') or 0)} new / "
+            f"{int(job.get('updated') or 0)} updated"),
+            (f"  Queue               : {counts.get('done', 0)} done, "
             f"{counts.get('rejected', 0)} rejected, {counts.get('failed', 0)} failed, "
-            f"{counts.get('pending', 0)} pending",
+            f"{counts.get('pending', 0)} pending"),
         ]
         if job.get("note"):
             lines.extend(["", f"Note: {job['note']}"])

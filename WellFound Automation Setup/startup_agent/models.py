@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ClassVar
 
 
 def utcnow() -> datetime:
@@ -26,14 +26,14 @@ class CompanyStatus:
     FAILED = "failed"
 
     ALL = (DISCOVERED, VALIDATED, NEEDS_REVIEW, DUPLICATE, FAILED)
-    LABELS = {
+    LABELS: ClassVar[dict[str, str]] = {
         DISCOVERED: "Discovered",
         VALIDATED: "Validated",
         NEEDS_REVIEW: "Needs review",
         DUPLICATE: "Possible duplicate",
         FAILED: "Failed to process",
     }
-    ICONS = {
+    ICONS: ClassVar[dict[str, str]] = {
         DISCOVERED: "🆕",
         VALIDATED: "✅",
         NEEDS_REVIEW: "🕵️",
@@ -53,7 +53,7 @@ class WebsiteStatus:
     BLOCKED = "blocked"
 
     ALL = (NOT_CHECKED, VERIFIED, REDIRECTED, UNREACHABLE, MISSING, BLOCKED)
-    LABELS = {
+    LABELS: ClassVar[dict[str, str]] = {
         NOT_CHECKED: "Not checked",
         VERIFIED: "Verified",
         REDIRECTED: "Redirects elsewhere",
@@ -61,7 +61,7 @@ class WebsiteStatus:
         MISSING: "No website listed",
         BLOCKED: "Blocked / not an official site",
     }
-    ICONS = {
+    ICONS: ClassVar[dict[str, str]] = {
         NOT_CHECKED: "❔",
         VERIFIED: "✅",
         REDIRECTED: "↪️",
@@ -82,7 +82,7 @@ class LeadStatus:
     SKIPPED_DUPLICATE = "skipped_duplicate"
 
     ALL = (DISCOVERED, PROCESSING, VERIFIED, INCOMPLETE, FAILED, SKIPPED_DUPLICATE)
-    LABELS = {
+    LABELS: ClassVar[dict[str, str]] = {
         DISCOVERED: "Discovered",
         PROCESSING: "Processing",
         VERIFIED: "Verified",
@@ -90,7 +90,7 @@ class LeadStatus:
         FAILED: "Failed",
         SKIPPED_DUPLICATE: "Skipped duplicate",
     }
-    ICONS = {
+    ICONS: ClassVar[dict[str, str]] = {
         DISCOVERED: "🆕",
         PROCESSING: "⏳",
         VERIFIED: "✅",
@@ -127,13 +127,13 @@ class SizeStatus:
     UNKNOWN = "unknown"
 
     ALL = (CONFIRMED, PARTIAL, OUTSIDE, UNKNOWN)
-    LABELS = {
+    LABELS: ClassVar[dict[str, str]] = {
         CONFIRMED: "Confirmed in range",
         PARTIAL: "Partly overlaps range",
         OUTSIDE: "Outside range",
         UNKNOWN: "Unknown",
     }
-    ICONS = {
+    ICONS: ClassVar[dict[str, str]] = {
         CONFIRMED: "🎯",
         PARTIAL: "〰️",
         OUTSIDE: "🏢",

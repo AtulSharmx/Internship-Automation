@@ -305,8 +305,8 @@ class ScrapeRunner:
         lines = [
             "✅ <b>Wellfound scrape finished</b>",
             "",
-            f"<b>{summary.unique_companies}</b> unique companies "
-            f"({size_label_wanted} employees)",
+            (f"<b>{summary.unique_companies}</b> unique companies "
+            f"({size_label_wanted} employees)"),
             f"<b>{summary.with_website}</b> with an official website",
             f"{summary.pages_fetched} role page(s) read · {minutes}m {seconds}s",
         ]

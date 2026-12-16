@@ -196,9 +196,11 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(cfg.daily_run_at, "20:00")
 
     def test_invalid_size_rejected(self) -> None:
-        with patch.dict(os.environ, {"STARTUP_TARGET_SIZE": "10-1"}, clear=False):
-            with self.assertRaises(ConfigError):
-                Config.from_env(require_telegram=False)
+        with (
+            patch.dict(os.environ, {"STARTUP_TARGET_SIZE": "10-1"}, clear=False),
+            self.assertRaises(ConfigError),
+        ):
+            Config.from_env(require_telegram=False)
 
     def test_enabling_url_discovery_requires_domains(self) -> None:
         with patch.dict(

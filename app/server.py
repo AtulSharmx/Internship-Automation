@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -112,7 +112,7 @@ def _typed_update(current: AppSettings, body: dict) -> AppSettings:
         try:
             if isinstance(default, bool):
                 if not isinstance(raw, bool):
-                    raise ValueError
+                    raise TypeError
                 value = raw
             elif isinstance(default, int):
                 if isinstance(raw, bool) or float(raw) != int(float(raw)):
@@ -176,7 +176,10 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             raise conflict(exc) from exc
 
     @app.post("/api/run/file")
-    async def run_file(file: UploadFile = File(...), credits: int = Form(..., ge=0, le=100)) -> dict:
+    async def run_file(
+        file: Annotated[UploadFile, File()],
+        credits: Annotated[int, Form(ge=0, le=100)],
+    ) -> dict:
         from apollo_tool.excel_io import InputError, read_input
 
         name = _safe_filename(file.filename or "")

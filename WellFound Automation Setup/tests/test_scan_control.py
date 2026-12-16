@@ -174,6 +174,8 @@ class ScanManagerTestCase(unittest.IsolatedAsyncioTestCase):
         self.store = Store(self.cfg.db_path)
         self.service = DiscoveryService(self.cfg, self.store)
         self.collector: FakeCollector | None = None
+        self.cards: list[ProfileCard] = []
+        self.profiles: dict[str, ProfileData] = {}
         self.verifier = FakeVerifier()
         self.jobs = ScanManager(
             self.cfg,
@@ -194,8 +196,6 @@ class ScanManagerTestCase(unittest.IsolatedAsyncioTestCase):
         )
         return self.collector
 
-    cards: list[ProfileCard] = []
-    profiles: dict[str, ProfileData] = {}
     fail_start = False
     fail_profiles: tuple[str, ...] = ()
     challenge_profiles: tuple[str, ...] = ()

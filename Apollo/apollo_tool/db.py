@@ -423,7 +423,7 @@ class Database:
                 FROM companies
                 """
             ).fetchone()
-        return {key: int(row[key] or 0) for key in row.keys()}
+        return {key: int(value or 0) for key, value in dict(row).items()}
 
     def domain_statuses(self) -> dict[str, dict[str, Any]]:
         with self._connect() as conn:

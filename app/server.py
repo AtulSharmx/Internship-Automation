@@ -54,7 +54,6 @@ class AppContext:
 class RunRequest(BaseModel):
     new_startups: int = Field(ge=1, le=200)
     find_emails: bool = True
-    credits: int = Field(ge=0, le=100)
 
 
 class OpenRequest(BaseModel):
@@ -184,9 +183,7 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     @app.post("/api/run")
     async def run(request: RunRequest) -> dict:
         try:
-            return await ctx.pipeline.start(
-                request.new_startups, request.find_emails, request.credits
-            )
+            return await ctx.pipeline.start(request.new_startups, request.find_emails)
         except ValueError as exc:
             raise conflict(exc) from exc
 

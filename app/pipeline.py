@@ -181,11 +181,12 @@ class Pipeline:
         )
         return run_id
 
-    async def start(self, new_startups: int, find_emails: bool, credits: int) -> dict:
+    async def start(self, new_startups: int, find_emails: bool) -> dict:
         await self._guard()
-        self._begin(new_startups=new_startups, find_emails=find_emails, credits_cap=credits)
+        # At most one credit per company, so the startups asked for also cap the credits.
+        self._begin(new_startups=new_startups, find_emails=find_emails, credits_cap=new_startups)
         self._task = asyncio.create_task(
-            self._run(new_startups, find_emails, credits, resume_id="")
+            self._run(new_startups, find_emails, new_startups, resume_id="")
         )
         return self.status()
 
@@ -195,9 +196,9 @@ class Pipeline:
             raise ValueError("There is no unfinished run to resume.")
         s = self.get_settings()
         resume_id, self._resumable = self._resumable, ""
-        self._begin(resumed=resume_id, find_emails=s.find_emails, credits_cap=s.credits_per_run)
+        self._begin(resumed=resume_id, find_emails=s.find_emails, credits_cap=s.new_per_run)
         self._task = asyncio.create_task(
-            self._run(0, s.find_emails, s.credits_per_run, resume_id=resume_id)
+            self._run(0, s.find_emails, s.new_per_run, resume_id=resume_id)
         )
         return self.status()
 

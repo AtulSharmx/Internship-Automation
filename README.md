@@ -13,8 +13,9 @@ one Excel file.
 - **Checks websites.** It opens each company profile and confirms the company's real site
   responds.
 - **Finds emails.** It looks each company up in Apollo and spends at most one credit per
-  company, ever. A ledger remembers every company already looked up, and each run has a
-  hard credit cap.
+  company, ever. A ledger remembers every company already looked up. A run spends at most
+  as many credits as the new startups you ask for, and only when an email is found;
+  companies Apollo knows nobody at cost nothing and do not count.
 - **Guesses the team's emails.** It works out the address pattern from the email it found,
   applies it to the rest of the team, and checks the domain accepts mail.
 - **Writes one Excel file.** People first (name, company, members, website, title, email),
@@ -83,7 +84,6 @@ There are no API keys or `.env` files. Normal use needs only the in-app Settings
 | Retries per page | 2 | 0 to 5 | Retries when a page fails to load |
 | Retry startups with no website | on | on/off | Try last run's incomplete startups again |
 | Find emails | on | on/off | Run the Apollo step |
-| Credits per run | 10 | 0 to 100 | Hard cap on Apollo credits in one run |
 | People pages per company | 2 | 1 to 5 | Apollo people pages read per company |
 | Browser | Edge | Edge, Chrome | Which browser the engines drive |
 | Show Apollo window | off | on/off | Keep the Apollo window visible during a run |

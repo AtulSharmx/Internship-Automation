@@ -457,22 +457,18 @@ async function refreshLastRun() {
 $("#run-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const newInput = $("#run-new");
-  const creditInput = $("#run-credits");
   const findEmails = $("#run-emails").checked;
-  const bad = [checkNumber(newInput), findEmails ? checkNumber(creditInput) : ""];
-  if (!findEmails) { creditInput.removeAttribute("aria-invalid"); showError($("#run-credits-error"), ""); }
-  if (bad.some(Boolean)) {
-    (bad[0] ? newInput : creditInput).focus();
+  if (checkNumber(newInput)) {
+    newInput.focus();
     return;
   }
   const newN = Number(newInput.value);
-  const credits = Number(creditInput.value);
   showRunError("");
   busy($("#run-start"), async () => {
     try {
-      await api("POST", "/api/run", { new_startups: newN, find_emails: findEmails, credits: findEmails ? credits : 0 });
+      await api("POST", "/api/run", { new_startups: newN, find_emails: findEmails });
       state.lastRun = { new_startups: newN };
-      startedRun(findEmails ? credits : 0, `Started: up to ${plural(newN, "new startup", "new startups")}`);
+      startedRun(findEmails ? newN : 0, `Started: up to ${plural(newN, "new startup", "new startups")}`);
     } catch (err) {
       showRunError(err.message);
     }
@@ -486,12 +482,6 @@ function startedRun(cap, text) {
   state.logSeen = 0;
   poll();
 }
-
-$("#run-emails").addEventListener("change", () => {
-  const on = $("#run-emails").checked;
-  $("#run-credits").disabled = !on;
-  if (!on) { $("#run-credits").removeAttribute("aria-invalid"); showError($("#run-credits-error"), ""); }
-});
 
 $("#apollo-key-remove").addEventListener("click", (ev) => {
   state.removeApolloKey = true;
@@ -511,7 +501,7 @@ $("#resume-btn").addEventListener("click", (ev) => busy(ev.currentTarget, async 
   try {
     await api("POST", "/api/resume");
     state.lastRun = {};
-    startedRun(state.settings ? state.settings.credits_per_run : 0, "Resumed the last run");
+    startedRun(state.settings && state.settings.find_emails ? state.settings.new_per_run : 0, "Resumed the last run");
   } catch (err) { toast(err.message, "error"); }
 }));
 
@@ -1008,10 +998,7 @@ $("#quit-confirm").addEventListener("click", (ev) => busy(ev.currentTarget, asyn
 function applyRunDefaults() {
   const s = state.settings;
   $("#run-new").value = s.new_per_run;
-  $("#run-credits").value = s.credits_per_run;
   $("#run-emails").checked = s.find_emails;
-  $("#run-credits").disabled = !s.find_emails;
-  $("#file-credits").value = s.credits_per_run;
 }
 
 async function boot() {

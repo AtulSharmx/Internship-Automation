@@ -36,7 +36,7 @@ def test_fake_engines_run_completes(tmp_path):
 
     async def go():
         ctx, _notifier = build_context(_paths(), settings, fake=True, fake_speed=0.0)
-        await ctx.pipeline.start(new_startups=3, find_emails=True, credits=2)
+        await ctx.pipeline.start(new_startups=3, find_emails=True)
         for _ in range(500):
             status = ctx.pipeline.status()
             if not status["running"]:
@@ -48,7 +48,7 @@ def test_fake_engines_run_completes(tmp_path):
     assert status["stage"] == "done"
     assert Path(status["output_path"]).is_file()
     assert Path(status["output_path"]).is_relative_to(tmp_path / "out")
-    assert ctx.runlog.recent()[0]["credits_used"] == 2
+    assert ctx.runlog.recent()[0]["credits_used"] == 3  # one per new startup at most
 
 
 def test_settings_saved_reconfigures_engines(tmp_path):

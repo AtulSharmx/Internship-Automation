@@ -277,7 +277,7 @@ def test_email_input_skips_missing_domain(tmp_path):
 def test_stages_run_in_order(env):
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=3)
+        await p.start(new_startups=5, find_emails=True)
         return await finish(p)
 
     status = asyncio.run(go())
@@ -285,7 +285,7 @@ def test_stages_run_in_order(env):
     _mode, scan_settings = env.scan.started[0]
     assert scan_settings.max_profiles == 5
     path, limit, dry_run, hide = env.emails.calls[0]
-    assert limit == 3 and dry_run is False and hide is True
+    assert limit == 5 and dry_run is False and hide is True
     assert path.read_text(encoding="utf-8").count("\n") == 3  # header + 2 companies
     assert status["output_path"] == str(env.emails.tmp / "emails_1.xlsx")
     assert env.events == ["started", "finished"]
@@ -303,7 +303,7 @@ def test_companies_that_failed_are_kept_in_the_run_entry(env):
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=3)
+        await p.start(new_startups=5, find_emails=True)
         return await finish(p)
 
     asyncio.run(go())
@@ -313,7 +313,7 @@ def test_companies_that_failed_are_kept_in_the_run_entry(env):
 def test_no_emails_uses_wellfound_export(env):
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=False, credits=3)
+        await p.start(new_startups=5, find_emails=False)
         return await finish(p)
 
     status = asyncio.run(go())
@@ -327,7 +327,7 @@ def test_nothing_new_for_emails_uses_wellfound_export(env):
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=3)
+        await p.start(new_startups=5, find_emails=True)
         return await finish(p)
 
     status = asyncio.run(go())
@@ -340,7 +340,7 @@ def test_paused_scan_sets_needs_attention_and_continue_resumes(env):
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=False, credits=0)
+        await p.start(new_startups=5, find_emails=False)
         attention = await wait_attention(p)
         assert attention["needs_attention"]["site"] == "wellfound"
         assert "verification" in attention["needs_attention"]["message"]
@@ -359,7 +359,7 @@ def test_apollo_challenge_sets_needs_attention(env):
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=2)
+        await p.start(new_startups=5, find_emails=True)
         attention = await wait_attention(p)
         assert attention["needs_attention"]["site"] == "apollo"
         await p.continue_run()
@@ -379,7 +379,7 @@ def test_apollo_verification_mid_run_clears_itself_once_the_user_ticks_the_box(e
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=2)
+        await p.start(new_startups=5, find_emails=True)
         while not env.emails.calls:
             await asyncio.sleep(0.01)
         env.emails.state.challenge = "Apollo verification"  # the email run waits in place
@@ -409,7 +409,7 @@ def test_apollo_plan_page_tells_user_to_pick_a_plan(env):
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=2)
+        await p.start(new_startups=5, find_emails=True)
         attention = await wait_attention(p)
         await p.stop()
         return attention
@@ -426,7 +426,7 @@ def test_apollo_check_that_cannot_complete_stops_the_run_with_a_clear_message(en
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=2)
+        await p.start(new_startups=5, find_emails=True)
         return await finish(p)
 
     status = asyncio.run(go())
@@ -441,9 +441,9 @@ def test_start_refused_while_running(env):
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=2)
+        await p.start(new_startups=5, find_emails=True)
         with pytest.raises(ValueError, match="already active"):
-            await p.start(new_startups=5, find_emails=True, credits=2)
+            await p.start(new_startups=5, find_emails=True)
         await p.stop()
         return await finish(p)
 
@@ -455,7 +455,7 @@ def test_start_refused_while_login_open(env):
 
     async def go():
         with pytest.raises(ValueError, match="sign-in window is still open"):
-            await env.build().start(new_startups=5, find_emails=True, credits=2)
+            await env.build().start(new_startups=5, find_emails=True)
 
     asyncio.run(go())
     assert env.scan.started == []
@@ -466,7 +466,7 @@ def test_shutdown_stops_both_engines_and_closes_browsers(env):
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=2)
+        await p.start(new_startups=5, find_emails=True)
         for _ in range(200):
             if env.emails.calls:
                 break
@@ -490,7 +490,7 @@ def test_notify_failure_does_not_fail_run(env):
             raise RuntimeError("telegram down")
 
         p.notify = broken
-        await p.start(new_startups=5, find_emails=True, credits=1)
+        await p.start(new_startups=5, find_emails=True)
         return await finish(p)
 
     assert asyncio.run(go())["stage"] == "done"
@@ -517,7 +517,7 @@ def test_scan_failure_is_error_stage(env):
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True, credits=1)
+        await p.start(new_startups=5, find_emails=True)
         return await finish(p)
 
     status = asyncio.run(go())
@@ -545,3 +545,28 @@ def test_runlog_keeps_last_entries(tmp_path):
     log.update("4", status="done")
     assert [e["run_id"] for e in log.recent()] == ["4", "3", "2"]
     assert log.recent()[0]["status"] == "done"
+
+
+def test_the_credit_limit_is_the_number_of_new_startups(env):
+    async def go():
+        p = env.build()
+        await p.start(new_startups=4, find_emails=True)
+        return await finish(p)
+
+    asyncio.run(go())
+    _path, limit, _dry_run, _hide = env.emails.calls[0]
+    assert limit == 4
+    assert env.runlog.recent()[0]["credits_cap"] == 4
+
+
+def test_a_resumed_run_takes_its_credit_limit_from_the_new_startups_setting(env):
+    env.settings.new_per_run = 7
+    env.scan.recovered = SimpleNamespace(job_id="S-old")
+
+    async def go():
+        p = env.build()
+        await p.resume_last()
+        return await finish(p)
+
+    asyncio.run(go())
+    assert env.emails.calls[0][1] == 7

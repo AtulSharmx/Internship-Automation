@@ -227,6 +227,49 @@ def test_open_inside_exports(client, ctx, tmp_path, monkeypatch):
     assert opened == [out.resolve()]
 
 
+def test_open_exports_creates_and_opens_the_excel_folder(client, ctx, monkeypatch):
+    opened = []
+    monkeypatch.setattr(server, "open_path", opened.append)
+    out = Path(ctx.settings.exports_dir)
+    assert not out.exists()
+    assert client.post("/api/open-exports").json() == {"ok": True}
+    assert out.is_dir()
+    assert opened == [out.resolve()]
+
+
+def test_startups_export_opens_the_written_sheet(client, ctx, tmp_path, monkeypatch):
+    opened, calls = [], []
+    sheet = tmp_path / "startups.xlsx"
+
+    async def export_sheet(kind, *, platform=""):
+        calls.append((kind, platform))
+        return SimpleNamespace(path=sheet)
+
+    ctx.discovery = SimpleNamespace(export_sheet=export_sheet)
+    monkeypatch.setattr(server, "open_path", opened.append)
+    response = client.post("/api/startups/export")
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "path": str(sheet)}
+    assert calls == [("xlsx", "wellfound")]
+    assert opened == [sheet.resolve()]
+
+
+def test_resume_returns_the_run_status(client, ctx):
+    response = client.post("/api/resume")
+    assert response.status_code == 200
+    assert response.json()["stage"] == "idle"
+
+
+def test_resume_with_nothing_to_resume_is_409(client, ctx):
+    async def resume_last():
+        raise ValueError("There is no stopped run to resume.")
+
+    ctx.pipeline.resume_last = resume_last
+    response = client.post("/api/resume")
+    assert response.status_code == 409
+    assert response.json()["detail"] == "There is no stopped run to resume."
+
+
 def test_upload_rejects_wrong_extension(client):
     response = client.post(
         "/api/run/file", data={"credits": "2"}, files={"file": ("list.exe", b"MZ")}

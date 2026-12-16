@@ -139,6 +139,13 @@ def _inside(path: Path, folder: Path) -> bool:
     return True
 
 
+# Only the app's own files may run or load; app.css uses one data: SVG icon.
+PAGE_POLICY = (
+    "default-src 'self'; img-src 'self' data:; object-src 'none'; "
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+
+
 def build_app(ctx: AppContext, token: str) -> FastAPI:
     app = FastAPI(title="Startup Finder", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -160,7 +167,10 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     # ----------------------------------------------------------------- UI
     @app.get("/")
     async def index() -> FileResponse:
-        return FileResponse(UI_DIR / "index.html", headers={"Cache-Control": "no-store"})
+        return FileResponse(
+            UI_DIR / "index.html",
+            headers={"Cache-Control": "no-store", "Content-Security-Policy": PAGE_POLICY},
+        )
 
     app.mount("/ui", StaticFiles(directory=str(UI_DIR)), name="ui")
 

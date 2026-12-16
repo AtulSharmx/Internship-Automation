@@ -137,6 +137,15 @@ def test_ui_needs_no_token(ctx):
     assert TestClient(build_app(ctx, TOKEN)).get("/").status_code == 200
 
 
+def test_page_limits_scripts_to_its_own_files(ctx):
+    policy = TestClient(build_app(ctx, TOKEN)).get("/").headers["Content-Security-Policy"]
+    directives = {part.split()[0]: part.split()[1:] for part in policy.split("; ")}
+    assert directives["default-src"] == ["'self'"]
+    assert directives["object-src"] == ["'none'"]
+    assert "script-src" not in directives  # falls back to default-src 'self'
+    assert "'unsafe-inline'" not in policy and "'unsafe-eval'" not in policy
+
+
 def test_status_ok_with_token(client):
     data = client.get("/api/status").json()
     assert data["stage"] == "idle"

@@ -86,7 +86,9 @@ class ApolloApi:
                 try:
                     response = await client.post(path, json=body, headers=headers)
                 except httpx.HTTPError as exc:
-                    raise ApolloError(f"Could not reach Apollo's API ({type(exc).__name__})") from exc
+                    raise ApolloError(
+                        f"Could not reach Apollo's API ({type(exc).__name__})"
+                    ) from exc
                 if response.status_code == 401:
                     raise ApiAccessError(BAD_KEY_MESSAGE)
                 if response.status_code == 403:
@@ -101,7 +103,8 @@ class ApolloApi:
                 if response.status_code >= 400:
                     raise ApolloError(f"Apollo's API answered HTTP {response.status_code}")
                 return response.json()
-        raise ApiAccessError(RATE_LIMIT_MESSAGE)  # pragma: no cover - the loop always returns or raises
+        # Not reached: the last try either returns or raises. Here for the type checker.
+        raise ApiAccessError(RATE_LIMIT_MESSAGE)
 
     async def _search(self, domain: str, page_num: int, titles: list[str] | None) -> PeoplePage:
         body: dict[str, Any] = {

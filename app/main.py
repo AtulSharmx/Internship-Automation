@@ -243,9 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     fake = os.getenv("STARTUP_FINDER_FAKE_ENGINES") == "1"
     ctx, notifier = build_context(paths, settings, fake=fake)
     token = secrets.token_urlsafe(24)
-    setup_logging(
-        paths, lambda: [token, ctx.settings.telegram_token, ctx.settings.apollo_api_key]
-    )
+    setup_logging(paths, lambda: [token, ctx.settings.telegram_token, ctx.settings.apollo_api_key])
     log.info("starting %s (fake engines: %s)", APP_NAME, fake)
     prune_diagnostics(paths.logs)
     prune_imports(paths.imports)

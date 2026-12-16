@@ -46,7 +46,11 @@ def test_search_maps_people_and_sends_the_key(tmp_path):
     assert seen["body"]["q_organization_domains_list"] == ["acme.test"]
     assert seen["body"]["page"] == 2
     first, second = page.people
-    assert (first.person_key, first.full_name, first.title) == ("p1", "Asha Ra***o", "Founder & CEO")
+    assert (first.person_key, first.full_name, first.title) == (
+        "p1",
+        "Asha Ra***o",
+        "Founder & CEO",
+    )
     assert first.masked and first.href == "api:p1" and first.reason == "api-has-email"
     assert second.reason == "unavailable"
     assert "of 42" in page.total_text

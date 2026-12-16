@@ -241,10 +241,20 @@ def _apollo_api(status="verified"):
                 },
             )
         people = [
-            {"id": "p1", "first_name": "Asha", "last_name_obfuscated": "Ra***o",
-             "title": "Founder", "has_email": True},
-            {"id": "p2", "first_name": "Ravi", "last_name_obfuscated": "Ku***r",
-             "title": "Engineer", "has_email": True},
+            {
+                "id": "p1",
+                "first_name": "Asha",
+                "last_name_obfuscated": "Ra***o",
+                "title": "Founder",
+                "has_email": True,
+            },
+            {
+                "id": "p2",
+                "first_name": "Ravi",
+                "last_name_obfuscated": "Ku***r",
+                "title": "Engineer",
+                "has_email": True,
+            },
         ]
         return httpx.Response(200, json={"people": people, "total_entries": 2})
 
@@ -270,7 +280,7 @@ def test_api_run_does_not_charge_a_company_twice(tmp_path):
 
 
 def test_api_email_that_is_not_verified_goes_to_review_and_the_run_goes_on(tmp_path):
-    handler, calls = _apollo_api(status="unverified")
+    handler, _calls = _apollo_api(status="unverified")
     manager = _api_manager(tmp_path, handler, companies=("Acme,acme.io", "Beta,beta.io"))
     assert manager.db.result_for("acme.io", "").status == "unknown"
     assert manager.db.result_for("beta.io", "").status == "unknown"  # the second company was tried

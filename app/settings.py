@@ -45,7 +45,6 @@ class AppSettings:
     retries: int = 2
     retry_incomplete: bool = True
     find_emails: bool = True
-    credits_per_run: int = 10
     people_pages: int = 2
     browser: str = "msedge"
     show_browser: bool = False
@@ -76,7 +75,6 @@ class AppSettings:
         _check_range("New startups per run", self.new_per_run, 1, 200)
         _check_range("Delay between pages", self.delay_seconds, 0.5, 60)
         _check_range("Retries per page", self.retries, 0, 5)
-        _check_range("Credits per run", self.credits_per_run, 0, 100)
         _check_range("People pages per company", self.people_pages, 1, 5)
         if self.browser not in BROWSERS:
             raise ValueError("Browser must be Edge or Chrome.")

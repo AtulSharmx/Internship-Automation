@@ -27,10 +27,10 @@ class FakePipeline:
     def status(self):
         return {"running": self.running, "stage": "idle", "needs_attention": self.attention}
 
-    async def start(self, new_startups, find_emails, credits):
+    async def start(self, new_startups, find_emails):
         if self.running:
             raise ValueError("A run is already active.")
-        self.started.append((new_startups, find_emails, credits))
+        self.started.append((new_startups, find_emails))
         return self.status()
 
     async def start_from_file(self, path, credits):
@@ -153,25 +153,20 @@ def test_status_ok_with_token(client):
 
 
 def test_run_starts_pipeline(client, ctx):
-    response = client.post("/api/run", json={"new_startups": 5, "find_emails": True, "credits": 2})
+    response = client.post("/api/run", json={"new_startups": 5, "find_emails": True})
     assert response.status_code == 200
-    assert ctx.pipeline.started == [(5, True, 2)]
+    assert ctx.pipeline.started == [(5, True)]
 
 
 def test_run_while_running_is_409(client, ctx):
     ctx.pipeline.running = True
-    response = client.post("/api/run", json={"new_startups": 5, "find_emails": True, "credits": 2})
+    response = client.post("/api/run", json={"new_startups": 5, "find_emails": True})
     assert response.status_code == 409
     assert "already active" in response.json()["detail"]
 
 
 def test_run_rejects_out_of_range(client):
-    assert (
-        client.post(
-            "/api/run", json={"new_startups": 0, "find_emails": True, "credits": 2}
-        ).status_code
-        == 422
-    )
+    assert client.post("/api/run", json={"new_startups": 0, "find_emails": True}).status_code == 422
 
 
 def test_continue_without_attention_is_409(client):

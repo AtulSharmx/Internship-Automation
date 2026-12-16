@@ -242,7 +242,7 @@ input[type="file"]::file-selector-button {
 
 /* --------------------------------------------------------------- home */
 .runbar {
-  display: grid; grid-template-columns: auto auto auto minmax(max-content, 1fr); align-items: start; gap: 16px 32px;
+  display: grid; grid-template-columns: auto auto minmax(max-content, 1fr); align-items: start; gap: 16px 32px;
   padding: 18px 20px;
 }
 .runbar .field-toggle .check { min-height: 36px; }

@@ -176,9 +176,9 @@ class Notifier:
         elif command == "/run":
             s = self.get_settings()
             try:
-                await self.pipeline.start(s.new_per_run, s.find_emails, s.credits_per_run)
+                await self.pipeline.start(s.new_per_run, s.find_emails)
                 reply = f"Started: {s.new_per_run} new startups" + (
-                    f", up to {s.credits_per_run} credits." if s.find_emails else "."
+                    f", up to {s.new_per_run} credits." if s.find_emails else "."
                 )
             except ValueError as exc:
                 reply = str(exc)

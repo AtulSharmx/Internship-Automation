@@ -61,13 +61,13 @@ def test_corrupt_file_loads_defaults(paths):
 
 def test_bad_field_falls_back(paths):
     paths.settings_file.write_text(
-        json.dumps({"new_per_run": "abc", "delay_seconds": 3, "credits_per_run": 999}),
+        json.dumps({"new_per_run": "abc", "delay_seconds": 3, "people_pages": 999}),
         encoding="utf-8",
     )
     s = load_settings(paths)
     assert s.new_per_run == 25
     assert s.delay_seconds == 3.0
-    assert s.credits_per_run == 10
+    assert s.people_pages == 2
 
 
 def test_token_encrypted_on_disk(paths):
@@ -112,3 +112,12 @@ def test_apollo_api_key_encrypted_on_disk_and_hidden(paths):
     data = AppSettings(apollo_api_key=key).public_dict()
     assert data["apollo_api_key"] == "set"
     assert key not in json.dumps(data)
+
+
+def test_a_settings_file_from_before_the_credit_setting_was_removed_still_loads(paths):
+    paths.settings_file.write_text(
+        json.dumps({"new_per_run": 12, "credits_per_run": 5}), encoding="utf-8"
+    )
+    s = load_settings(paths)
+    assert s.new_per_run == 12
+    assert "credits_per_run" not in s.public_dict()

@@ -73,8 +73,8 @@ class FakePipeline:
     async def stop(self):
         self.stopped = True
 
-    async def start(self, new_startups, find_emails, credits):
-        self.started.append((new_startups, find_emails, credits))
+    async def start(self, new_startups, find_emails):
+        self.started.append((new_startups, find_emails))
 
 
 def notifier(bot, settings, pipeline=None):
@@ -122,9 +122,9 @@ def test_status_command_replies():
 def test_run_command_uses_settings():
     bot = Bot()
     pipeline = FakePipeline()
-    s = AppSettings(telegram_token=TOKEN, telegram_chat_id="42", new_per_run=7, credits_per_run=3)
+    s = AppSettings(telegram_token=TOKEN, telegram_chat_id="42", new_per_run=7)
     asyncio.run(notifier(bot, s, pipeline).handle_update(message(42, "/run")))
-    assert pipeline.started == [(7, True, 3)]
+    assert pipeline.started == [(7, True)]
 
 
 def test_detect_chat_id_reads_start():

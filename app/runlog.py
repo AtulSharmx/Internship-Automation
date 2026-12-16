@@ -31,7 +31,9 @@ class RunLog:
     def _write(self, entries: list[dict]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text("".join(json.dumps(e) + "\n" for e in entries[-self.keep :]), encoding="utf-8")
+        tmp.write_text(
+            "".join(json.dumps(e) + "\n" for e in entries[-self.keep :]), encoding="utf-8"
+        )
         tmp.replace(self.path)
 
     def add(self, entry: dict) -> None:
@@ -53,7 +55,10 @@ class RunLog:
             stale = [e for e in entries if e.get("status") == "running"]
             for entry in stale:
                 entry["status"] = "stopped"
-                entry["error"] = entry.get("error") or "Startup Finder was closed while this run was going. Everything found before that is saved."
+                entry["error"] = (
+                    entry.get("error")
+                    or "Startup Finder was closed while this run was going. Everything found before that is saved."
+                )
             if stale:
                 self._write(entries)
 

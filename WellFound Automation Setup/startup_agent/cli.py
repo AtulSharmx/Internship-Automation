@@ -70,9 +70,7 @@ async def _cmd_discover(args: argparse.Namespace) -> int:
     cfg, store, service = _build()
     try:
         urls = args.url or (list(cfg.seed_urls) if args.seeds else None)
-        want_datasets = args.datasets or (
-            not urls and not args.seeds and cfg.enable_datasets
-        )
+        want_datasets = args.datasets or (not urls and not args.seeds and cfg.enable_datasets)
         totals = {"inserted": 0, "updated": 0, "failed": 0, "discovered": 0}
         exit_code = 1
         if want_datasets:
@@ -124,9 +122,7 @@ async def _cmd_export(args: argparse.Namespace) -> int:
         if args.format == "all":
             results = await service.export_all(confirmed_only=args.confirmed_only)
         else:
-            results = [
-                await service.export(args.format, confirmed_only=args.confirmed_only)
-            ]
+            results = [await service.export(args.format, confirmed_only=args.confirmed_only)]
         for result in results:
             print(f"{result.kind.upper()}: {result.row_count} rows -> {result.path}")
         return 0
@@ -151,6 +147,7 @@ async def _cmd_sheet(args: argparse.Namespace) -> int:
 async def _cmd_collect(args: argparse.Namespace) -> int:
     _cfg, store, service = _build()
     try:
+
         async def progress(update) -> None:
             print(f"  {update.message}")
 
@@ -307,6 +304,7 @@ async def _cmd_scan(args: argparse.Namespace) -> int:
     store = Store(cfg.db_path)
     jobs = ScanManager(cfg, store)
     try:
+
         async def progress(snapshot: dict) -> None:
             counts = snapshot.get("item_counts") or {}
             finished = sum(
@@ -434,12 +432,8 @@ def _cmd_init(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Wellfound Startup Discovery Agent — local CLI"
-    )
-    parser.add_argument(
-        "--verbose", action="store_true", help="show debug logging on the console"
-    )
+    parser = argparse.ArgumentParser(description="Wellfound Startup Discovery Agent — local CLI")
+    parser.add_argument("--verbose", action="store_true", help="show debug logging on the console")
     sub = parser.add_subparsers(dest="command", required=True)
 
     init_parser = sub.add_parser("init", help="create the data, imports and exports folders")
@@ -466,9 +460,7 @@ def build_parser() -> argparse.ArgumentParser:
     discover_parser.set_defaults(func=_cmd_discover, coro=True)
 
     export_parser = sub.add_parser("export", help="create timestamped exports")
-    export_parser.add_argument(
-        "--format", choices=("csv", "json", "xlsx", "all"), default="all"
-    )
+    export_parser.add_argument("--format", choices=("csv", "json", "xlsx", "all"), default="all")
     export_parser.add_argument("--confirmed-only", action="store_true")
     export_parser.set_defaults(func=_cmd_export, coro=True)
 
@@ -517,9 +509,7 @@ def build_parser() -> argparse.ArgumentParser:
     report_parser.add_argument(
         "--scope", choices=("latest", "verified", "incomplete", "runs"), default="latest"
     )
-    report_parser.add_argument(
-        "--format", choices=("csv", "xlsx", "json", "txt"), default="xlsx"
-    )
+    report_parser.add_argument("--format", choices=("csv", "xlsx", "json", "txt"), default="xlsx")
     report_parser.set_defaults(func=_cmd_report, coro=True)
 
     settings_parser = sub.add_parser("settings", help="show or change scan settings")
@@ -533,7 +523,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="scrape Wellfound's public pages for target-sized companies (manual)",
     )
     scrape_parser.add_argument(
-        "--roles", default="", help="path to the role list file (default: config/wf_scrape_roles.txt)"
+        "--roles",
+        default="",
+        help="path to the role list file (default: config/wf_scrape_roles.txt)",
     )
     scrape_parser.add_argument(
         "--pages", type=int, default=0, help="pages to read per role (0 = config)"

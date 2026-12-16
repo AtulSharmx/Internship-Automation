@@ -154,11 +154,11 @@ def parse_page(markup: str, url: str = "") -> PageData:
             continue
         try:
             value = json.loads(text)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             # Some saved pages contain a JSON-LD script with a trailing comma.
             try:
                 value = json.loads(text.rstrip().rstrip(","))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 continue
         page.jsonld.extend(_flatten_jsonld(value))
 
@@ -264,7 +264,13 @@ def _address_text(value: Any) -> str:
     if not isinstance(value, dict):
         return ""
     parts: list[str] = []
-    for key in ("streetAddress", "addressLocality", "addressRegion", "postalCode", "addressCountry"):
+    for key in (
+        "streetAddress",
+        "addressLocality",
+        "addressRegion",
+        "postalCode",
+        "addressCountry",
+    ):
         item = value.get(key)
         if isinstance(item, dict):
             item = item.get("name") or item.get("@id") or ""
@@ -363,9 +369,9 @@ def _company_from_jsonld(obj: dict[str, Any], page: PageData) -> Company | None:
         record_id="",
         name=name,
         website=website,
-        employee_count=size.label if size.known else clean_text(
-            obj.get("numberOfEmployees") or obj.get("employeeCount"), 200
-        ),
+        employee_count=size.label
+        if size.known
+        else clean_text(obj.get("numberOfEmployees") or obj.get("employeeCount"), 200),
         employee_min=size.minimum,
         employee_max=size.maximum,
         industry=industry,
@@ -415,7 +421,10 @@ def _find_website_link(page: PageData) -> str:
         ):
             continue
         text = anchor.text.lower()
-        if any(word in text for word in ("website", "homepage", "visit site", "visit website", "company site")):
+        if any(
+            word in text
+            for word in ("website", "homepage", "visit site", "visit website", "company site")
+        ):
             preferred.append(anchor.href)
         elif not _JOB_PATH_RE.search(urlsplit(anchor.href).path):
             fallback.append(anchor.href)

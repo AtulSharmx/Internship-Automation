@@ -113,9 +113,7 @@ class ScrapeRunner:
                 return existing
         return None
 
-    def _to_company(
-        self, card: StartupCard, profile: StartupProfile
-    ) -> Company:
+    def _to_company(self, card: StartupCard, profile: StartupProfile) -> Company:
         """Turn a scraped company into a stored record."""
         tags = list(profile.market_tags)
         website = profile.company_url
@@ -209,8 +207,7 @@ class ScrapeRunner:
             log.warning("the discovery phase failed", exc_info=True)
             summary.errors.append(f"discovery failed: {type(exc).__name__}: {exc}")
             await self._notify(
-                "❌ <b>Wellfound scrape failed</b>\n"
-                f"<code>{summary.errors[-1]}</code>"
+                f"❌ <b>Wellfound scrape failed</b>\n<code>{summary.errors[-1]}</code>"
             )
             summary.elapsed_seconds = time.monotonic() - started
             return summary
@@ -265,14 +262,10 @@ class ScrapeRunner:
 
                 company = self._to_company(card, profile)
                 if verifier is not None and company.website:
-                    check = await verifier.verify(
-                        company.website, company_name=company.name
-                    )
+                    check = await verifier.verify(company.website, company_name=company.name)
                     company.website_status = check.status
                     company.website_evidence = check.evidence
-                    company.website_checked_at = time.strftime(
-                        "%Y-%m-%dT%H:%M:%S%z"
-                    )
+                    company.website_checked_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
                     company.website_final_url = check.final_url
                     company.lead_status = _lead_status(company)
                 self.store.upsert_company(company)
@@ -305,8 +298,7 @@ class ScrapeRunner:
         lines = [
             "✅ <b>Wellfound scrape finished</b>",
             "",
-            (f"<b>{summary.unique_companies}</b> unique companies "
-            f"({size_label_wanted} employees)"),
+            (f"<b>{summary.unique_companies}</b> unique companies ({size_label_wanted} employees)"),
             f"<b>{summary.with_website}</b> with an official website",
             f"{summary.pages_fetched} role page(s) read · {minutes}m {seconds}s",
         ]
@@ -324,11 +316,11 @@ class ScrapeRunner:
         if summary.csv_path:
             await self._notify_document(
                 Path(summary.csv_path),
-                f"Wellfound {size_label_wanted} employee companies "
-                f"({summary.unique_companies})",
+                f"Wellfound {size_label_wanted} employee companies ({summary.unique_companies})",
             )
         progress(summary.one_line())
         return summary
+
 
 def export_stored(
     cfg: Config,

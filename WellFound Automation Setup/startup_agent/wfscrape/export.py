@@ -119,9 +119,7 @@ def row_from_company(company: Company) -> dict[str, str]:
     }
 
 
-def unique_scrape_path(
-    export_dir: Path, stamp: str | None = None, kind: str = "csv"
-) -> Path:
+def unique_scrape_path(export_dir: Path, stamp: str | None = None, kind: str = "csv") -> Path:
     """A timestamped path in ``export_dir`` that does not overwrite anything."""
     export_dir.mkdir(parents=True, exist_ok=True)
     stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -147,10 +145,7 @@ def write_scrape_csv(path: Path, rows: Iterable[dict[str, Any]]) -> int:
         writer.writeheader()
         for row in rows:
             writer.writerow(
-                {
-                    SCRAPE_HEADERS[column]: _cell(row.get(column, ""))
-                    for column in SCRAPE_COLUMNS
-                }
+                {SCRAPE_HEADERS[column]: _cell(row.get(column, "")) for column in SCRAPE_COLUMNS}
             )
             written += 1
     return written
@@ -173,13 +168,8 @@ def write_scrape_xlsx(path: Path, rows: Iterable[dict[str, Any]]) -> int:
 
 def write_scrape_json(path: Path, rows: Iterable[dict[str, Any]]) -> int:
     """Write the snapshot as JSON and return the number of data rows."""
-    data = [
-        {column: _cell(row.get(column, "")) for column in SCRAPE_COLUMNS}
-        for row in rows
-    ]
-    Path(path).write_text(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    data = [{column: _cell(row.get(column, "")) for column in SCRAPE_COLUMNS} for row in rows]
+    Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return len(data)
 
 

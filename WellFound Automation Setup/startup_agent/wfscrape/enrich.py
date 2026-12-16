@@ -340,7 +340,10 @@ class ProfileFetcher:
 
     async def _dom_name(self, page, slug: str) -> str:
         try:
-            text = str(await page.evaluate("() => (document.querySelector('h1')?.innerText || '').trim()") or "")
+            text = str(
+                await page.evaluate("() => (document.querySelector('h1')?.innerText || '').trim()")
+                or ""
+            )
         except Exception:  # noqa: BLE001
             text = ""
         return text[:200] or slug.replace("-", " ").title()
@@ -380,9 +383,7 @@ class ProfileFetcher:
                 await asyncio.sleep(2.0)
             else:
                 # Both pages opened.  Confirm the company data really arrived.
-                profile, _markup = await self._wait_for_profile_data(
-                    await self._page(), slug
-                )
+                profile, _markup = await self._wait_for_profile_data(await self._page(), slug)
                 if profile is not None:
                     return True
                 self._report("  the page opened but the company data did not load")

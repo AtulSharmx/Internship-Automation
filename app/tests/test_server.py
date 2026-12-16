@@ -69,9 +69,17 @@ class FakeStore:
 
     def list_companies(self, *, limit=50, offset=0, search=""):
         self.calls.append((limit, offset, search))
-        return [SimpleNamespace(name="Alpha", website="https://alpha.io", employee_count="1-10",
-                                website_status="verified", discovered_at="2026-12-15T10:00:00",
-                                wellfound_url="https://wellfound.com/company/alpha", source_id="alpha")]
+        return [
+            SimpleNamespace(
+                name="Alpha",
+                website="https://alpha.io",
+                employee_count="1-10",
+                website_status="verified",
+                discovered_at="2026-12-15T10:00:00",
+                wellfound_url="https://wellfound.com/company/alpha",
+                source_id="alpha",
+            )
+        ]
 
 
 class FakeLedger:
@@ -92,9 +100,16 @@ def ctx(tmp_path):
     paths.ensure()
     saved = []
     c = AppContext(
-        paths=paths, pipeline=FakePipeline(), logins=FakeLogins(), runlog=RunLog(paths.runs_file),
-        store=FakeStore(), ledger=FakeLedger(), discovery=None, emails=None,
-        settings=AppSettings(exports_dir=str(tmp_path / "out")), on_settings_saved=saved.append,
+        paths=paths,
+        pipeline=FakePipeline(),
+        logins=FakeLogins(),
+        runlog=RunLog(paths.runs_file),
+        store=FakeStore(),
+        ledger=FakeLedger(),
+        discovery=None,
+        emails=None,
+        settings=AppSettings(exports_dir=str(tmp_path / "out")),
+        on_settings_saved=saved.append,
     )
     c.saved = saved
     return c
@@ -138,7 +153,12 @@ def test_run_while_running_is_409(client, ctx):
 
 
 def test_run_rejects_out_of_range(client):
-    assert client.post("/api/run", json={"new_startups": 0, "find_emails": True, "credits": 2}).status_code == 422
+    assert (
+        client.post(
+            "/api/run", json={"new_startups": 0, "find_emails": True, "credits": 2}
+        ).status_code
+        == 422
+    )
 
 
 def test_continue_without_attention_is_409(client):
@@ -204,13 +224,17 @@ def test_open_inside_exports(client, ctx, tmp_path, monkeypatch):
 
 
 def test_upload_rejects_wrong_extension(client):
-    response = client.post("/api/run/file", data={"credits": "2"}, files={"file": ("list.exe", b"MZ")})
+    response = client.post(
+        "/api/run/file", data={"credits": "2"}, files={"file": ("list.exe", b"MZ")}
+    )
     assert response.status_code == 400
 
 
 def test_upload_valid_csv_starts_email_run(client, ctx):
     body = b"company_name,website\nAlpha,https://alpha.io\n"
-    response = client.post("/api/run/file", data={"credits": "2"}, files={"file": ("../../list.csv", body)})
+    response = client.post(
+        "/api/run/file", data={"credits": "2"}, files={"file": ("../../list.csv", body)}
+    )
     assert response.status_code == 200
     path, credits = ctx.pipeline.started[0]
     assert credits == 2
@@ -219,7 +243,9 @@ def test_upload_valid_csv_starts_email_run(client, ctx):
 
 
 def test_upload_unreadable_list_is_400(client):
-    response = client.post("/api/run/file", data={"credits": "2"}, files={"file": ("list.csv", b"foo,bar\n1,2\n")})
+    response = client.post(
+        "/api/run/file", data={"credits": "2"}, files={"file": ("list.csv", b"foo,bar\n1,2\n")}
+    )
     assert response.status_code == 400
 
 
@@ -274,9 +300,17 @@ def test_login_unknown_site_is_404(client):
 
 
 def test_reset_requires_confirm(client, ctx):
-    assert client.post("/api/reset-company", json={"domain": "alpha.io", "confirm": ""}).status_code == 400
+    assert (
+        client.post("/api/reset-company", json={"domain": "alpha.io", "confirm": ""}).status_code
+        == 400
+    )
     assert ctx.ledger.reset == []
-    assert client.post("/api/reset-company", json={"domain": "https://Alpha.io/", "confirm": "RESET"}).status_code == 200
+    assert (
+        client.post(
+            "/api/reset-company", json={"domain": "https://Alpha.io/", "confirm": "RESET"}
+        ).status_code
+        == 200
+    )
     assert ctx.ledger.reset == ["alpha.io"]
 
 

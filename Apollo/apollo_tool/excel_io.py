@@ -283,9 +283,7 @@ def _read_xlsx(path: Path) -> InputWorkbook:
         values = [ws.cell(row=row_idx, column=col).value for col in column_indexes]
         if all(v in (None, "") for v in values):
             continue
-        rows.append(
-            _build_input_row(headers, canonical_headers, values, row_idx)
-        )
+        rows.append(_build_input_row(headers, canonical_headers, values, row_idx))
     if not rows:
         raise InputError("The spreadsheet has no data rows")
     wb.close()
@@ -386,7 +384,9 @@ def read_input(path: Path) -> InputWorkbook:
     if suffix in {".xlsx", ".xlsm"}:
         return _read_xlsx(path)
     if suffix == ".xls":
-        raise InputError("Old .xls files are not supported. Save the file as .xlsx, .csv or .json first.")
+        raise InputError(
+            "Old .xls files are not supported. Save the file as .xlsx, .csv or .json first."
+        )
     raise InputError("Only .xlsx, .xlsm, .csv and .json files are supported")
 
 
@@ -531,15 +531,11 @@ def _email_cell_note(record: EmployeeRecord) -> str:
     email = str(record.values[5] or "").strip()
     if email:
         if record.source == "verified":
-            return (
-                "Verified: this exact address was revealed by Apollo. "
-                "It is safe to use."
-            )
+            return "Verified: this exact address was revealed by Apollo. It is safe to use."
         detail = (record.validation or "derived from the company pattern").strip()
         if record.confidence == "low":
             partial = (
-                " The name was masked or incomplete, so only part of the name "
-                "could be used."
+                " The name was masked or incomplete, so only part of the name could be used."
                 if record.reason == "partial_name_guess"
                 else ""
             )
@@ -547,10 +543,7 @@ def _email_cell_note(record: EmployeeRecord) -> str:
                 "LOW-CONFIDENCE pattern guess. "
                 f"{detail}.{partial} Not verified by Apollo — verify before sending."
             )
-        return (
-            "Pattern guess, not verified by Apollo. "
-            f"{detail}. Double-check before outreach."
-        )
+        return f"Pattern guess, not verified by Apollo. {detail}. Double-check before outreach."
     reason = _blank_reason_label(record.reason, record.validation)
     detail = f" {record.validation.strip()}" if record.validation.strip() else ""
     return f"No email collected: {reason}.{detail}"
@@ -579,9 +572,7 @@ def _employee_rows(
             continue
 
         company = (
-            (result.company_name if result else "")
-            or input_row.company_name
-            or input_row.domain
+            (result.company_name if result else "") or input_row.company_name or input_row.domain
         )
         website = str(input_row.data.get("website") or "").strip()
         if not website and input_row.domain:
@@ -591,9 +582,7 @@ def _employee_rows(
             members = str(result.facts.employees).strip()
         if not members:
             members = str(
-                input_row.data.get("exact_member_count")
-                or input_row.data.get("team_size")
-                or ""
+                input_row.data.get("exact_member_count") or input_row.data.get("team_size") or ""
             ).strip()
 
         people = [
@@ -638,9 +627,7 @@ def _employee_rows(
                     company=company,
                     source=result.email_source,
                     confidence="high" if result.email else "",
-                    validation=(
-                        "real email revealed via Apollo" if result.email else ""
-                    ),
+                    validation=("real email revealed via Apollo" if result.email else ""),
                     reason="revealed" if result.email else "",
                 )
             )
@@ -704,9 +691,7 @@ def _add_employees_sheet(
             website_cell.font = LINK_FONT
 
         email_cell = ws.cell(row=row_idx, column=6)
-        email_cell.alignment = Alignment(
-            horizontal="center", vertical="top", wrap_text=True
-        )
+        email_cell.alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
         email_cell.comment = Comment(
             _email_cell_note(record),
             "Apollo Email Finder",
@@ -719,19 +704,28 @@ def _add_employees_sheet(
             if record.source == "verified":
                 email_cell.fill = VERIFIED_FILL
                 email_cell.font = Font(
-                    name="Calibri", size=11, bold=True, color="1E6B45",
+                    name="Calibri",
+                    size=11,
+                    bold=True,
+                    color="1E6B45",
                     underline="single",
                 )
             elif record.confidence == "low":
                 email_cell.fill = LOW_FILL
                 email_cell.font = Font(
-                    name="Calibri", size=11, bold=True, color="C55A11",
+                    name="Calibri",
+                    size=11,
+                    bold=True,
+                    color="C55A11",
                     underline="single",
                 )
             else:
                 email_cell.fill = GUESSED_FILL
                 email_cell.font = Font(
-                    name="Calibri", size=11, bold=True, color="8A5A00",
+                    name="Calibri",
+                    size=11,
+                    bold=True,
+                    color="8A5A00",
                     underline="single",
                 )
         else:
@@ -766,9 +760,7 @@ def _add_run_summary_sheet(
             cell = ws.cell(row=row, column=col)
             cell.fill = HEADER_FILL
             cell.border = BORDER
-        ws.cell(row=row, column=1).font = Font(
-            name="Calibri", size=12, bold=True, color="FFFFFF"
-        )
+        ws.cell(row=row, column=1).font = Font(name="Calibri", size=12, bold=True, color="FFFFFF")
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=3)
         ws.row_dimensions[row].height = 22
 
@@ -906,9 +898,7 @@ def _add_run_summary_sheet(
 
     section("WHY AN EMAIL MAY BE BLANK")
     table_header("Reason", "Contacts", "Examples")
-    blank_records = [
-        record for record in records if not str(record.values[5] or "").strip()
-    ]
+    blank_records = [record for record in records if not str(record.values[5] or "").strip()]
     reason_counts: dict[str, list[EmployeeRecord]] = {}
     for record in blank_records:
         label = _blank_reason_label(record.reason, record.validation)
@@ -938,37 +928,49 @@ def _add_run_summary_sheet(
         ),
         (
             "Pattern guesses",
-            ("One real company email is revealed, its local format is learned (for example "
-            "first.last), and the same format is applied to teammates. These addresses are "
-            "plausible but are not confirmed by Apollo."),
+            (
+                "One real company email is revealed, its local format is learned (for example "
+                "first.last), and the same format is applied to teammates. These addresses are "
+                "plausible but are not confirmed by Apollo."
+            ),
         ),
         (
             "Low-confidence guesses",
-            ("Used when the revealed format is unusual (for example last-initial + first name) "
-            "or the teammate's last name is masked by Apollo's Free plan. Treat them as leads, "
-            "not verified addresses."),
+            (
+                "Used when the revealed format is unusual (for example last-initial + first name) "
+                "or the teammate's last name is masked by Apollo's Free plan. Treat them as leads, "
+                "not verified addresses."
+            ),
         ),
         (
             "Masked names",
-            ("Apollo Free hides most last names. A masked contact is only guessed when the "
-            "company pattern can be rendered from the first name and last initial. Patterns "
-            "that need the full last name are left blank instead of inventing one."),
+            (
+                "Apollo Free hides most last names. A masked contact is only guessed when the "
+                "company pattern can be rendered from the first name and last initial. Patterns "
+                "that need the full last name are left blank instead of inventing one."
+            ),
         ),
         (
             "Re-enrichment",
-            ("When an older saved result is rebuilt, its already-revealed email is reused to "
-            "re-check teammates locally. This costs no additional Apollo credits."),
+            (
+                "When an older saved result is rebuilt, its already-revealed email is reused to "
+                "re-check teammates locally. This costs no additional Apollo credits."
+            ),
         ),
         (
             "Blank rows",
-            ("Blanks are deliberate. They usually mean Apollo masked the name, no reliable "
-            "company pattern existed, or the contact had no available email. The reason is on "
-            "the blank cell's comment and in the table above."),
+            (
+                "Blanks are deliberate. They usually mean Apollo masked the name, no reliable "
+                "company pattern existed, or the contact had no available email. The reason is on "
+                "the blank cell's comment and in the table above."
+            ),
         ),
         (
             "Before outreach",
-            ("Treat yellow and orange addresses as candidates. Verify them with a mail checker "
-            "or a small test send before using them for bulk email."),
+            (
+                "Treat yellow and orange addresses as candidates. Verify them with a mail checker "
+                "or a small test send before using them for bulk email."
+            ),
         ),
     ]
     table_header("Topic", "", "Explanation")
@@ -985,7 +987,9 @@ def write_output(
 ) -> Path:
     statuses = statuses or {}
     by_domain = {result.domain: result for result in results}
-    by_wfid = {result.wellfound_company_id: result for result in results if result.wellfound_company_id}
+    by_wfid = {
+        result.wellfound_company_id: result for result in results if result.wellfound_company_id
+    }
 
     headers = list(input_wb.headers)
     canonical_headers = [_canonical_header(header) for header in headers]
@@ -1071,7 +1075,9 @@ def write_output(
         url_header = "wellfound_profile_url"
         if url_header in index:
             url_cell = ws.cell(row=row_idx, column=index[url_header] + 1)
-            if isinstance(url_cell.value, str) and url_cell.value.startswith(("http://", "https://")):
+            if isinstance(url_cell.value, str) and url_cell.value.startswith(
+                ("http://", "https://")
+            ):
                 url_cell.hyperlink = url_cell.value
                 url_cell.font = LINK_FONT
 
@@ -1177,9 +1183,7 @@ def write_output(
             team.cell(row=row_idx, column=col).alignment = Alignment(
                 horizontal="center", vertical="top", wrap_text=True
             )
-        team.row_dimensions[row_idx].height = _wrap_height(
-            str(validation_cell.value or ""), 34
-        )
+        team.row_dimensions[row_idx].height = _wrap_height(str(validation_cell.value or ""), 34)
 
     employee_records = _add_employees_sheet(wb, input_wb, by_domain, by_wfid)
     _add_run_summary_sheet(wb, input_wb, results, employee_records)

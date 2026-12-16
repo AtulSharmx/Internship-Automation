@@ -100,12 +100,10 @@ class ScanSettings:
             raise TypeError("Maximum profiles per run must be a whole number.")
         low, high = self.MAX_PROFILES_RANGE
         if not (low <= self.max_profiles <= high):
-            raise ValueError(
-                f"Maximum profiles per run must be between {low} and {high}."
-            )
+            raise ValueError(f"Maximum profiles per run must be between {low} and {high}.")
         try:
             delay = float(self.delay_seconds)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise ValueError("Delay between profile visits must be a number.") from None
         low, high = self.DELAY_RANGE
         if not (low <= delay <= high):
@@ -117,12 +115,10 @@ class ScanSettings:
             raise TypeError("Maximum retry attempts must be a whole number.")
         low, high = self.RETRIES_RANGE
         if not (low <= self.max_retries <= high):
-            raise ValueError(
-                f"Maximum retry attempts must be between {low} and {high}."
-            )
+            raise ValueError(f"Maximum retry attempts must be between {low} and {high}.")
         try:
             timeout = int(self.nav_timeout_ms)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise ValueError("Page navigation timeout must be a number of milliseconds.") from None
         low, high = self.TIMEOUT_RANGE
         if not (low <= timeout <= high):
@@ -152,19 +148,19 @@ class ScanSettings:
         defaults = cls()
         try:
             max_profiles = int(data.get("max_profiles", defaults.max_profiles))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             max_profiles = defaults.max_profiles
         try:
             delay = float(data.get("delay_seconds", defaults.delay_seconds))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             delay = defaults.delay_seconds
         try:
             retries = int(data.get("max_retries", defaults.max_retries))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             retries = defaults.max_retries
         try:
             timeout = int(data.get("nav_timeout_ms", defaults.nav_timeout_ms))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             timeout = defaults.nav_timeout_ms
         return cls(
             max_profiles=max_profiles,
@@ -182,7 +178,7 @@ class ScanSettings:
         if raw:
             try:
                 data = json.loads(raw)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 data = {}
             if isinstance(data, dict):
                 return cls.from_dict(data)
@@ -236,7 +232,7 @@ class ScanJob:
             return None
         try:
             settings = json.loads(row.get("settings_json") or "{}")
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             settings = {}
         return cls(
             job_id=str(row.get("job_id") or ""),
@@ -292,7 +288,7 @@ class ScanJob:
         try:
             begin = datetime.fromisoformat(start)
             finish = datetime.fromisoformat(end)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return 0.0
         return max(0.0, (finish - begin).total_seconds())
 
@@ -300,8 +296,7 @@ class ScanJob:
         counts = self.item_counts or {}
         total = int(counts.get("total") or 0)
         done = sum(
-            int(counts.get(key) or 0)
-            for key in ("done", "rejected", "failed", "skipped_duplicate")
+            int(counts.get(key) or 0) for key in ("done", "rejected", "failed", "skipped_duplicate")
         )
         return max(0, total - done)
 
@@ -340,9 +335,7 @@ def _pid_alive(pid: int) -> bool:
             return False
         try:
             code = ctypes.c_ulong()
-            if not ctypes.windll.kernel32.GetExitCodeProcess(
-                handle, ctypes.byref(code)
-            ):
+            if not ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
                 return True
             return code.value == still_active
         finally:
@@ -405,9 +398,7 @@ class ScanManager:
     def list_jobs(self, limit: int = 8) -> list[ScanJob]:
         return [
             job
-            for job in (
-                ScanJob.from_row(row) for row in self.store.list_scan_jobs(limit)
-            )
+            for job in (ScanJob.from_row(row) for row in self.store.list_scan_jobs(limit))
             if job is not None
         ]
 
@@ -496,9 +487,7 @@ class ScanManager:
             if job is None:
                 raise JobError(f"Run {job_id} was not found.")
             if job.status == JOB_COMPLETED:
-                raise JobError(
-                    f"Run {job_id} is already complete - start a new scan instead."
-                )
+                raise JobError(f"Run {job_id} is already complete - start a new scan instead.")
             if not job.resumable:
                 raise JobError(f"Run {job_id} is {job.status} and cannot be resumed.")
             _owner_job, owner_pid = self._other_browser_owner()
@@ -630,7 +619,7 @@ class ScanManager:
         job_id, _, pid = raw.partition(":")
         try:
             return job_id, int(pid or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return job_id, 0
 
     def _other_browser_owner(self) -> tuple[str, int]:
@@ -712,10 +701,7 @@ class ScanManager:
             counts = self.store.scan_item_counts(job_id)
             note = "Finished."
             if not counts.get("total"):
-                note = (
-                    "No profiles matched the 1-10 employees filter, so nothing "
-                    "was inspected."
-                )
+                note = "No profiles matched the 1-10 employees filter, so nothing was inspected."
             elif counts.get("failed"):
                 note = (
                     f"Finished with {counts['failed']} profile(s) that could not "
@@ -781,9 +767,7 @@ class ScanManager:
     # ------------------------------------------------------------------
     # Planning
     # ------------------------------------------------------------------
-    async def _plan(
-        self, job: ScanJob, collector, settings: ScanSettings
-    ) -> bool:
+    async def _plan(self, job: ScanJob, collector, settings: ScanSettings) -> bool:
         """Build the work queue: discovery cards and/or retry candidates.
 
         Returns True when the run is already finished (nothing to inspect).
@@ -841,9 +825,7 @@ class ScanManager:
                     )
 
         if new_budget > 0:
-            cards = await collector.discover_profiles(
-                new_budget, skip=self._known_verified
-            )
+            cards = await collector.discover_profiles(new_budget, skip=self._known_verified)
             discovered = len(cards)
             skipped += int(getattr(collector, "last_skipped", 0) or 0)
             for card in cards:
@@ -898,9 +880,7 @@ class ScanManager:
     # ------------------------------------------------------------------
     # Item processing
     # ------------------------------------------------------------------
-    async def _process_items(
-        self, job: ScanJob, collector, settings: ScanSettings
-    ) -> None:
+    async def _process_items(self, job: ScanJob, collector, settings: ScanSettings) -> None:
         job_id = job.job_id
         while True:
             if self._stop_flag:
@@ -961,9 +941,7 @@ class ScanManager:
                 await self._progress(job_id)
                 await asyncio.sleep(min(5.0, 1.5 * attempts))
                 return
-            self.store.finish_scan_item(
-                job_id, profile_url, status="failed", last_error=message
-            )
+            self.store.finish_scan_item(job_id, profile_url, status="failed", last_error=message)
             self.store.bump_scan_job(job_id, errors=1)
             await self._maybe_warn_errors(job_id)
             await self._progress(job_id)
@@ -1007,8 +985,7 @@ class ScanManager:
             source_id=profile_url.rstrip("/").split("/")[-1],
             last_run_id=job_id,
             discovered_run_id=(existing.discovered_run_id if existing else "") or job_id,
-            retry_count=(existing.retry_count if existing else 0)
-            + (1 if origin == "retry" else 0),
+            retry_count=(existing.retry_count if existing else 0) + (1 if origin == "retry" else 0),
             notes=(
                 "Collected from the Wellfound company profile in your own browser "
                 "session; headcount and website are as published there."
@@ -1046,13 +1023,9 @@ class ScanManager:
         company.website_final_url = check.final_url
         company.website_evidence = f"Wellfound company profile · {check.evidence}"
         company.website_checked_at = iso_now()
-        company.lead_status = (
-            LeadStatus.VERIFIED if check.ok else LeadStatus.INCOMPLETE
-        )
+        company.lead_status = LeadStatus.VERIFIED if check.ok else LeadStatus.INCOMPLETE
 
-        was_verified = bool(
-            existing is not None and existing.lead_status == LeadStatus.VERIFIED
-        )
+        was_verified = bool(existing is not None and existing.lead_status == LeadStatus.VERIFIED)
         action = self._save_company(company, profile_url)
         if action == "inserted":
             self.store.bump_scan_job(job_id, inserted=1)
@@ -1128,9 +1101,7 @@ class ScanManager:
         company.website_final_url = check.final_url
         company.website_evidence = f"{record.source_name or 'stored record'} · {check.evidence}"
         company.website_checked_at = iso_now()
-        company.lead_status = (
-            LeadStatus.VERIFIED if check.ok else LeadStatus.INCOMPLETE
-        )
+        company.lead_status = LeadStatus.VERIFIED if check.ok else LeadStatus.INCOMPLETE
         company.last_run_id = job_id
         company.retry_count = record.retry_count + 1
         was_verified = record.lead_status == LeadStatus.VERIFIED

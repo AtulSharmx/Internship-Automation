@@ -560,17 +560,13 @@ class WellfoundBrowserCollector:
                 timeout=self.nav_timeout_ms,
             )
         except Exception as exc:  # the manager retries
-            raise BrowserError(
-                f"could not open the profile ({type(exc).__name__})"
-            ) from exc
+            raise BrowserError(f"could not open the profile ({type(exc).__name__})") from exc
         await self._pause()
         await self._check_challenge(page)
         try:
             data = await page.evaluate(EXTRACT_PROFILE_JS)
         except Exception as exc:
-            raise BrowserError(
-                f"could not read the profile ({type(exc).__name__})"
-            ) from exc
+            raise BrowserError(f"could not read the profile ({type(exc).__name__})") from exc
         website = _clean_website(str(data.get("website") or ""))
         size_text = clean_text(str(data.get("size") or ""), 40)
         tagline = clean_text(str(data.get("tagline") or ""), 300)

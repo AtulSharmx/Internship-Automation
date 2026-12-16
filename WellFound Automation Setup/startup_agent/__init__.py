@@ -24,5 +24,5 @@ def configure_console() -> None:
             continue
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
-        except (AttributeError, ValueError):
+        except AttributeError, ValueError:
             pass

@@ -118,9 +118,7 @@ def main() -> int:
 
             while True:
                 try:
-                    input(
-                        "Press Enter to save this page (or type 'q' then Enter to stop)… "
-                    )
+                    input("Press Enter to save this page (or type 'q' then Enter to stop)… ")
                 except EOFError:
                     break
                 answer = ""
@@ -166,8 +164,7 @@ def main() -> int:
     print(f"Captured {len(saved)} page(s). Now build the sheet:")
     print("  .venv\\Scripts\\python.exe -m startup_agent.cli import imports")
     print(
-        "  .venv\\Scripts\\python.exe -m startup_agent.cli sheet "
-        "--platform wellfound --format xlsx"
+        "  .venv\\Scripts\\python.exe -m startup_agent.cli sheet --platform wellfound --format xlsx"
     )
     return 0
 

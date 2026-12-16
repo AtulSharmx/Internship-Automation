@@ -124,7 +124,9 @@ class FakeCollector:
     async def close(self) -> None:
         self.closed = True
 
-    async def discover_profiles(self, max_profiles: int, on_card=None, skip=None) -> list[ProfileCard]:
+    async def discover_profiles(
+        self, max_profiles: int, on_card=None, skip=None
+    ) -> list[ProfileCard]:
         fresh = [card for card in self.cards if skip is None or not skip(card.profile_url)]
         self.last_skipped = len(self.cards) - len(fresh)
         cards = fresh[:max_profiles]
@@ -167,9 +169,7 @@ class ScanManagerTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.cfg = _cfg(
-            self.root, telegram_token="123456:TEST", telegram_chat_id="42"
-        )
+        self.cfg = _cfg(self.root, telegram_token="123456:TEST", telegram_chat_id="42")
         self.cfg.ensure_dirs()
         self.store = Store(self.cfg.db_path)
         self.service = DiscoveryService(self.cfg, self.store)
@@ -255,7 +255,9 @@ class StrictSizeFilterTests(ScanManagerTestCase):
         card = _card("Mixed Co", "1-10 Employees")
         self.cards = [card]
         self.profiles = {
-            card.profile_url: _profile("Mixed Co", website="https://mixed.test", size="51-200 Employees")
+            card.profile_url: _profile(
+                "Mixed Co", website="https://mixed.test", size="51-200 Employees"
+            )
         }
         job = await self.jobs.start(MODE_NEW, max_profiles=5)
         snapshot = await self.wait_for_status(job.job_id, {JOB_COMPLETED, JOB_FAILED})
@@ -286,18 +288,14 @@ class WebsiteVerificationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_www_redirect_stays_verified(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(
-                200, headers={"content-type": "text/html"}, text="<html></html>"
-            )
+            return httpx.Response(200, headers={"content-type": "text/html"}, text="<html></html>")
 
         check = await self._check(handler, "https://www.acme.test")
         self.assertEqual(check.status, WebsiteStatus.VERIFIED)
 
     async def test_other_domain_is_not_verified(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(
-                301, headers={"location": "https://other.test/"}, content=b""
-            )
+            return httpx.Response(301, headers={"location": "https://other.test/"}, content=b"")
 
         check = await self._check(handler)
         self.assertEqual(check.status, WebsiteStatus.REDIRECTED)
@@ -600,8 +598,7 @@ class JobLifecycleTests(ScanManagerTestCase):
         cards = [_card(f"Broken {index}", "1-10 Employees") for index in range(6)]
         self.cards = cards
         self.profiles = {
-            card.profile_url: _profile(card.name, website="https://broken.test")
-            for card in cards
+            card.profile_url: _profile(card.name, website="https://broken.test") for card in cards
         }
         self.fail_profiles = tuple(card.profile_url for card in cards)
         settings = self.jobs.settings()
@@ -699,9 +696,7 @@ class ReportTests(ScanManagerTestCase):
         json_result = exporter.export_report("verified", "json")
         payload = json.loads(json_result.path.read_text(encoding="utf-8"))
         self.assertEqual(payload["count"], 1)
-        self.assertEqual(
-            payload["records"][0]["Startup Name"], "Alpha"
-        )
+        self.assertEqual(payload["records"][0]["Startup Name"], "Alpha")
         self.assertNotIn("record_id", payload["records"][0])
 
     async def test_excel_report_has_filters_frozen_header_and_links(self) -> None:
@@ -715,7 +710,7 @@ class ReportTests(ScanManagerTestCase):
         self.assertIn('state="frozen"', sheet)
         self.assertIn("<hyperlinks>", sheet)
         self.assertIn("https://alpha.test", rels)
-        self.assertIn("TargetMode=\"External\"", rels)
+        self.assertIn('TargetMode="External"', rels)
         self.assertIn("<cols>", sheet)
         for header in REPORT_HEADERS.values():
             self.assertIn(header, sheet)

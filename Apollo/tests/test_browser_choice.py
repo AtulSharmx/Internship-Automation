@@ -47,7 +47,6 @@ def test_none_found_raises_apollo_error(installed, monkeypatch):
         _browser_binary()
 
 
-
 @pytest.fixture
 def debug_server():
     """A stand-in for a browser already running on the profile with debugging on."""
@@ -89,7 +88,9 @@ def test_plan_wall_seen_on_upgrade_page_or_trial_modal():
 
 def test_stray_browser_script_matches_only_this_profile():
     script = apollo._stray_browser_script(Path(r"C:\Users\O'Neil\Startup Finder\profiles\apollo"))
-    assert "'c:\\users\\o''neil\\startup finder\\profiles\\apollo'" in script  # quote escaped for PowerShell
+    assert (
+        "'c:\\users\\o''neil\\startup finder\\profiles\\apollo'" in script
+    )  # quote escaped for PowerShell
     assert "msedge.exe" in script and "chrome.exe" in script
     assert "Stop-Process" in script
     assert "Wait-Process" in script  # the profile is only free once the processes are gone
@@ -176,8 +177,15 @@ def test_cloudflare_box_inside_an_iframe_is_a_challenge(tmp_path):
     # The "Verify you are human" text lives in Cloudflare's iframe, not in Apollo's page text.
     import asyncio
 
-    page = _Page(frames=[_Frame("https://app.apollo.io/"),
-                         _Frame("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/if/ov2/av0/rcv/x", {"x": 0, "y": 0, "width": 300, "height": 65})])
+    page = _Page(
+        frames=[
+            _Frame("https://app.apollo.io/"),
+            _Frame(
+                "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/if/ov2/av0/rcv/x",
+                {"x": 0, "y": 0, "width": 300, "height": 65},
+            ),
+        ]
+    )
     with pytest.raises(apollo.ChallengeDetected):
         asyncio.run(_browser_on(page, tmp_path)._check_challenge())
 
@@ -185,8 +193,15 @@ def test_cloudflare_box_inside_an_iframe_is_a_challenge(tmp_path):
 def test_hidden_cloudflare_frame_is_not_a_challenge(tmp_path):
     import asyncio
 
-    page = _Page(frames=[_Frame("https://challenges.cloudflare.com/turnstile/if/x", None),
-                         _Frame("https://challenges.cloudflare.com/turnstile/if/y", {"x": 0, "y": 0, "width": 0, "height": 0})])
+    page = _Page(
+        frames=[
+            _Frame("https://challenges.cloudflare.com/turnstile/if/x", None),
+            _Frame(
+                "https://challenges.cloudflare.com/turnstile/if/y",
+                {"x": 0, "y": 0, "width": 0, "height": 0},
+            ),
+        ]
+    )
     asyncio.run(_browser_on(page, tmp_path)._check_challenge())
 
 
@@ -202,7 +217,14 @@ def test_results_that_never_load_are_an_error_not_an_empty_company(tmp_path):
 def test_results_timeout_behind_a_challenge_asks_the_user(tmp_path):
     import asyncio
 
-    page = _Page(results_load=False,
-                 frames=[_Frame("https://challenges.cloudflare.com/turnstile/if/x", {"x": 1, "y": 1, "width": 300, "height": 65})])
+    page = _Page(
+        results_load=False,
+        frames=[
+            _Frame(
+                "https://challenges.cloudflare.com/turnstile/if/x",
+                {"x": 1, "y": 1, "width": 300, "height": 65},
+            )
+        ],
+    )
     with pytest.raises(apollo.ChallengeDetected):
         asyncio.run(_browser_on(page, tmp_path)._wait_for_results())

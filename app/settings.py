@@ -107,14 +107,16 @@ def coerce(data: dict, base: AppSettings | None = None) -> AppSettings:
         raw = data[f.name]
         try:
             if isinstance(default, bool):
-                value = raw if isinstance(raw, bool) else str(raw).lower() in {"1", "true", "yes", "on"}
+                value = (
+                    raw if isinstance(raw, bool) else str(raw).lower() in {"1", "true", "yes", "on"}
+                )
             elif isinstance(default, int):
                 value = int(raw)
             elif isinstance(default, float):
                 value = float(raw)
             else:
                 value = str(raw)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
         candidate = AppSettings(**{**asdict(result), f.name: value})
         try:
@@ -130,7 +132,7 @@ def load_settings(paths: AppPaths) -> AppSettings:
         data = json.loads(paths.settings_file.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return AppSettings()
-    except (OSError, ValueError):
+    except OSError, ValueError:
         log.warning("settings file unreadable, using defaults")
         return AppSettings()
     if not isinstance(data, dict):
@@ -140,7 +142,7 @@ def load_settings(paths: AppPaths) -> AppSettings:
     settings = coerce(data)
     try:
         settings.telegram_token = unprotect(secret)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         log.warning("stored Telegram token could not be decrypted; it was cleared")
     return settings
 

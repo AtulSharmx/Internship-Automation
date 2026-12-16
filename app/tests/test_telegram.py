@@ -47,7 +47,10 @@ class Bot:
 
 
 def message(chat_id, text, update_id=1, chat_type="private"):
-    return {"update_id": update_id, "message": {"chat": {"id": chat_id, "type": chat_type}, "text": text}}
+    return {
+        "update_id": update_id,
+        "message": {"chat": {"id": chat_id, "type": chat_type}, "text": text},
+    }
 
 
 class FakePipeline:
@@ -57,8 +60,15 @@ class FakePipeline:
         self.started = []
 
     def status(self):
-        return {"stage": "websites", "running": self.running, "scan": {"new_verified": 4},
-                "emails": {}, "needs_attention": None, "output_path": "", "error": ""}
+        return {
+            "stage": "websites",
+            "running": self.running,
+            "scan": {"new_verified": 4},
+            "emails": {},
+            "needs_attention": None,
+            "output_path": "",
+            "error": "",
+        }
 
     async def stop(self):
         self.stopped = True
@@ -128,7 +138,9 @@ def test_detect_chat_id_times_out_empty():
 
 def test_notify_disabled_without_chat():
     bot = Bot()
-    asyncio.run(notifier(bot, AppSettings(telegram_token=TOKEN)).notify("finished", FakePipeline().status()))
+    asyncio.run(
+        notifier(bot, AppSettings(telegram_token=TOKEN)).notify("finished", FakePipeline().status())
+    )
     assert bot.sent == []
 
 
@@ -137,14 +149,22 @@ def test_notify_finished_sends_file(tmp_path):
     out.write_bytes(b"x")
     bot = Bot()
     status = {**FakePipeline().status(), "stage": "done", "output_path": str(out)}
-    asyncio.run(notifier(bot, AppSettings(telegram_token=TOKEN, telegram_chat_id="42")).notify("finished", status))
+    asyncio.run(
+        notifier(bot, AppSettings(telegram_token=TOKEN, telegram_chat_id="42")).notify(
+            "finished", status
+        )
+    )
     assert [m for m, _ in bot.sent] == ["sendMessage", "sendDocument"]
 
 
 def test_notify_swallows_network_error(caplog):
     bot = Bot(fail=True)
     with caplog.at_level(logging.DEBUG):
-        asyncio.run(notifier(bot, AppSettings(telegram_token=TOKEN, telegram_chat_id="42")).notify("started", {}))
+        asyncio.run(
+            notifier(bot, AppSettings(telegram_token=TOKEN, telegram_chat_id="42")).notify(
+                "started", {}
+            )
+        )
     assert "Telegram" in caplog.text
     assert TOKEN not in caplog.text
 
@@ -155,10 +175,18 @@ def api(tmp_path):
     paths = AppPaths.default()
     paths.ensure()
     bot = Bot(updates=[message(777, "/start", 2)])
-    ctx = AppContext(paths=paths, pipeline=FakePipeline(), logins=None, runlog=RunLog(paths.runs_file),
-                     store=None, ledger=None, discovery=None, emails=None,
-                     settings=AppSettings(telegram_token=TOKEN, exports_dir=str(tmp_path)),
-                     telegram_client=bot.client)
+    ctx = AppContext(
+        paths=paths,
+        pipeline=FakePipeline(),
+        logins=None,
+        runlog=RunLog(paths.runs_file),
+        store=None,
+        ledger=None,
+        discovery=None,
+        emails=None,
+        settings=AppSettings(telegram_token=TOKEN, exports_dir=str(tmp_path)),
+        telegram_client=bot.client,
+    )
     return TestClient(build_app(ctx, "t"), headers={"X-App-Token": "t"})
 
 
@@ -168,7 +196,9 @@ def test_api_telegram_test_uses_saved_token(api):
 
 
 def test_api_telegram_test_needs_token(api):
-    assert api.post("/api/telegram/test", json={"token": ""}).status_code == 200  # falls back to saved token
+    assert (
+        api.post("/api/telegram/test", json={"token": ""}).status_code == 200
+    )  # falls back to saved token
 
 
 def test_api_telegram_detect(api):
@@ -179,10 +209,18 @@ def test_api_telegram_detect(api):
 def test_api_telegram_error_is_400(tmp_path):
     paths = AppPaths.default()
     paths.ensure()
-    ctx = AppContext(paths=paths, pipeline=FakePipeline(), logins=None, runlog=RunLog(paths.runs_file),
-                     store=None, ledger=None, discovery=None, emails=None,
-                     settings=AppSettings(exports_dir=str(tmp_path)),
-                     telegram_client=Bot(fail=True).client)
+    ctx = AppContext(
+        paths=paths,
+        pipeline=FakePipeline(),
+        logins=None,
+        runlog=RunLog(paths.runs_file),
+        store=None,
+        ledger=None,
+        discovery=None,
+        emails=None,
+        settings=AppSettings(exports_dir=str(tmp_path)),
+        telegram_client=Bot(fail=True).client,
+    )
     client = TestClient(build_app(ctx, "t"), headers={"X-App-Token": "t"})
     response = client.post("/api/telegram/test", json={"token": TOKEN})
     assert response.status_code == 400

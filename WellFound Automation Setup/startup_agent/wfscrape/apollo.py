@@ -57,8 +57,7 @@ def size_code_for(label: str) -> str:
     if key in WELLFOUND_SIZE_CODES:
         return WELLFOUND_SIZE_CODES[key]
     raise ValueError(
-        f"unsupported company size {label!r}; "
-        f"choose one of: {', '.join(WELLFOUND_SIZE_CODES)}"
+        f"unsupported company size {label!r}; choose one of: {', '.join(WELLFOUND_SIZE_CODES)}"
     )
 
 
@@ -228,9 +227,7 @@ def _profile_from(state: dict[str, Any], record: dict[str, Any]) -> StartupProfi
         company_url=_text(record.get("companyUrl")),
         high_concept=_text(record.get("highConcept")),
         market_tags=_labels(state, record.get("marketTaggings"), "displayName", "name"),
-        location_tags=_labels(
-            state, record.get("locationTaggings"), "displayName", "name"
-        ),
+        location_tags=_labels(state, record.get("locationTaggings"), "displayName", "name"),
         badges=_labels(state, record.get("badges"), "label", "displayName"),
         website_source="Wellfound company profile" if record.get("companyUrl") else "",
     )
@@ -263,9 +260,7 @@ def find_profile(state: dict[str, Any], slug: str) -> StartupProfile | None:
     return None
 
 
-def filter_by_size(
-    cards: Iterable[StartupCard], size_code: str
-) -> list[StartupCard]:
+def filter_by_size(cards: Iterable[StartupCard], size_code: str) -> list[StartupCard]:
     """Keep only the companies whose published size matches ``size_code``."""
     wanted = str(size_code or "").strip()
     if not wanted:

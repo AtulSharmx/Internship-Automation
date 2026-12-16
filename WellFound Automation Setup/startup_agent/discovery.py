@@ -65,9 +65,7 @@ class DiscoveryService:
         try:
             if path.stat().st_size > self.cfg.max_import_bytes:
                 summary.failed = 1
-                summary.errors.append(
-                    f"file is larger than {self.cfg.max_import_bytes // 1024} KB"
-                )
+                summary.errors.append(f"file is larger than {self.cfg.max_import_bytes // 1024} KB")
                 return summary
             file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
         except OSError as exc:
@@ -91,9 +89,7 @@ class DiscoveryService:
 
             summary.format = batch.format or summary.format
             summary.total_rows = batch.total_rows or (len(batch.companies) + len(batch.errors))
-            error_rows = [
-                (str(error.row), error.message, error.raw) for error in batch.errors
-            ]
+            error_rows = [(str(error.row), error.message, error.raw) for error in batch.errors]
             for error in batch.errors:
                 summary.failed += 1
                 if len(summary.errors) < 50:
@@ -101,9 +97,7 @@ class DiscoveryService:
 
             for company in batch.companies:
                 try:
-                    evaluate_company(
-                        company, self.cfg.target_size_min, self.cfg.target_size_max
-                    )
+                    evaluate_company(company, self.cfg.target_size_min, self.cfg.target_size_max)
                     result = self.store.upsert_company(
                         company,
                         source_name=company.source_name,
@@ -122,15 +116,15 @@ class DiscoveryService:
                 except Exception as exc:  # one bad row must not stop the file
                     summary.failed += 1
                     if len(summary.errors) < 50:
-                        summary.errors.append(f"{company.name or 'row'}: {type(exc).__name__}: {exc}")
+                        summary.errors.append(
+                            f"{company.name or 'row'}: {type(exc).__name__}: {exc}"
+                        )
                     log.exception("failed to store imported company %r", company.name)
 
             # Record failed/empty imports too: the status panel must retain
             # failed-to-process history, and an unchanged bad file should not be
             # retried on every Sync forever.
-            self.store.record_import(
-                summary, errors=summary.errors, error_rows=error_rows
-            )
+            self.store.record_import(summary, errors=summary.errors, error_rows=error_rows)
             log.info(
                 "import %s: %s new, %s updated, %s duplicate(s), %s failed",
                 path.name,
@@ -244,19 +238,17 @@ class DiscoveryService:
                         url, source_name=row["source_name"] or source_name
                     )
                 except ComplianceError as exc:
-                    self.store.mark_queue(
-                        int(row["id"]), "blocked", str(exc), increment=True
-                    )
+                    self.store.mark_queue(int(row["id"]), "blocked", str(exc), increment=True)
                     summary.failed += 1
                     summary.errors.append(f"{url}: {exc}")
-                    summary.note = "Stopped after the source denied access or robots.txt disallowed it."
+                    summary.note = (
+                        "Stopped after the source denied access or robots.txt disallowed it."
+                    )
                     stop = True
                     log.warning("URL discovery stopped: %s", exc)
                     continue
                 except SourceError as exc:
-                    self.store.mark_queue(
-                        int(row["id"]), "failed", str(exc), increment=True
-                    )
+                    self.store.mark_queue(int(row["id"]), "failed", str(exc), increment=True)
                     summary.failed += 1
                     summary.errors.append(f"{url}: {exc}")
                     log.warning("URL failed: %s: %s", url, exc)
@@ -312,9 +304,7 @@ class DiscoveryService:
     async def discover_urls(self, urls: Iterable[str], *, source_name: str = "web") -> RunSummary:
         return await self.discover(urls, source_name=source_name)
 
-    async def discover_datasets(
-        self, source_key: str = "", limit: int = 0
-    ) -> RunSummary:
+    async def discover_datasets(self, source_key: str = "", limit: int = 0) -> RunSummary:
         """Query permitted open datasets (DBpedia) for real company records."""
         summary = RunSummary(kind="dataset")
         if self.store.paused():
@@ -332,11 +322,7 @@ class DiscoveryService:
             summary.finish()
             self.store.record_run(summary)
             return summary
-        sources = [
-            source
-            for source in self.datasets
-            if not source_key or source.key == source_key
-        ]
+        sources = [source for source in self.datasets if not source_key or source.key == source_key]
         if not sources:
             summary.failed = 1
             summary.errors.append(f"No dataset source named {source_key!r} is configured.")
@@ -437,7 +423,8 @@ class DiscoveryService:
 
         limit = max_companies or self.cfg.wellfound_max_companies
         collector = WellfoundBrowserCollector(
-            self.cfg, progress=progress  # type: ignore[arg-type]
+            self.cfg,
+            progress=progress,  # type: ignore[arg-type]
         )
         try:
             await collector.start()
@@ -487,9 +474,7 @@ class DiscoveryService:
         async with self.lock:
             for company in companies:
                 try:
-                    evaluate_company(
-                        company, self.cfg.target_size_min, self.cfg.target_size_max
-                    )
+                    evaluate_company(company, self.cfg.target_size_min, self.cfg.target_size_max)
                     result = self.store.upsert_company(
                         company,
                         source_name=company.source_name,
@@ -534,9 +519,7 @@ class DiscoveryService:
         return await self.discover(self.cfg.seed_urls)
 
     @staticmethod
-    def _merge_summaries(
-        first: RunSummary | None, second: RunSummary
-    ) -> RunSummary:
+    def _merge_summaries(first: RunSummary | None, second: RunSummary) -> RunSummary:
         """Combine two run summaries into one report."""
         if first is None:
             return second

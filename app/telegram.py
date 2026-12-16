@@ -28,7 +28,9 @@ class TelegramError(RuntimeError):
 
 class TelegramClient:
     def __init__(self, token: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
-        self._client = httpx.AsyncClient(base_url=f"{API}/bot{token}/", timeout=40.0, transport=transport)
+        self._client = httpx.AsyncClient(
+            base_url=f"{API}/bot{token}/", timeout=40.0, transport=transport
+        )
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -47,17 +49,28 @@ class TelegramClient:
         return await self._call("getMe")
 
     async def get_updates(self, offset: int, timeout: int = 25) -> list[dict]:
-        return await self._call("getUpdates", json={"offset": offset, "timeout": timeout, "allowed_updates": ["message"]})
+        return await self._call(
+            "getUpdates",
+            json={"offset": offset, "timeout": timeout, "allowed_updates": ["message"]},
+        )
 
     async def send_message(self, chat_id: str, text: str) -> None:
-        await self._call("sendMessage", json={"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
+        await self._call(
+            "sendMessage", json={"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+        )
 
     async def send_document(self, chat_id: str, path: Path, caption: str = "") -> None:
         with path.open("rb") as handle:
-            await self._call("sendDocument", data={"chat_id": chat_id, "caption": caption}, files={"document": (path.name, handle)})
+            await self._call(
+                "sendDocument",
+                data={"chat_id": chat_id, "caption": caption},
+                files={"document": (path.name, handle)},
+            )
 
 
-async def detect_chat_id(client: TelegramClient, wait_seconds: float = 60, poll_timeout: int = 10) -> str:
+async def detect_chat_id(
+    client: TelegramClient, wait_seconds: float = 60, poll_timeout: int = 10
+) -> str:
     """Wait for someone to send /start to the bot in a private chat; return that chat id."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + wait_seconds
@@ -147,7 +160,11 @@ class Notifier:
         msg = update.get("message") or {}
         if str((msg.get("chat") or {}).get("id")) != chat:
             return  # only the owner's chat may control the app
-        command = str(msg.get("text", "")).strip().split()[0].split("@")[0].lower() if msg.get("text") else ""
+        command = (
+            str(msg.get("text", "")).strip().split()[0].split("@")[0].lower()
+            if msg.get("text")
+            else ""
+        )
         if command == "/status":
             reply = status_text(self.pipeline.status())
         elif command == "/stop":

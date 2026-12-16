@@ -47,7 +47,7 @@ def _next_data(state: dict) -> str:
     """Wrap an Apollo state the way a Next.js page ships it."""
     payload = {"props": {"pageProps": {"apolloState": {"data": state}}}}
     return (
-        "<html><head><script id=\"__NEXT_DATA__\" type=\"application/json\">"
+        '<html><head><script id="__NEXT_DATA__" type="application/json">'
         + json.dumps(payload)
         + "</script></head><body></body></html>"
     )
@@ -156,9 +156,7 @@ class ApolloParsingTests(unittest.TestCase):
         self.assertEqual(mattermost.slug, "mattermost")
         self.assertEqual(mattermost.company_size, "SIZE_51_200")
         self.assertEqual(mattermost.size_label, "51-200")
-        self.assertEqual(
-            mattermost.profile_url, "https://wellfound.com/company/mattermost"
-        )
+        self.assertEqual(mattermost.profile_url, "https://wellfound.com/company/mattermost")
 
     def test_cards_resolve_badge_labels(self) -> None:
         cards = startup_cards(parse_apollo_state(_next_data(ROLE_STATE)))
@@ -203,9 +201,7 @@ class WebsiteCleaningTests(unittest.TestCase):
         self.assertEqual(clean_website("aikocorp.ai"), "https://aikocorp.ai")
 
     def test_a_full_url_is_kept(self) -> None:
-        self.assertEqual(
-            clean_website("https://mattermost.com/"), "https://mattermost.com"
-        )
+        self.assertEqual(clean_website("https://mattermost.com/"), "https://mattermost.com")
 
     def test_a_social_profile_is_not_a_website(self) -> None:
         self.assertEqual(clean_website("https://www.linkedin.com/company/x"), "")
@@ -332,9 +328,7 @@ class CsvExportTests(unittest.TestCase):
 
 class BareDomainTests(unittest.TestCase):
     def test_scheme_www_and_path_are_stripped(self) -> None:
-        self.assertEqual(
-            bare_domain("https://www.Acme.Startup.com/jobs?x=1"), "acme.startup.com"
-        )
+        self.assertEqual(bare_domain("https://www.Acme.Startup.com/jobs?x=1"), "acme.startup.com")
 
     def test_a_bare_host_is_kept(self) -> None:
         self.assertEqual(bare_domain("acmestartup.com"), "acmestartup.com")
@@ -378,9 +372,7 @@ class RowFromCompanyTests(unittest.TestCase):
         self.assertEqual(row_from_company(self._company())["date_scraped"], "2026-10-20")
 
     def test_the_company_id_is_the_reference_key(self) -> None:
-        self.assertEqual(
-            row_from_company(self._company())["wellfound_company_id"], "895963"
-        )
+        self.assertEqual(row_from_company(self._company())["wellfound_company_id"], "895963")
 
     def test_the_company_id_falls_back_to_the_raw_payload(self) -> None:
         company = self._company()

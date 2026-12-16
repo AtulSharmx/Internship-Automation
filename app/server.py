@@ -89,7 +89,7 @@ def read_setup(paths: AppPaths) -> dict:
         stored = json.loads(_setup_file(paths).read_text(encoding="utf-8"))
         if isinstance(stored, dict):
             state.update({k: bool(stored[k]) for k in state if k in stored})
-    except (OSError, ValueError):
+    except OSError, ValueError:
         pass
     return state
 
@@ -122,7 +122,7 @@ def _typed_update(current: AppSettings, body: dict) -> AppSettings:
                 value = float(raw)
             else:
                 value = str(raw).strip()
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise ValueError(f"'{f.name}' has a value of the wrong type.") from None
         data[f.name] = value
     return AppSettings(**data).validate()
@@ -171,7 +171,9 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     @app.post("/api/run")
     async def run(request: RunRequest) -> dict:
         try:
-            return await ctx.pipeline.start(request.new_startups, request.find_emails, request.credits)
+            return await ctx.pipeline.start(
+                request.new_startups, request.find_emails, request.credits
+            )
         except ValueError as exc:
             raise conflict(exc) from exc
 
@@ -184,7 +186,9 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
 
         name = _safe_filename(file.filename or "")
         if Path(name).suffix.lower() not in UPLOAD_SUFFIXES:
-            raise HTTPException(status_code=400, detail="Upload an .xlsx, .xlsm, .csv or .json file.")
+            raise HTTPException(
+                status_code=400, detail="Upload an .xlsx, .xlsm, .csv or .json file."
+            )
         data = await file.read(MAX_UPLOAD_BYTES + 1)
         if not data:
             raise HTTPException(status_code=400, detail="The file is empty.")
@@ -232,7 +236,9 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
 
     @app.get("/api/runs")
     async def runs() -> dict:
-        return {"items": [{k: v for k, v in e.items() if k != "activity"} for e in ctx.runlog.recent()]}
+        return {
+            "items": [{k: v for k, v in e.items() if k != "activity"} for e in ctx.runlog.recent()]
+        }
 
     @app.get("/api/runs/{run_id}")
     async def run_details(run_id: str) -> dict:
@@ -258,7 +264,10 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     @app.post("/api/choose-folder")
     async def choose_folder() -> dict:
         if ctx.pick_folder is None:
-            raise HTTPException(status_code=409, detail="The folder picker works only in the app window. Type the folder path instead.")
+            raise HTTPException(
+                status_code=409,
+                detail="The folder picker works only in the app window. Type the folder path instead.",
+            )
         picked = await asyncio.to_thread(ctx.pick_folder, ctx.settings.exports_dir)
         return {"path": picked or None}
 
@@ -278,7 +287,11 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         rows = ctx.store.list_companies(limit=limit, offset=max(0, offset), search=q.strip()[:100])
         items = []
         for c in rows:
-            ledger_row = ctx.ledger.find_company(normalize_domain(c.website), c.source_id or "") if c.website else None
+            ledger_row = (
+                ctx.ledger.find_company(normalize_domain(c.website), c.source_id or "")
+                if c.website
+                else None
+            )
             items.append(
                 {
                     "name": c.name,
@@ -342,7 +355,9 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         try:
             await ctx.logins.open(site)
         except Exception as exc:  # e.g. no browser installed, profile locked
-            raise HTTPException(status_code=409, detail=f"Could not open the browser: {exc}") from exc
+            raise HTTPException(
+                status_code=409, detail=f"Could not open the browser: {exc}"
+            ) from exc
         return {"ok": True}
 
     @app.post("/api/login/{site}/check")
@@ -353,7 +368,9 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         except ValueError as exc:
             raise conflict(exc) from exc
         except Exception as exc:  # browser failed to start or a verification page showed
-            raise HTTPException(status_code=409, detail=f"Could not check the sign-in: {exc}") from exc
+            raise HTTPException(
+                status_code=409, detail=f"Could not check the sign-in: {exc}"
+            ) from exc
         if signed_in:
             write_setup(ctx.paths, **{site: True})
         return {"signed_in": signed_in}
@@ -369,7 +386,9 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         if token in ("", "set"):
             token = ctx.settings.telegram_token
         if not token:
-            raise HTTPException(status_code=400, detail="Paste the bot token from @BotFather first.")
+            raise HTTPException(
+                status_code=400, detail="Paste the bot token from @BotFather first."
+            )
         return token
 
     @app.post("/api/telegram/test")
@@ -404,7 +423,9 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         not_running()
         domain = normalize_domain(request.domain)
         if not domain or "." not in domain:
-            raise HTTPException(status_code=400, detail="Enter a valid domain, for example linear.app")
+            raise HTTPException(
+                status_code=400, detail="Enter a valid domain, for example linear.app"
+            )
         removed = await asyncio.to_thread(ctx.ledger.reset_domain, domain)
         return {"ok": True, "domain": domain, "removed": removed}
 

@@ -31,10 +31,20 @@ class _ClosedWindowBrowser:
 
 def test_closing_the_apollo_window_stops_the_run(tmp_path):
     csv = tmp_path / "in.csv"
-    csv.write_text("company,website\nAcme,acme.io\nBeta,beta.io\nGamma,gamma.io\n", encoding="utf-8")
-    settings = Settings(root=tmp_path, profile_dir=tmp_path / "p", db_path=tmp_path / "a.db",
-                        imports_dir=tmp_path, uploads_dir=tmp_path, exports_dir=tmp_path / "out",
-                        logs_dir=tmp_path / "logs", company_delay_min=0, company_delay_max=0)
+    csv.write_text(
+        "company,website\nAcme,acme.io\nBeta,beta.io\nGamma,gamma.io\n", encoding="utf-8"
+    )
+    settings = Settings(
+        root=tmp_path,
+        profile_dir=tmp_path / "p",
+        db_path=tmp_path / "a.db",
+        imports_dir=tmp_path,
+        uploads_dir=tmp_path,
+        exports_dir=tmp_path / "out",
+        logs_dir=tmp_path / "logs",
+        company_delay_min=0,
+        company_delay_max=0,
+    )
     settings.ensure_dirs()
     manager = RunManager(settings, Database(settings.db_path))
     manager.browser = _ClosedWindowBrowser()
@@ -56,15 +66,35 @@ def test_companies_already_in_the_ledger_are_never_picked_again(tmp_path):
     from apollo_tool.models import CompanyFacts, CompanyResult
 
     csv = tmp_path / "in.csv"
-    csv.write_text("company,website\nAcme,acme.io\nBeta,beta.io\nGamma,gamma.io\nDelta,delta.io\nNew,new.io\n"
-                   "Acme again,https://www.acme.io/about\n", encoding="utf-8")
-    settings = Settings(root=tmp_path, profile_dir=tmp_path / "p", db_path=tmp_path / "a.db",
-                        imports_dir=tmp_path, uploads_dir=tmp_path, exports_dir=tmp_path / "out",
-                        logs_dir=tmp_path / "logs", company_delay_min=0, company_delay_max=0)
+    csv.write_text(
+        "company,website\nAcme,acme.io\nBeta,beta.io\nGamma,gamma.io\nDelta,delta.io\nNew,new.io\n"
+        "Acme again,https://www.acme.io/about\n",
+        encoding="utf-8",
+    )
+    settings = Settings(
+        root=tmp_path,
+        profile_dir=tmp_path / "p",
+        db_path=tmp_path / "a.db",
+        imports_dir=tmp_path,
+        uploads_dir=tmp_path,
+        exports_dir=tmp_path / "out",
+        logs_dir=tmp_path / "logs",
+        company_delay_min=0,
+        company_delay_max=0,
+    )
     settings.ensure_dirs()
     db = Database(settings.db_path)
-    db.save_result(CompanyResult(domain="acme.io", company_name="Acme", wellfound_company_id="",
-                                 status="processed", email="a@acme.io", email_source="verified"), "r1")
+    db.save_result(
+        CompanyResult(
+            domain="acme.io",
+            company_name="Acme",
+            wellfound_company_id="",
+            status="processed",
+            email="a@acme.io",
+            email_source="verified",
+        ),
+        "r1",
+    )
     db.begin_attempt("beta.io", "Beta", "", "r1", 10)  # as in a run: the attempt row comes first
     db.mark_unknown("beta.io", "Beta", "", "clicked, no address", "r1")
     db.begin_attempt("gamma.io", "Gamma", "", "r1", 10)

@@ -65,10 +65,7 @@ def _safe_display_url(url: str) -> str:
 
 def is_wellfound_host(host: str) -> bool:
     host = (host or "").lower().rstrip(".")
-    return (
-        host in ("wellfound.com", "angel.co")
-        or host.endswith((".wellfound.com", ".angel.co"))
-    )
+    return host in ("wellfound.com", "angel.co") or host.endswith((".wellfound.com", ".angel.co"))
 
 
 class HostRateLimiter:
@@ -202,22 +199,28 @@ class WebDiscoverySource:
             return (
                 False,
                 url,
-                ("Wellfound's terms prohibit automated harvesting. "
-                "Save/export the data manually and use Import Data instead."),
+                (
+                    "Wellfound's terms prohibit automated harvesting. "
+                    "Save/export the data manually and use Import Data instead."
+                ),
             )
         if not self.cfg.enable_url_discovery:
             return (
                 False,
                 url,
-                ("URL discovery is disabled. Set STARTUP_ENABLE_URL_DISCOVERY=true "
-                "and STARTUP_ALLOWED_DOMAINS to sites whose terms permit your use."),
+                (
+                    "URL discovery is disabled. Set STARTUP_ENABLE_URL_DISCOVERY=true "
+                    "and STARTUP_ALLOWED_DOMAINS to sites whose terms permit your use."
+                ),
             )
         if not self.cfg.domain_allowed(host):
             return (
                 False,
                 url,
-                (f"{host} is not in STARTUP_ALLOWED_DOMAINS. Add only sources you are "
-                "authorized to query."),
+                (
+                    f"{host} is not in STARTUP_ALLOWED_DOMAINS. Add only sources you are "
+                    "authorized to query."
+                ),
             )
         return True, url, ""
 
@@ -242,13 +245,9 @@ class WebDiscoverySource:
                 f"the URL redirected to {final_host}, which is not in STARTUP_ALLOWED_DOMAINS"
             )
         if final_host != host:
-            redirected_decision = await self.robots.check(
-                client, final_url, self.cfg.user_agent
-            )
+            redirected_decision = await self.robots.check(client, final_url, self.cfg.user_agent)
             if not redirected_decision.allowed:
-                raise ComplianceError(
-                    f"redirect target robots.txt: {redirected_decision.reason}"
-                )
+                raise ComplianceError(f"redirect target robots.txt: {redirected_decision.reason}")
             await self.limiter.wait(final_host)
         if not content_type or "html" not in content_type.lower():
             raise SourceError(f"unsupported content type: {content_type or 'unknown'}")
@@ -304,15 +303,11 @@ class WebDiscoverySource:
                 await asyncio.sleep(delay)
         raise last or SourceError("request failed")
 
-    async def _request_once(
-        self, client: httpx.AsyncClient, url: str
-    ) -> tuple[str, str, str]:
+    async def _request_once(self, client: httpx.AsyncClient, url: str) -> tuple[str, str, str]:
         current = url
         try:
             for _ in range(_MAX_REDIRECTS + 1):
-                async with client.stream(
-                    "GET", current, follow_redirects=False
-                ) as response:
+                async with client.stream("GET", current, follow_redirects=False) as response:
                     if response.status_code in _REDIRECT_STATUSES:
                         location = str(response.headers.get("location") or "").strip()
                         if not location:
@@ -335,9 +330,7 @@ class WebDiscoverySource:
                             # Check the redirect target *before* requesting its
                             # page, so a redirect cannot bypass robots policy.
                             await self.limiter.wait(target_host)
-                            decision = await self.robots.check(
-                                client, target, self.cfg.user_agent
-                            )
+                            decision = await self.robots.check(client, target, self.cfg.user_agent)
                             if not decision.allowed:
                                 raise ComplianceError(
                                     f"redirect target robots.txt: {decision.reason}"
@@ -353,9 +346,7 @@ class WebDiscoverySource:
                             "HTTP 429 rate limit; stopping this source instead of retrying around it"
                         )
                     if response.status_code >= 500:
-                        raise SourceError(
-                            f"HTTP {response.status_code}", retryable=True
-                        )
+                        raise SourceError(f"HTTP {response.status_code}", retryable=True)
                     if response.status_code == 404:
                         raise SourceError("HTTP 404 page not found")
                     if response.status_code >= 400:
@@ -374,7 +365,7 @@ class WebDiscoverySource:
                     encoding = response.encoding or "utf-8"
                     try:
                         text = raw.decode(encoding, errors="replace")
-                    except (LookupError, UnicodeError):
+                    except LookupError, UnicodeError:
                         text = raw.decode("utf-8", errors="replace")
                     return str(response.url), content_type, text
             raise SourceError("too many redirects")

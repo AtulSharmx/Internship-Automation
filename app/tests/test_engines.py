@@ -50,7 +50,9 @@ def test_apollo_settings_follow_app_settings(app_home):
 def test_wellfound_config_follows_settings(app_home):
     add_engine_paths()
     paths = AppPaths.default()
-    cfg = wellfound_config(paths, AppSettings(size_from="SIZE_1_10", size_to="SIZE_11_50", browser="chrome"))
+    cfg = wellfound_config(
+        paths, AppSettings(size_from="SIZE_1_10", size_to="SIZE_11_50", browser="chrome")
+    )
     assert (cfg.target_size_min, cfg.target_size_max) == (1, 50)
     assert cfg.wellfound_size_ids == (
         "form-input--companySizes--SIZE_1_10",

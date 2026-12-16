@@ -54,11 +54,21 @@ def _path_from_env(name: str, default: str) -> Path:
 @dataclass(frozen=True)
 class Settings:
     root: Path = ROOT
-    profile_dir: Path = field(default_factory=lambda: _path_from_env("APOLLO_PROFILE_DIR", "apollo_profile"))
-    db_path: Path = field(default_factory=lambda: _path_from_env("APOLLO_DB_PATH", "data/apollo.db"))
-    imports_dir: Path = field(default_factory=lambda: _path_from_env("APOLLO_IMPORTS_DIR", "imports"))
-    uploads_dir: Path = field(default_factory=lambda: _path_from_env("APOLLO_UPLOADS_DIR", "imports/uploads"))
-    exports_dir: Path = field(default_factory=lambda: _path_from_env("APOLLO_EXPORTS_DIR", "exports"))
+    profile_dir: Path = field(
+        default_factory=lambda: _path_from_env("APOLLO_PROFILE_DIR", "apollo_profile")
+    )
+    db_path: Path = field(
+        default_factory=lambda: _path_from_env("APOLLO_DB_PATH", "data/apollo.db")
+    )
+    imports_dir: Path = field(
+        default_factory=lambda: _path_from_env("APOLLO_IMPORTS_DIR", "imports")
+    )
+    uploads_dir: Path = field(
+        default_factory=lambda: _path_from_env("APOLLO_UPLOADS_DIR", "imports/uploads")
+    )
+    exports_dir: Path = field(
+        default_factory=lambda: _path_from_env("APOLLO_EXPORTS_DIR", "exports")
+    )
     logs_dir: Path = field(default_factory=lambda: _path_from_env("APOLLO_LOGS_DIR", "logs"))
     headless: bool = field(default_factory=lambda: os.getenv("APOLLO_HEADLESS", "0").strip() == "1")
     people_pages: int = field(default_factory=lambda: int(os.getenv("APOLLO_PEOPLE_PAGES", "2")))

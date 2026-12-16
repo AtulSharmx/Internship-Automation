@@ -34,7 +34,12 @@ class FakeScan:
         return SimpleNamespace(job_id="S-1")
 
     def get_job(self, job_id):
-        return SimpleNamespace(job_id=job_id, status=self.status, note="note", error="Wellfound showed a verification page")
+        return SimpleNamespace(
+            job_id=job_id,
+            status=self.status,
+            note="note",
+            error="Wellfound showed a verification page",
+        )
 
     def snapshot(self, job_id):
         return {"job_id": job_id, "status": self.status, "discovered": 3, "new_verified": 2}
@@ -66,8 +71,16 @@ class FakeEmails:
         self.browser_closed = False
         self.errors = 0
         self._running = False
-        self.state = SimpleNamespace(output_path="", challenge="", login_required=False, phase="idle",
-                                     last_error="", verified=0, guessed=0, credits=0)
+        self.state = SimpleNamespace(
+            output_path="",
+            challenge="",
+            login_required=False,
+            phase="idle",
+            last_error="",
+            verified=0,
+            guessed=0,
+            credits=0,
+        )
 
     @property
     def running(self):
@@ -78,10 +91,18 @@ class FakeEmails:
         out = self.tmp / f"emails_{len(self.calls)}.xlsx"
         out.write_text("x")
         challenge = self.challenge_text if self.challenge_once and len(self.calls) == 1 else ""
-        self.state = SimpleNamespace(output_path=str(out), challenge=challenge, login_required=False,
-                                     phase="stopped" if challenge else "done", last_error="",
-                                     verified=1, guessed=2, credits=1, errors=self.errors,
-                                     logs=["[10:00:01] [1/1] Acme <acme.io>", "[10:00:09] Run finished"])
+        self.state = SimpleNamespace(
+            output_path=str(out),
+            challenge=challenge,
+            login_required=False,
+            phase="stopped" if challenge else "done",
+            last_error="",
+            verified=1,
+            guessed=2,
+            credits=1,
+            errors=self.errors,
+            logs=["[10:00:01] [1/1] Acme <acme.io>", "[10:00:09] Run finished"],
+        )
         self._running = self.hold
         return {}
 
@@ -147,9 +168,14 @@ class FakeLogins:
 
 
 def company(name, website, slug=""):
-    return Company(record_id=name, name=name, website=website, employee_count="1-10",
-                   wellfound_url=f"https://wellfound.com/company/{slug or name.lower()}",
-                   source_id=slug or name.lower())
+    return Company(
+        record_id=name,
+        name=name,
+        website=website,
+        employee_count="1-10",
+        wellfound_url=f"https://wellfound.com/company/{slug or name.lower()}",
+        source_id=slug or name.lower(),
+    )
 
 
 @pytest.fixture
@@ -157,17 +183,35 @@ def env(tmp_path):
     paths = AppPaths.default()
     paths.ensure()
     settings = AppSettings(exports_dir=str(tmp_path / "out"))
-    store = FakeStore([company("Alpha", "https://alpha.io"), company("Beta", "https://www.beta.dev/x")])
+    store = FakeStore(
+        [company("Alpha", "https://alpha.io"), company("Beta", "https://www.beta.dev/x")]
+    )
     ns = SimpleNamespace(
-        paths=paths, settings=settings, scan=FakeScan(), emails=FakeEmails(tmp_path),
-        ledger=FakeLedger(), store=store, discovery=FakeDiscovery(tmp_path),
-        logins=FakeLogins(), runlog=RunLog(paths.runs_file), events=[],
+        paths=paths,
+        settings=settings,
+        scan=FakeScan(),
+        emails=FakeEmails(tmp_path),
+        ledger=FakeLedger(),
+        store=store,
+        discovery=FakeDiscovery(tmp_path),
+        logins=FakeLogins(),
+        runlog=RunLog(paths.runs_file),
+        events=[],
     )
 
     def build():
-        p = Pipeline(scan=ns.scan, store=ns.store, discovery=ns.discovery, emails=ns.emails,
-                     ledger=ns.ledger, runlog=ns.runlog, paths=paths,
-                     get_settings=lambda: ns.settings, logins=ns.logins, poll=0.01)
+        p = Pipeline(
+            scan=ns.scan,
+            store=ns.store,
+            discovery=ns.discovery,
+            emails=ns.emails,
+            ledger=ns.ledger,
+            runlog=ns.runlog,
+            paths=paths,
+            get_settings=lambda: ns.settings,
+            logins=ns.logins,
+            poll=0.01,
+        )
 
         async def notify(kind, status):
             ns.events.append(kind)
@@ -198,8 +242,11 @@ async def wait_attention(pipeline):
 
 # --------------------------------------------------------------------- tests
 def test_email_input_skips_ledger_companies(tmp_path):
-    companies = [company("Alpha", "https://alpha.io"), company("Beta", "https://beta.dev"),
-                 company("Gamma", "https://gamma.ai")]
+    companies = [
+        company("Alpha", "https://alpha.io"),
+        company("Beta", "https://beta.dev"),
+        company("Gamma", "https://gamma.ai"),
+    ]
     path = tmp_path / "in.csv"
     written = write_email_input(companies, FakeLedger({"beta.dev": "processed"}), path)
     assert written == 2
@@ -210,14 +257,20 @@ def test_email_input_skips_ledger_companies(tmp_path):
 
 
 def test_email_input_retries_no_candidate_companies(tmp_path):
-    written = write_email_input([company("Alpha", "https://alpha.io")],
-                                FakeLedger({"alpha.io": "no_candidate"}), tmp_path / "in.csv")
+    written = write_email_input(
+        [company("Alpha", "https://alpha.io")],
+        FakeLedger({"alpha.io": "no_candidate"}),
+        tmp_path / "in.csv",
+    )
     assert written == 1
 
 
 def test_email_input_skips_missing_domain(tmp_path):
-    written = write_email_input([company("Alpha", ""), company("Beta", "https://beta.dev")],
-                                FakeLedger(), tmp_path / "in.csv")
+    written = write_email_input(
+        [company("Alpha", ""), company("Beta", "https://beta.dev")],
+        FakeLedger(),
+        tmp_path / "in.csv",
+    )
     assert written == 1
 
 

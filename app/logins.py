@@ -14,11 +14,17 @@ SITES = ("wellfound", "apollo")
 WELLFOUND_LOGIN_URL = "https://wellfound.com/login"
 WELLFOUND_HOME_URL = "https://wellfound.com/jobs"
 # Signed-out visitors always see these in Wellfound's nav (cookies are not a reliable signal).
-WELLFOUND_SIGNED_OUT = ('button:has-text("Log In")', 'a:has-text("Log In")', 'button:has-text("Sign Up")')
+WELLFOUND_SIGNED_OUT = (
+    'button:has-text("Log In")',
+    'a:has-text("Log In")',
+    'button:has-text("Sign Up")',
+)
 
 
 class LoginHelper:
-    def __init__(self, wellfound_factory: Callable[[], Any], apollo_factory: Callable[[], Any]) -> None:
+    def __init__(
+        self, wellfound_factory: Callable[[], Any], apollo_factory: Callable[[], Any]
+    ) -> None:
         self._factories = {"wellfound": wellfound_factory, "apollo": apollo_factory}
         self._open: dict[str, Any] = {}
 
@@ -93,9 +99,13 @@ class LoginHelper:
         page = await self._wellfound_page(browser)
         if fresh:
             await page.goto(WELLFOUND_HOME_URL, wait_until="domcontentloaded", timeout=60_000)
-            await page.wait_for_timeout(2500)  # let the nav render its signed-in or signed-out buttons
+            await page.wait_for_timeout(
+                2500
+            )  # let the nav render its signed-in or signed-out buttons
         parsed = urlparse(page.url)
-        if "wellfound.com" not in parsed.netloc or parsed.path.startswith(("/login", "/signup", "/auth")):
+        if "wellfound.com" not in parsed.netloc or parsed.path.startswith(
+            ("/login", "/signup", "/auth")
+        ):
             return False
         for selector in WELLFOUND_SIGNED_OUT:
             if await page.locator(selector).count():

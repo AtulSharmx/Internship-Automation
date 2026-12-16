@@ -107,9 +107,7 @@ class Database:
     # ------------------------------------------------------------------ lookup
     def get_by_domain(self, domain: str) -> sqlite3.Row | None:
         with self._connect() as conn:
-            return conn.execute(
-                "SELECT * FROM companies WHERE domain = ?", (domain,)
-            ).fetchone()
+            return conn.execute("SELECT * FROM companies WHERE domain = ?", (domain,)).fetchone()
 
     def get_by_wfid(self, wfid: str) -> sqlite3.Row | None:
         if not wfid:
@@ -216,7 +214,9 @@ class Database:
             )
             conn.commit()
 
-    def save_people(self, domain: str, people: list[Person], conn: sqlite3.Connection | None = None) -> None:
+    def save_people(
+        self, domain: str, people: list[Person], conn: sqlite3.Connection | None = None
+    ) -> None:
         def _write(c: sqlite3.Connection) -> None:
             c.execute("DELETE FROM people WHERE domain = ?", (domain,))
             c.executemany(

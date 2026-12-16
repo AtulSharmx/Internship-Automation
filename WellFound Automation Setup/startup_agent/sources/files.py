@@ -154,9 +154,7 @@ def _normalized_header(value: str) -> str:
     return text.strip("_")
 
 
-_ALIAS_LOOKUP = {
-    alias: canonical for canonical, aliases in _ALIASES.items() for alias in aliases
-}
+_ALIAS_LOOKUP = {alias: canonical for canonical, aliases in _ALIASES.items() for alias in aliases}
 
 
 def _canonical_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -272,9 +270,13 @@ class FileImporter:
             text = self._decode(data)
             batch.format = suffix.lstrip(".")
             if suffix == ".json":
-                self._parse_json(text, batch, source_name=source_name or path.stem, filename=path.name)
+                self._parse_json(
+                    text, batch, source_name=source_name or path.stem, filename=path.name
+                )
             else:
-                self._parse_jsonl(text, batch, source_name=source_name or path.stem, filename=path.name)
+                self._parse_jsonl(
+                    text, batch, source_name=source_name or path.stem, filename=path.name
+                )
         elif suffix in {".html", ".htm"}:
             text = self._decode(data)
             batch.format = "html"
@@ -326,7 +328,9 @@ class FileImporter:
     # ------------------------------------------------------------------
     # JSON
     # ------------------------------------------------------------------
-    def _parse_json(self, text: str, batch: ImportBatch, *, source_name: str, filename: str) -> None:
+    def _parse_json(
+        self, text: str, batch: ImportBatch, *, source_name: str, filename: str
+    ) -> None:
         try:
             payload = json.loads(text)
         except ValueError as exc:
@@ -337,9 +341,7 @@ class FileImporter:
             if not isinstance(record, dict):
                 batch.errors.append(ImportErrorRow(index, "JSON item is not an object", ""))
                 continue
-            company = company_from_mapping(
-                record, source_name=f"file:{source_name}", row_ref=index
-            )
+            company = company_from_mapping(record, source_name=f"file:{source_name}", row_ref=index)
             if company is None:
                 batch.errors.append(
                     ImportErrorRow(index, "missing company name", clean_text(record, 1000))
@@ -362,7 +364,9 @@ class FileImporter:
             "JSON must be a list of companies or an object with a companies/data/results list"
         )
 
-    def _parse_jsonl(self, text: str, batch: ImportBatch, *, source_name: str, filename: str) -> None:
+    def _parse_jsonl(
+        self, text: str, batch: ImportBatch, *, source_name: str, filename: str
+    ) -> None:
         lines = [line for line in text.splitlines() if line.strip()]
         batch.total_rows = len(lines)
         for index, line in enumerate(lines, start=1):
@@ -372,11 +376,11 @@ class FileImporter:
                 batch.errors.append(ImportErrorRow(index, f"invalid JSON line: {exc}", line[:1000]))
                 continue
             if not isinstance(record, dict):
-                batch.errors.append(ImportErrorRow(index, "JSON line is not an object", line[:1000]))
+                batch.errors.append(
+                    ImportErrorRow(index, "JSON line is not an object", line[:1000])
+                )
                 continue
-            company = company_from_mapping(
-                record, source_name=f"file:{source_name}", row_ref=index
-            )
+            company = company_from_mapping(record, source_name=f"file:{source_name}", row_ref=index)
             if company is None:
                 batch.errors.append(
                     ImportErrorRow(index, "missing company name", clean_text(record, 1000))
@@ -413,9 +417,7 @@ class FileImporter:
                     "sign-in yourself, then save the company/list page and import it again."
                 )
             else:
-                companies = extract_companies(
-                    page, source_name=source_name or f"file:{filename}"
-                )
+                companies = extract_companies(page, source_name=source_name or f"file:{filename}")
         except SavedPageError as exc:
             raise FileImportError(str(exc)) from exc
         batch.total_rows = len(companies)
@@ -488,7 +490,7 @@ class FileImporter:
             if cell_type == "s" and value:
                 try:
                     value = shared[int(value)]
-                except (ValueError, IndexError):
+                except ValueError, IndexError:
                     value = ""
             rows.setdefault(row_text, {})[col] = value
 
@@ -498,17 +500,13 @@ class FileImporter:
         headers = {index: value for index, value in header_row.items() if value}
         if not headers:
             raise FileImportError("XLSX worksheet has no header row")
-        data_rows = [
-            row for number, row in sorted(rows.items()) if number != min(rows)
-        ]
+        data_rows = [row for number, row in sorted(rows.items()) if number != min(rows)]
         batch.total_rows = len(data_rows)
         for index, cells in enumerate(data_rows, start=2):
             record = {header: cells.get(col, "") for col, header in headers.items()}
             if not any(str(value or "").strip() for value in record.values()):
                 continue
-            company = company_from_mapping(
-                record, source_name=f"file:{source_name}", row_ref=index
-            )
+            company = company_from_mapping(record, source_name=f"file:{source_name}", row_ref=index)
             if company is None:
                 batch.errors.append(
                     ImportErrorRow(index, "missing company name", clean_text(record, 1000))

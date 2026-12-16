@@ -123,7 +123,13 @@ class Pipeline:
     # ------------------------------------------------------------- state
     @staticmethod
     def _blank_state() -> dict[str, Any]:
-        return {"run_id": "", "stage": "idle", "needs_attention": None, "output_path": "", "error": ""}
+        return {
+            "run_id": "",
+            "stage": "idle",
+            "needs_attention": None,
+            "output_path": "",
+            "error": "",
+        }
 
     @property
     def running(self) -> bool:
@@ -153,7 +159,9 @@ class Pipeline:
         if self.logins is not None:
             await self.logins.drop_closed()
             if self.logins.busy():
-                raise ValueError("A sign-in window is still open. Finish signing in and close that window, then start the run.")
+                raise ValueError(
+                    "A sign-in window is still open. Finish signing in and close that window, then start the run."
+                )
 
     def _begin(self, **summary: Any) -> str:
         run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -162,13 +170,22 @@ class Pipeline:
         self._scan_job_id = ""
         self._email_input = None
         self._state = {**self._blank_state(), "run_id": run_id, "stage": "discover"}
-        self.runlog.add({"run_id": run_id, "started_at": time.strftime("%Y-%m-%d %H:%M"), "status": "running", **summary})
+        self.runlog.add(
+            {
+                "run_id": run_id,
+                "started_at": time.strftime("%Y-%m-%d %H:%M"),
+                "status": "running",
+                **summary,
+            }
+        )
         return run_id
 
     async def start(self, new_startups: int, find_emails: bool, credits: int) -> dict:
         await self._guard()
         self._begin(new_startups=new_startups, find_emails=find_emails, credits_cap=credits)
-        self._task = asyncio.create_task(self._run(new_startups, find_emails, credits, resume_id=""))
+        self._task = asyncio.create_task(
+            self._run(new_startups, find_emails, credits, resume_id="")
+        )
         return self.status()
 
     async def resume_last(self) -> dict:
@@ -195,7 +212,12 @@ class Pipeline:
         self._stop_requested = True
         if self._scan_job_id:
             job = self.scan.get_job(self._scan_job_id)
-            if job is not None and job.status not in (JOB_COMPLETED, JOB_FAILED, JOB_STOPPED, JOB_INTERRUPTED):
+            if job is not None and job.status not in (
+                JOB_COMPLETED,
+                JOB_FAILED,
+                JOB_STOPPED,
+                JOB_INTERRUPTED,
+            ):
                 await self.scan.request_stop()
         if self.emails.running:
             await self.emails.stop()
@@ -218,7 +240,7 @@ class Pipeline:
         if task is not None and not task.done():
             try:
                 await asyncio.wait_for(asyncio.shield(task), SHUTDOWN_WAIT_SECONDS)
-            except (TimeoutError, Exception):  # noqa: BLE001
+            except TimeoutError, Exception:  # noqa: BLE001
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
         await self.scan.close()
@@ -237,7 +259,9 @@ class Pipeline:
         self._state["error"] = message
         return _Halt()
 
-    async def _run(self, new_startups: int, find_emails: bool, credits: int, resume_id: str) -> None:
+    async def _run(
+        self, new_startups: int, find_emails: bool, credits: int, resume_id: str
+    ) -> None:
         await self._guarded(self._full(new_startups, find_emails, credits, resume_id))
 
     async def _run_file(self, path: Path, credits: int) -> None:
@@ -267,7 +291,9 @@ class Pipeline:
         finally:
             self._finish_log()
 
-    async def _full(self, new_startups: int, find_emails: bool, credits: int, resume_id: str) -> None:
+    async def _full(
+        self, new_startups: int, find_emails: bool, credits: int, resume_id: str
+    ) -> None:
         s = self.get_settings()
         if resume_id:
             self._scan_job_id = resume_id
@@ -279,7 +305,9 @@ class Pipeline:
                 max_retries=s.retries,
                 retry_incomplete=s.retry_incomplete,
             )
-            job = await self.scan.start(MODE_NEW_RETRY if s.retry_incomplete else MODE_NEW, scan_settings)
+            job = await self.scan.start(
+                MODE_NEW_RETRY if s.retry_incomplete else MODE_NEW, scan_settings
+            )
             self._scan_job_id = job.job_id
         await self._wait_scan()
         self._check_stop()
@@ -302,13 +330,17 @@ class Pipeline:
                 if not self._state["needs_attention"]:
                     self._state["needs_attention"] = {
                         "site": "wellfound",
-                        "message": job.error or job.note or "Wellfound needs you to verify in the browser.",
+                        "message": job.error
+                        or job.note
+                        or "Wellfound needs you to verify in the browser.",
                     }
                     await self._notify("needs_attention")
             elif status in (JOB_STOPPED, JOB_INTERRUPTED):
                 raise self._halt("stopped")
             elif status == JOB_FAILED:
-                raise self._halt("error", (job.error if job is not None else "") or "The Wellfound scan failed.")
+                raise self._halt(
+                    "error", (job.error if job is not None else "") or "The Wellfound scan failed."
+                )
             elif self.scan.snapshot(self._scan_job_id).get("discovered"):
                 self._state["stage"] = "websites"
             await asyncio.sleep(self.poll)
@@ -335,7 +367,9 @@ class Pipeline:
                 elif state.challenge == PLAN_WALL_MESSAGE:
                     message = PLAN_WALL_MESSAGE
                 else:
-                    message = "Apollo wants you to verify in the browser window, then press Continue."
+                    message = (
+                        "Apollo wants you to verify in the browser window, then press Continue."
+                    )
                 self._state["needs_attention"] = {"site": "apollo", "message": message}
                 hide = False  # the user is working in that window; don't move it away on Continue
                 await self._notify("needs_attention")

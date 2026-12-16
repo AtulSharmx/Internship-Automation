@@ -36,36 +36,42 @@ def make_input(path):
     ws = wb.active
     ws.title = "Companies"
     ws.append(HEADERS)
-    ws.append([
-        "Linear",
-        "https://linear.app",
-        "linear.app",
-        "",
-        "",
-        "https://wellfound.com/company/linear",
-        datetime(2026, 10, 1),
-        "111",
-    ])
-    ws.append([
-        "Example Co",
-        "example.com",
-        "example.com",
-        "11-50",
-        "SaaS",
-        "https://wellfound.com/company/example",
-        datetime(2026, 10, 2),
-        "222",
-    ])
-    ws.append([
-        "Linear duplicate",
-        "https://linear.app",
-        "linear.app",
-        "300",
-        "Productivity",
-        "https://wellfound.com/company/linear",
-        datetime(2026, 10, 3),
-        "111",
-    ])
+    ws.append(
+        [
+            "Linear",
+            "https://linear.app",
+            "linear.app",
+            "",
+            "",
+            "https://wellfound.com/company/linear",
+            datetime(2026, 10, 1),
+            "111",
+        ]
+    )
+    ws.append(
+        [
+            "Example Co",
+            "example.com",
+            "example.com",
+            "11-50",
+            "SaaS",
+            "https://wellfound.com/company/example",
+            datetime(2026, 10, 2),
+            "222",
+        ]
+    )
+    ws.append(
+        [
+            "Linear duplicate",
+            "https://linear.app",
+            "linear.app",
+            "300",
+            "Productivity",
+            "https://wellfound.com/company/linear",
+            datetime(2026, 10, 3),
+            "111",
+        ]
+    )
     wb.save(path)
 
 
@@ -84,26 +90,30 @@ def test_read_input_accepts_human_readable_headers(tmp_path):
     wb = Workbook()
     ws = wb.active
     ws.title = "Sheet1"
-    ws.append([
-        "Company Name",
-        "Website",
-        "Domain",
-        "Team Size",
-        "Niche",
-        "Wellfound Profile URL",
-        "Date Scraped",
-        "Wellfound Company ID",
-    ])
-    ws.append([
-        "Linear",
-        "https://linear.app",
-        "linear.app",
-        "11-50",
-        "SaaS",
-        "https://wellfound.com/company/linear",
-        datetime(2026, 10, 1),
-        "111",
-    ])
+    ws.append(
+        [
+            "Company Name",
+            "Website",
+            "Domain",
+            "Team Size",
+            "Niche",
+            "Wellfound Profile URL",
+            "Date Scraped",
+            "Wellfound Company ID",
+        ]
+    )
+    ws.append(
+        [
+            "Linear",
+            "https://linear.app",
+            "linear.app",
+            "11-50",
+            "SaaS",
+            "https://wellfound.com/company/linear",
+            datetime(2026, 10, 1),
+            "111",
+        ]
+    )
     wb.save(path)
 
     source = read_input(path)
@@ -149,30 +159,34 @@ def make_verified_input(path):
     ws = wb.active
     ws.title = "Verified"
     ws.append(VERIFIED_HEADERS)
-    ws.append([
-        "African Minds",
-        "http://africanminds.co.za",
-        "1 employee",
-        None,
-        None,
-        "verified",
-        "2026-10-20T14:23:04+00:00",
-        "2026-10-20T15:19:02+00:00",
-        "dbpedia - HTTP 200",
-        "verified",
-    ])
-    ws.append([
-        "AIKOCorp",
-        "https://aikocorp.ai",
-        "1-10 Employees",
-        None,
-        "https://wellfound.com/company/aikocorp",
-        "verified",
-        "2026-10-20T18:13:52+00:00",
-        "2026-10-21T03:50:22+00:00",
-        "Wellfound company profile - HTTP 200",
-        "verified",
-    ])
+    ws.append(
+        [
+            "African Minds",
+            "http://africanminds.co.za",
+            "1 employee",
+            None,
+            None,
+            "verified",
+            "2026-10-20T14:23:04+00:00",
+            "2026-10-20T15:19:02+00:00",
+            "dbpedia - HTTP 200",
+            "verified",
+        ]
+    )
+    ws.append(
+        [
+            "AIKOCorp",
+            "https://aikocorp.ai",
+            "1-10 Employees",
+            None,
+            "https://wellfound.com/company/aikocorp",
+            "verified",
+            "2026-10-20T18:13:52+00:00",
+            "2026-10-21T03:50:22+00:00",
+            "Wellfound company profile - HTTP 200",
+            "verified",
+        ]
+    )
     wb.save(path)
 
 
@@ -196,36 +210,43 @@ def test_read_verified_export_csv_and_json(tmp_path):
     with csv_path.open("w", encoding="utf-8", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(VERIFIED_HEADERS)
-        writer.writerow([
-            "African Minds",
-            "http://africanminds.co.za",
-            "1 employee",
-            "",
-            "",
-            "verified",
-            "2026-10-20T14:23:04+00:00",
-            "2026-10-20T15:19:02+00:00",
-            "dbpedia - HTTP 200",
-            "verified",
-        ])
+        writer.writerow(
+            [
+                "African Minds",
+                "http://africanminds.co.za",
+                "1 employee",
+                "",
+                "",
+                "verified",
+                "2026-10-20T14:23:04+00:00",
+                "2026-10-20T15:19:02+00:00",
+                "dbpedia - HTTP 200",
+                "verified",
+            ]
+        )
     csv_source = read_input(csv_path)
     assert len(csv_source.rows) == 1
     assert csv_source.rows[0].domain == "africanminds.co.za"
     assert csv_source.headers == VERIFIED_HEADERS
 
     json_path = tmp_path / "verified.json"
-    record = dict(zip(VERIFIED_HEADERS, [
-        "AIKOCorp",
-        "https://aikocorp.ai",
-        "1-10 Employees",
-        None,
-        "https://wellfound.com/company/aikocorp",
-        "verified",
-        "2026-10-20T18:13:52+00:00",
-        "2026-10-21T03:50:22+00:00",
-        "Wellfound company profile - HTTP 200",
-        "verified",
-    ]))
+    record = dict(
+        zip(
+            VERIFIED_HEADERS,
+            [
+                "AIKOCorp",
+                "https://aikocorp.ai",
+                "1-10 Employees",
+                None,
+                "https://wellfound.com/company/aikocorp",
+                "verified",
+                "2026-10-20T18:13:52+00:00",
+                "2026-10-21T03:50:22+00:00",
+                "Wellfound company profile - HTTP 200",
+                "verified",
+            ],
+        )
+    )
     json_path.write_text(json.dumps({"records": [record]}), encoding="utf-8")
     json_source = read_input(json_path)
     assert len(json_source.rows) == 1
@@ -286,15 +307,42 @@ def test_write_output_fills_blanks_and_formats(tmp_path):
             revenue="$100M",
         ),
         people=[
-            Person("p1", "Tuomas Artman", "Tuomas Artman", False, "Co-Founder", 0,
-                   email="tuomas.artman@linear.app", source="verified",
-                   validation="real email revealed via Apollo", confidence="high"),
-            Person("p2", "Doug Parker", "Doug Parker", False, "Head of Talent", 3,
-                   email="doug.parker@linear.app", source="guessed",
-                   validation="syntax_ok; mx_ok", confidence="high"),
-            Person("p3", "Jamie F ------", "Jamie F", True, "Head of Security", 4,
-                   email="", source="",
-                   validation="skipped: last name masked by Apollo Free plan", confidence="n/a"),
+            Person(
+                "p1",
+                "Tuomas Artman",
+                "Tuomas Artman",
+                False,
+                "Co-Founder",
+                0,
+                email="tuomas.artman@linear.app",
+                source="verified",
+                validation="real email revealed via Apollo",
+                confidence="high",
+            ),
+            Person(
+                "p2",
+                "Doug Parker",
+                "Doug Parker",
+                False,
+                "Head of Talent",
+                3,
+                email="doug.parker@linear.app",
+                source="guessed",
+                validation="syntax_ok; mx_ok",
+                confidence="high",
+            ),
+            Person(
+                "p3",
+                "Jamie F ------",
+                "Jamie F",
+                True,
+                "Head of Security",
+                4,
+                email="",
+                source="",
+                validation="skipped: last name masked by Apollo Free plan",
+                confidence="n/a",
+            ),
         ],
     )
     example = CompanyResult(
@@ -337,8 +385,14 @@ def test_write_output_fills_blanks_and_formats(tmp_path):
     team = wb["team_emails"]
     team_headers = [cell.value for cell in team[1]]
     assert team_headers == [
-        "company", "domain", "full_name", "title", "email",
-        "source", "syntax/mx validation", "confidence",
+        "company",
+        "domain",
+        "full_name",
+        "title",
+        "email",
+        "source",
+        "syntax/mx validation",
+        "confidence",
     ]
     assert team.max_row == 4
     assert team["E2"].value == "tuomas.artman@linear.app"
@@ -375,13 +429,9 @@ def test_write_output_fills_blanks_and_formats(tmp_path):
 
     assert "Run summary" in wb.sheetnames
     summary = wb["Run summary"]
-    summary_values = [
-        [cell.value for cell in row]
-        for row in summary.iter_rows()
-    ]
+    summary_values = [[cell.value for cell in row] for row in summary.iter_rows()]
     flat = "\n".join(
-        " | ".join(str(value) for value in row if value is not None)
-        for row in summary_values
+        " | ".join(str(value) for value in row if value is not None) for row in summary_values
     )
     assert "Live run" in flat
     assert "Contacts listed" in flat
@@ -397,7 +447,9 @@ def test_write_output_never_turns_scraped_text_into_formulas(tmp_path):
     with path.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(["company_name", "website", "niche"])
-        writer.writerow(['=HYPERLINK("http://evil.example","Open")', "https://acme.io", "+cmd|' /C calc'!A0"])
+        writer.writerow(
+            ['=HYPERLINK("http://evil.example","Open")', "https://acme.io", "+cmd|' /C calc'!A0"]
+        )
     source = read_input(path)
     result = CompanyResult(
         domain="acme.io",

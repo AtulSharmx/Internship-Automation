@@ -187,9 +187,7 @@ class DatasetSource:
                         "HTTP 429 rate limit; stopping this source instead of retrying around it"
                     )
                 if response.status_code >= 500:
-                    last = SourceError(
-                        f"HTTP {response.status_code}", retryable=True
-                    )
+                    last = SourceError(f"HTTP {response.status_code}", retryable=True)
                 elif response.status_code >= 400:
                     raise SourceError(f"HTTP {response.status_code}")
                 else:
@@ -312,9 +310,7 @@ SELECT DISTINCT ?c ?name ?e ?site ?industry ?city ?description WHERE {{
             employee_count = ""
             if record.employees:
                 employee_count = (
-                    "1 employee"
-                    if record.employees == 1
-                    else f"{record.employees} employees"
+                    "1 employee" if record.employees == 1 else f"{record.employees} employees"
                 )
             company = Company(
                 record_id="",
@@ -332,9 +328,7 @@ SELECT DISTINCT ?c ?name ?e ?site ?industry ?city ?description WHERE {{
             )
             company.name_key = name_key(company.name)
             companies.append(company)
-        log.info(
-            "dbpedia returned %d company rows (%d unique)", len(rows), len(companies)
-        )
+        log.info("dbpedia returned %d company rows (%d unique)", len(rows), len(companies))
         return companies
 
 

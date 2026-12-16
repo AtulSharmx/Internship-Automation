@@ -212,7 +212,7 @@ def _cell_xml(ref: str, value: Any, *, style: int = 0, numeric: bool = False) ->
     if numeric:
         try:
             number = int(value)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             numeric = False
         else:
             return f'<c r="{ref}" s="{style}"><v>{number}</v></c>'
@@ -255,9 +255,7 @@ def _xlsx_bytes(
             letter = _column_letter(col_index)
             ref = f"{letter}{row_index}"
             text = _cell_text(value)
-            is_link = column in link_columns and text.lower().startswith(
-                ("http://", "https://")
-            )
+            is_link = column in link_columns and text.lower().startswith(("http://", "https://"))
             if is_link:
                 hyperlinks.append((ref, text))
                 cells.append(_cell_xml(ref, text, style=2))
@@ -316,7 +314,7 @@ def _xlsx_bytes(
         "</sheetView></sheetViews>"
         '<sheetFormatPr defaultRowHeight="15"/>'
         f"{cols_xml}"
-        f'<sheetData>{"".join(sheet_rows)}</sheetData>'
+        f"<sheetData>{''.join(sheet_rows)}</sheetData>"
         f'<autoFilter ref="A1:{last_col}{last_row}"/>'
         f"{links_xml}"
         "</worksheet>"
@@ -436,9 +434,7 @@ class ExportService:
 
     def _rows(self, *, confirmed_only: bool = False) -> list[dict[str, Any]]:
         limit = self.cfg.max_export_rows or max(1, self.store.counts()["total"])
-        companies = self.store.list_companies(
-            limit=limit, offset=0, only_confirmed=confirmed_only
-        )
+        companies = self.store.list_companies(limit=limit, offset=0, only_confirmed=confirmed_only)
         return [company.to_export_row() for company in companies]
 
     def sheet_rows(self, *, platform: str = "") -> list[dict[str, Any]]:
@@ -450,9 +446,7 @@ class ExportService:
         limit = self.cfg.max_export_rows or max(1, self.store.counts()["total"])
         wanted = platform.strip().lower()
         rows: list[dict[str, Any]] = []
-        for company in self.store.list_companies(
-            limit=limit, offset=0, only_confirmed=True
-        ):
+        for company in self.store.list_companies(limit=limit, offset=0, only_confirmed=True):
             if wanted and company.platform.lower() != wanted:
                 continue
             rows.append(
@@ -475,15 +469,11 @@ class ExportService:
         if kind == "csv":
             self._write_sheet_csv(path, rows)
         else:
-            path.write_bytes(
-                _xlsx_bytes(rows, columns=SHEET_COLUMNS, header_map=SHEET_HEADERS)
-            )
+            path.write_bytes(_xlsx_bytes(rows, columns=SHEET_COLUMNS, header_map=SHEET_HEADERS))
         self.store.add_export(f"sheet-{kind}", str(path), len(rows))
         return ExportResult(kind=kind, path=path, row_count=len(rows))
 
-    def export(
-        self, kind: str, *, confirmed_only: bool = False
-    ) -> ExportResult:
+    def export(self, kind: str, *, confirmed_only: bool = False) -> ExportResult:
         kind = kind.lower()
         if kind not in {"csv", "json", "xlsx"}:
             raise ValueError(f"unsupported export format: {kind}")
@@ -499,7 +489,9 @@ class ExportService:
         return ExportResult(kind=kind, path=path, row_count=len(rows))
 
     def export_all(self, *, confirmed_only: bool = False) -> list[ExportResult]:
-        return [self.export(kind, confirmed_only=confirmed_only) for kind in ("csv", "xlsx", "json")]
+        return [
+            self.export(kind, confirmed_only=confirmed_only) for kind in ("csv", "xlsx", "json")
+        ]
 
     def _write_csv(self, path: Path, rows: Iterable[dict[str, Any]]) -> None:
         with path.open("w", encoding="utf-8-sig", newline="") as handle:
@@ -511,7 +503,9 @@ class ExportService:
             )
             writer.writeheader()
             for row in rows:
-                writer.writerow({column: _cell_text(row.get(column, "")) for column in EXPORT_COLUMNS})
+                writer.writerow(
+                    {column: _cell_text(row.get(column, "")) for column in EXPORT_COLUMNS}
+                )
 
     def _write_sheet_csv(self, path: Path, rows: Iterable[dict[str, Any]]) -> None:
         """Write the compact sheet with readable headers."""
@@ -525,8 +519,10 @@ class ExportService:
             writer.writeheader()
             for row in rows:
                 writer.writerow(
-                    {SHEET_HEADERS.get(column, column): _cell_text(row.get(column, ""))
-                     for column in SHEET_COLUMNS}
+                    {
+                        SHEET_HEADERS.get(column, column): _cell_text(row.get(column, ""))
+                        for column in SHEET_COLUMNS
+                    }
                 )
 
     def _write_json(self, path: Path, rows: list[dict[str, Any]]) -> None:
@@ -537,7 +533,7 @@ class ExportService:
             try:
                 parsed = json.loads(item.get("job_urls") or "[]")
                 item["job_urls"] = parsed if isinstance(parsed, list) else []
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 item["job_urls"] = []
             item["size_match"] = item.get("size_match") == "yes"
             companies.append(item)
@@ -606,35 +602,25 @@ class ExportService:
         if scope == "verified":
             return [company.to_report_row() for company in self.store.verified_companies()]
         if scope == "incomplete":
-            return [
-                company.to_report_row()
-                for company in self.store.incomplete_report_companies()
-            ]
+            return [company.to_report_row() for company in self.store.incomplete_report_companies()]
         if scope == "all":
             # One useful file with everything collected so far: verified
             # leads plus the leads that still need a website check.
             companies = {
                 company.record_id: company
                 for company in (
-                    self.store.verified_companies()
-                    + self.store.incomplete_report_companies()
+                    self.store.verified_companies() + self.store.incomplete_report_companies()
                 )
             }
             return [
                 company.to_report_row()
-                for company in sorted(
-                    companies.values(), key=lambda item: item.name.casefold()
-                )
+                for company in sorted(companies.values(), key=lambda item: item.name.casefold())
             ]
         if scope == "runs":
-            return [
-                self._run_row(row) for row in self.store.list_scan_jobs(limit=200)
-            ]
+            return [self._run_row(row) for row in self.store.list_scan_jobs(limit=200)]
         raise ValueError(f"unknown report scope: {scope}")
 
-    def export_report(
-        self, scope: str, kind: str = "xlsx", run_id: str = ""
-    ) -> ExportResult:
+    def export_report(self, scope: str, kind: str = "xlsx", run_id: str = "") -> ExportResult:
         """Write one report.  An empty result raises instead of writing a file."""
         kind = (kind or "").strip().lower()
         if kind not in {"csv", "json", "xlsx", "txt"}:
@@ -683,13 +669,9 @@ class ExportService:
                 )
             )
         else:
-            path.write_text(
-                self._plain_table(rows, columns, headers), encoding="utf-8"
-            )
+            path.write_text(self._plain_table(rows, columns, headers), encoding="utf-8")
         self.store.add_export(f"report-{scope}-{kind}", str(path), len(rows))
-        return ExportResult(
-            kind=kind, path=path, row_count=len(rows), scope=scope, run_id=run_id
-        )
+        return ExportResult(kind=kind, path=path, row_count=len(rows), scope=scope, run_id=run_id)
 
     def _write_report_csv(
         self,
@@ -736,9 +718,7 @@ class ExportService:
             "count": len(records),
             "records": records,
         }
-        path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     @staticmethod
     def _plain_table(
@@ -787,11 +767,15 @@ class ExportService:
             f"  Errors              : {int(job.get('errors') or 0)}",
             f"  Retries             : {int(job.get('retries') or 0)}",
             f"  New verified leads  : {int(job.get('new_verified') or 0)}",
-            (f"  Records written     : {int(job.get('inserted') or 0)} new / "
-            f"{int(job.get('updated') or 0)} updated"),
-            (f"  Queue               : {counts.get('done', 0)} done, "
-            f"{counts.get('rejected', 0)} rejected, {counts.get('failed', 0)} failed, "
-            f"{counts.get('pending', 0)} pending"),
+            (
+                f"  Records written     : {int(job.get('inserted') or 0)} new / "
+                f"{int(job.get('updated') or 0)} updated"
+            ),
+            (
+                f"  Queue               : {counts.get('done', 0)} done, "
+                f"{counts.get('rejected', 0)} rejected, {counts.get('failed', 0)} failed, "
+                f"{counts.get('pending', 0)} pending"
+            ),
         ]
         if job.get("note"):
             lines.extend(["", f"Note: {job['note']}"])
@@ -813,9 +797,7 @@ class ExportService:
         path = self._unique_report_path("summary", "txt")
         path.write_text(text, encoding="utf-8")
         self.store.add_export("report-summary-txt", str(path), 1)
-        return ExportResult(
-            kind="txt", path=path, row_count=1, scope="summary", run_id=job_id
-        )
+        return ExportResult(kind="txt", path=path, row_count=1, scope="summary", run_id=job_id)
 
     # ------------------------------------------------------------------
     # Telegram size limits
@@ -852,11 +834,8 @@ class ExportService:
         return parts
 
     @staticmethod
-    def _write_csv_part(
-        path: Path, header: list[str], rows: list[list[str]]
-    ) -> None:
+    def _write_csv_part(path: Path, header: list[str], rows: list[list[str]]) -> None:
         with path.open("w", encoding="utf-8-sig", newline="") as handle:
             writer = csv.writer(handle, lineterminator="\n")
             writer.writerow(header)
             writer.writerows(rows)
-

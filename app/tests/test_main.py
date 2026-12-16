@@ -54,7 +54,9 @@ def test_fake_engines_run_completes(tmp_path):
 def test_settings_saved_reconfigures_engines(tmp_path):
     ctx, _ = build_context(_paths(), AppSettings(exports_dir=str(tmp_path / "a")))
     try:
-        updated = AppSettings(browser="chrome", people_pages=4, size_to="SIZE_11_50", exports_dir=str(tmp_path / "b"))
+        updated = AppSettings(
+            browser="chrome", people_pages=4, size_to="SIZE_11_50", exports_dir=str(tmp_path / "b")
+        )
         ctx.on_settings_saved(updated)
         assert ctx.pipeline.scan.cfg.browser_channel == "chrome"
         assert ctx.pipeline.scan.cfg.target_size_max == 50
@@ -69,6 +71,7 @@ def test_old_screenshots_and_page_dumps_are_removed(tmp_path):
     # Apollo saves a screenshot per revealed email; they hold people's details and must not pile up forever.
     import os
     import time
+
     old = time.time() - 31 * 86400
     for name in ("revealed_1.png", "challenge_1.html", "app.log.1"):
         (tmp_path / name).write_text("x")

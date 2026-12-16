@@ -70,7 +70,9 @@ class ChallengeDetected(ApolloError):
 
 
 class RevealCaptureError(ApolloError):
-    def __init__(self, message: str, screenshot: Path | None = None, html_path: Path | None = None) -> None:
+    def __init__(
+        self, message: str, screenshot: Path | None = None, html_path: Path | None = None
+    ) -> None:
         super().__init__(message)
         self.screenshot = screenshot
         self.html_path = html_path
@@ -111,7 +113,9 @@ PLAN_WALL_MESSAGE = (
 def _plan_wall(url: str, body: str) -> bool:
     """Apollo's 'trial has ended, pick a plan' page or modal, which blocks every search."""
     text = body.casefold()
-    return "/settings/plans/upgrade" in url.casefold() or ("trial has ended" in text and "pick a plan" in text)
+    return "/settings/plans/upgrade" in url.casefold() or (
+        "trial has ended" in text and "pick a plan" in text
+    )
 
 
 def _stray_browser_script(profile_dir: Path) -> str:
@@ -134,12 +138,16 @@ def _profile_processes(profile_dir: Path) -> str:
     script = (
         "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
         f"Where-Object {{ $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains({needle}) }} | "
-        "ForEach-Object { \"$($_.ProcessId) parent=$($_.ParentProcessId) $($_.CommandLine.Substring(0, [Math]::Min(160, $_.CommandLine.Length)))\" }"
+        'ForEach-Object { "$($_.ProcessId) parent=$($_.ParentProcessId) $($_.CommandLine.Substring(0, [Math]::Min(160, $_.CommandLine.Length)))" }'
     )
     try:
         out = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
         return out.stdout.strip() or "none"
@@ -155,9 +163,19 @@ async def _end_stray_browsers(profile_dir: Path) -> None:
 
     def run() -> None:
         subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _stray_browser_script(profile_dir)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=30, check=False, creationflags=subprocess.CREATE_NO_WINDOW,
+            [
+                "powershell",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                _stray_browser_script(profile_dir),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+            check=False,
+            creationflags=subprocess.CREATE_NO_WINDOW,
         )
 
     try:
@@ -191,7 +209,11 @@ def _title_case(value: str) -> str:
     small = {"and", "or", "of", "for", "to", "in", "the", "a", "an"}
     words = []
     for word in value.split():
-        words.append(word if word in {"&", "&amp;"} else (word.lower() if word.lower() in small else word.title()))
+        words.append(
+            word
+            if word in {"&", "&amp;"}
+            else (word.lower() if word.lower() in small else word.title())
+        )
     return " ".join(words)
 
 
@@ -284,7 +306,11 @@ def parse_company_facts(text: str) -> CompanyFacts:
         facts.location = location
 
     funding = _after_label(lines, ("recent funding", "funding"))
-    if funding and "no relevant funding" not in funding.lower() and funding.lower() not in {"funding", "4"}:
+    if (
+        funding
+        and "no relevant funding" not in funding.lower()
+        and funding.lower() not in {"funding", "4"}
+    ):
         facts.funding = funding
 
     keywords: list[str] = []
@@ -351,9 +377,7 @@ class ApolloBrowser:
             return
         assert self._cdp is not None and self._window_id is not None
         try:
-            current = await self._cdp.send(
-                "Browser.getWindowBounds", {"windowId": self._window_id}
-            )
+            current = await self._cdp.send("Browser.getWindowBounds", {"windowId": self._window_id})
             bounds = current.get("bounds") or {}
             if bounds.get("windowState") != "minimized":
                 self._normal_bounds = dict(bounds)
@@ -424,7 +448,9 @@ class ApolloBrowser:
         self.settings.profile_dir.mkdir(parents=True, exist_ok=True)
         running = _active_port(self.settings.profile_dir)
         if running is not None:
-            log.info("Reusing the browser already open on the Apollo profile (debug port %s)", running)
+            log.info(
+                "Reusing the browser already open on the Apollo profile (debug port %s)", running
+            )
             await self._connect(running)
             return
         chrome = _browser_binary()
@@ -435,7 +461,9 @@ class ApolloBrowser:
             exit_code = self._chrome_process.poll() if self._chrome_process else None
             log.warning(
                 "Browser exited right after starting (attempt %s, exit code %s). Processes on the profile: %s",
-                attempt, exit_code, await asyncio.to_thread(_profile_processes, self.settings.profile_dir),
+                attempt,
+                exit_code,
+                await asyncio.to_thread(_profile_processes, self.settings.profile_dir),
             )
             self._chrome_process = None
         else:
@@ -555,7 +583,11 @@ class ApolloBrowser:
         log.info("Apollo Chrome closed")
 
     async def _pause(self, low: float | None = None, high: float | None = None) -> None:
-        await asyncio.sleep(random.uniform(low or self.settings.page_delay_min, high or self.settings.page_delay_max))
+        await asyncio.sleep(
+            random.uniform(
+                low or self.settings.page_delay_min, high or self.settings.page_delay_max
+            )
+        )
 
     async def _body(self) -> str:
         assert self.page is not None
@@ -582,7 +614,10 @@ class ApolloBrowser:
         if _plan_wall(self.page.url, body):
             path = await self._screenshot("plan")
             raise ChallengeDetected(PLAN_WALL_MESSAGE, screenshot=path)
-        if any(marker in body for marker in CHALLENGE_MARKERS) or await self._challenge_frame_visible():
+        if (
+            any(marker in body for marker in CHALLENGE_MARKERS)
+            or await self._challenge_frame_visible()
+        ):
             path = await self._screenshot("challenge")
             raise ChallengeDetected(
                 "Apollo showed a verification/challenge screen. The browser was left open.",
@@ -593,7 +628,9 @@ class ApolloBrowser:
         assert self.page is not None
         url = self.page.url.lower()
         if "/login" in url or "/signup" in url:
-            raise LoginRequired("Apollo is not logged in. Log in in the Chrome window, then try again.")
+            raise LoginRequired(
+                "Apollo is not logged in. Log in in the Chrome window, then try again."
+            )
         try:
             password = self.page.locator('input[type="password"]')
             if await password.count() and await password.first.is_visible():
@@ -649,10 +686,7 @@ class ApolloBrowser:
         for _ in range(10):
             try:
                 body = (await self._body()).casefold()
-                if any(
-                    marker in body
-                    for marker in ("people", "companies", "home", "search")
-                ):
+                if any(marker in body for marker in ("people", "companies", "home", "search")):
                     await self._check_login()
                     return
             except Exception as exc:  # noqa: BLE001
@@ -681,7 +715,9 @@ class ApolloBrowser:
         except Exception:  # noqa: BLE001 - a timeout, or the page navigated away
             # Never read a page that did not load as "no people": that would mark the company done for good.
             await self._check_challenge()
-            raise ApolloError("Apollo's search results did not load in time. This company will be tried again next run.")
+            raise ApolloError(
+                "Apollo's search results did not load in time. This company will be tried again next run."
+            )
 
     async def _extract_people(self) -> tuple[list[Person], str, str]:
         assert self.page is not None
@@ -724,7 +760,11 @@ class ApolloBrowser:
         for item in data.get("rows", []):
             href = item.get("href") or ""
             key_match = re.search(r"/people/([A-Za-z0-9]+)", href)
-            person_key = key_match.group(1) if key_match else f"{item.get('name','')}|{item.get('title','')}"
+            person_key = (
+                key_match.group(1)
+                if key_match
+                else f"{item.get('name', '')}|{item.get('title', '')}"
+            )
             raw = item.get("name_raw", "")
             masked = bool(item.get("masked")) or looks_masked(raw)
             name = item.get("name", "")
@@ -841,9 +881,11 @@ class ApolloBrowser:
         """Emails from the profile's Contact information section, if present."""
         assert self.page is not None
         try:
-            section = self.page.locator('[data-testid="accordion-item"]').filter(
-                has_text="Contact information"
-            ).first
+            section = (
+                self.page.locator('[data-testid="accordion-item"]')
+                .filter(has_text="Contact information")
+                .first
+            )
             if not await section.count():
                 return []
             text = await section.inner_text()
@@ -969,7 +1011,9 @@ class ApolloBrowser:
         body = await self._body()
         credits_before = self._read_credits(body)
 
-        buttons = self.page.get_by_role("button", name=re.compile(r"^\s*Access email\s*$", re.IGNORECASE))
+        buttons = self.page.get_by_role(
+            "button", name=re.compile(r"^\s*Access email\s*$", re.IGNORECASE)
+        )
         count = await buttons.count()
         if not count:
             screenshot, html_path = await self._dump_error("reveal_no_button")
@@ -991,9 +1035,7 @@ class ApolloBrowser:
         body_mid = await self._body()
         credits_mid = self._read_credits(body_mid)
         credit_already_spent = (
-            credits_before is not None
-            and credits_mid is not None
-            and credits_mid < credits_before
+            credits_before is not None and credits_mid is not None and credits_mid < credits_before
         )
         offline = "internet connection appears to be offline" in body_mid.lower()
 
@@ -1094,7 +1136,7 @@ class ApolloBrowser:
                         if email:
                             break
                         await asyncio.sleep(1)
-            except (ChallengeDetected, LoginRequired):
+            except ChallengeDetected, LoginRequired:
                 raise
             except Exception as exc:  # noqa: BLE001
                 log.warning("Profile reload recovery failed: %s", exc)
@@ -1105,8 +1147,10 @@ class ApolloBrowser:
         # Apollo's header credit counter can lag behind a successful reveal.
         # Poll briefly, then use the known one-credit cost if the UI still shows
         # the old balance. This keeps the ledger and notes accurate.
-        if email and credits_before is not None and (
-            credits_after is None or credits_after >= credits_before
+        if (
+            email
+            and credits_before is not None
+            and (credits_after is None or credits_after >= credits_before)
         ):
             for _ in range(6):
                 await asyncio.sleep(1)

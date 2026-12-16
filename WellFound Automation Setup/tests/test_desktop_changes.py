@@ -110,7 +110,12 @@ class ScrollPage:
     async def evaluate(self, script: str):
         if script == EXTRACT_STARTUPS_JS:
             return [
-                {"href": f"/company/{slug}", "name": slug.title(), "size": "1-10 Employees", "text": ""}
+                {
+                    "href": f"/company/{slug}",
+                    "name": slug.title(),
+                    "size": "1-10 Employees",
+                    "text": "",
+                }
                 for slug in self.slugs[: self.shown]
             ]
         if script == wb._ACTIVE_FILTER_LABELS_JS:
@@ -145,17 +150,31 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
         collector._open_search = open_search  # type: ignore[method-assign]
         known = {_url("alpha"), _url("beta")}
         cards = await collector.discover_profiles(3, skip=lambda url: url in known)
-        self.assertEqual([c.profile_url for c in cards], [_url("gamma"), _url("delta"), _url("epsilon")])
+        self.assertEqual(
+            [c.profile_url for c in cards], [_url("gamma"), _url("delta"), _url("epsilon")]
+        )
         self.assertEqual(collector.last_skipped, 2)
 
     async def test_multiple_size_ids_checked(self) -> None:
         ids = tuple(PREFIX + s for s in ("SIZE_1_10", "SIZE_11_50"))
-        page = FakePage({PREFIX + "SIZE_1_10": False, PREFIX + "SIZE_11_50": False, PREFIX + "SIZE_51_200": True})
-        collector = _collector(self.cfg, size_ids=ids, size_labels=("1-10 employees", "11-50 employees"))
+        page = FakePage(
+            {
+                PREFIX + "SIZE_1_10": False,
+                PREFIX + "SIZE_11_50": False,
+                PREFIX + "SIZE_51_200": True,
+            }
+        )
+        collector = _collector(
+            self.cfg, size_ids=ids, size_labels=("1-10 employees", "11-50 employees")
+        )
         self.assertTrue(await collector._apply_size_filter(page))
         self.assertEqual(
             page.checked,
-            {PREFIX + "SIZE_1_10": True, PREFIX + "SIZE_11_50": True, PREFIX + "SIZE_51_200": False},
+            {
+                PREFIX + "SIZE_1_10": True,
+                PREFIX + "SIZE_11_50": True,
+                PREFIX + "SIZE_51_200": False,
+            },
         )
 
     async def test_filter_inactive_unless_every_label_present(self) -> None:
@@ -219,14 +238,20 @@ class SkippingCollector:
     async def close(self) -> None:
         return None
 
-    async def discover_profiles(self, max_profiles: int, *, on_card=None, skip=None) -> list[ProfileCard]:
+    async def discover_profiles(
+        self, max_profiles: int, *, on_card=None, skip=None
+    ) -> list[ProfileCard]:
         cards: list[ProfileCard] = []
         self.last_skipped = 0
         for slug in self.slugs:
             if skip is not None and skip(_url(slug)):
                 self.last_skipped += 1
                 continue
-            cards.append(ProfileCard(name=slug.title(), profile_url=_url(slug), size="1-10 Employees", text=""))
+            cards.append(
+                ProfileCard(
+                    name=slug.title(), profile_url=_url(slug), size="1-10 Employees", text=""
+                )
+            )
             if len(cards) >= max_profiles:
                 break
         return cards
@@ -245,7 +270,9 @@ class SkippingCollector:
 
 class AlwaysVerified:
     async def verify(self, url: str, *, company_name: str = "") -> WebsiteCheck:
-        return WebsiteCheck(WebsiteStatus.VERIFIED, final_url=url, reason="HTTP 200", http_status=200)
+        return WebsiteCheck(
+            WebsiteStatus.VERIFIED, final_url=url, reason="HTTP 200", http_status=200
+        )
 
 
 class PlanTests(unittest.IsolatedAsyncioTestCase):
@@ -268,7 +295,9 @@ class PlanTests(unittest.IsolatedAsyncioTestCase):
         self.temp.cleanup()
 
     async def _run(self, max_profiles: int) -> dict:
-        job = await self.jobs.start(MODE_NEW, ScanSettings(max_profiles=max_profiles, delay_seconds=0.5))
+        job = await self.jobs.start(
+            MODE_NEW, ScanSettings(max_profiles=max_profiles, delay_seconds=0.5)
+        )
         for _ in range(200):
             snapshot = self.jobs.snapshot(job.job_id)
             if snapshot["status"] == JOB_COMPLETED:

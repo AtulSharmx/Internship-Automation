@@ -69,7 +69,9 @@ class _Redact(logging.Filter):
 
 
 def setup_logging(paths: AppPaths, get_secrets) -> None:
-    handler = logging.handlers.RotatingFileHandler(paths.logs / "app.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    handler = logging.handlers.RotatingFileHandler(
+        paths.logs / "app.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8"
+    )
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
     handler.addFilter(_Redact(get_secrets))
     root = logging.getLogger()
@@ -90,7 +92,9 @@ def prune_diagnostics(folder: Path, days: int = 30) -> None:
             log.warning("Could not remove old diagnostic file %s: %s", path.name, exc)
 
 
-def build_context(paths: AppPaths, settings: AppSettings, *, fake: bool = False, fake_speed: float = 0.6):
+def build_context(
+    paths: AppPaths, settings: AppSettings, *, fake: bool = False, fake_speed: float = 0.6
+):
     """Wire engines, pipeline, Telegram and the API context together."""
     set_apollo_env(paths, settings)
     add_engine_paths()
@@ -126,15 +130,26 @@ def build_context(paths: AppPaths, settings: AppSettings, *, fake: bool = False,
         ledger = Database(paths.apollo_db)
         emails = RunManager(apollo_settings(paths, settings), ledger)
         logins = LoginHelper(
-            lambda: WellfoundBrowserCollector(scan.cfg, channel=scan.cfg.browser_channel, headless=False),
+            lambda: WellfoundBrowserCollector(
+                scan.cfg, channel=scan.cfg.browser_channel, headless=False
+            ),
             lambda: ApolloBrowser(emails.settings, hide_window_preference=False),
         )
 
     runlog = RunLog(paths.runs_file)
     runlog.close_stale()  # only one copy runs, so nothing is running yet
-    pipeline = Pipeline(scan=scan, store=store, discovery=discovery, emails=emails, ledger=ledger,
-                        runlog=runlog, paths=paths, get_settings=lambda: holder["settings"], logins=logins,
-                        poll=0.05 if fake else 0.5)
+    pipeline = Pipeline(
+        scan=scan,
+        store=store,
+        discovery=discovery,
+        emails=emails,
+        ledger=ledger,
+        runlog=runlog,
+        paths=paths,
+        get_settings=lambda: holder["settings"],
+        logins=logins,
+        poll=0.05 if fake else 0.5,
+    )
     notifier = Notifier(lambda: holder["settings"], pipeline)
     pipeline.notify = notifier.notify
 
@@ -149,8 +164,18 @@ def build_context(paths: AppPaths, settings: AppSettings, *, fake: bool = False,
         scan.cfg = discovery.cfg = discovery.exporter.cfg = cfg
         emails.settings = emails.browser.settings = apollo_settings(paths, new)
 
-    ctx = AppContext(paths=paths, pipeline=pipeline, logins=logins, runlog=runlog, store=store, ledger=ledger,
-                     discovery=discovery, emails=emails, settings=settings, on_settings_saved=apply)
+    ctx = AppContext(
+        paths=paths,
+        pipeline=pipeline,
+        logins=logins,
+        runlog=runlog,
+        store=store,
+        ledger=ledger,
+        discovery=discovery,
+        emails=emails,
+        settings=settings,
+        on_settings_saved=apply,
+    )
     return ctx, notifier
 
 
@@ -168,7 +193,9 @@ def _wait_until_up(url: str, token: str, timeout: float = 20) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="StartupFinder")
-    parser.add_argument("--no-window", action="store_true", help="development: serve the UI without a window")
+    parser.add_argument(
+        "--no-window", action="store_true", help="development: serve the UI without a window"
+    )
     parser.add_argument("--port", type=int, default=0)
     args = parser.parse_args(argv)
 
@@ -193,7 +220,9 @@ def main(argv: list[str] | None = None) -> int:
     app = build_app(ctx, token)
     port = args.port or free_port()
     url = f"http://127.0.0.1:{port}"
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None))
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None)
+    )
     loop_holder: dict = {}
 
     async def serve() -> None:
@@ -211,7 +240,9 @@ def main(argv: list[str] | None = None) -> int:
             await notifier.stop()
 
         try:
-            asyncio.run_coroutine_threadsafe(stop_all(), loop_holder["loop"]).result(SHUTDOWN_TIMEOUT)
+            asyncio.run_coroutine_threadsafe(stop_all(), loop_holder["loop"]).result(
+                SHUTDOWN_TIMEOUT
+            )
         except Exception:  # exiting anyway; the scan checkpoint is on disk
             log.exception("shutdown did not finish cleanly")
         server.should_exit = True
@@ -231,8 +262,15 @@ def main(argv: list[str] | None = None) -> int:
 
     import webview
 
-    window = webview.create_window(APP_NAME, f"{url}/#{token}", width=1180, height=780, min_size=(960, 640),
-                                   background_color="#F2F4F1", text_select=True)
+    window = webview.create_window(
+        APP_NAME,
+        f"{url}/#{token}",
+        width=1180,
+        height=780,
+        min_size=(960, 640),
+        background_color="#F2F4F1",
+        text_select=True,
+    )
     allow_close = threading.Event()
 
     def on_closing():

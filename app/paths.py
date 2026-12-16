@@ -69,5 +69,11 @@ class AppPaths:
         return self.home / "logs"
 
     def ensure(self) -> None:
-        for folder in (self.data, self.wellfound_profile, self.apollo_profile, self.imports, self.logs):
+        for folder in (
+            self.data,
+            self.wellfound_profile,
+            self.apollo_profile,
+            self.imports,
+            self.logs,
+        ):
             folder.mkdir(parents=True, exist_ok=True)

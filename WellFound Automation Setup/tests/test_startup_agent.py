@@ -203,11 +203,14 @@ class ConfigTests(unittest.TestCase):
             Config.from_env(require_telegram=False)
 
     def test_enabling_url_discovery_requires_domains(self) -> None:
-        with patch.dict(
-            os.environ,
-            {"STARTUP_ENABLE_URL_DISCOVERY": "true", "STARTUP_ALLOWED_DOMAINS": ""},
-            clear=False,
-        ), self.assertRaises(ConfigError):
+        with (
+            patch.dict(
+                os.environ,
+                {"STARTUP_ENABLE_URL_DISCOVERY": "true", "STARTUP_ALLOWED_DOMAINS": ""},
+                clear=False,
+            ),
+            self.assertRaises(ConfigError),
+        ):
             Config.from_env(require_telegram=False)
 
 
@@ -436,9 +439,7 @@ class ImportAndStoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.counts()["total"], 1)
         company = self.store.list_companies(limit=1)[0]
         self.assertEqual(company.description, "New description")
-        self.assertEqual(
-            company.job_urls, ["https://acme.test/jobs/1", "https://acme.test/jobs/2"]
-        )
+        self.assertEqual(company.job_urls, ["https://acme.test/jobs/1", "https://acme.test/jobs/2"])
 
     async def test_website_is_secondary_dedup_key(self) -> None:
         first_path = self.root / "one.csv"
@@ -820,9 +821,7 @@ class WebRedirectTests(unittest.IsolatedAsyncioTestCase):
             requests.append(str(request.url))
             if request.url.path == "/robots.txt":
                 return httpx.Response(200, text="User-agent: *\nAllow: /\n")
-            return httpx.Response(
-                301, headers={"location": "https://wellfound.com/company/acme"}
-            )
+            return httpx.Response(301, headers={"location": "https://wellfound.com/company/acme"})
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         cfg = _cfg(
@@ -889,9 +888,7 @@ class DatasetSourceTests(unittest.IsolatedAsyncioTestCase):
         archive = next(item for item in companies if item.name == "Archive Example")
         self.assertEqual(archive.website, "")
         # The query is bounded by the configured target range.
-        queries = [
-            parse_qs(urlsplit(url).query).get("query", [""])[0] for url in requested
-        ]
+        queries = [parse_qs(urlsplit(url).query).get("query", [""])[0] for url in requested]
         self.assertTrue(
             any("FILTER(?e >= 1 && ?e <= 10)" in query for query in queries),
             "the dataset query must be limited to the configured target range",
@@ -1018,9 +1015,7 @@ class SheetExportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.row_count, 1)
         with result.path.open("r", encoding="utf-8-sig", newline="") as handle:
             rows = list(csv.DictReader(handle))
-        self.assertEqual(
-            list(rows[0].keys()), ["Startup Name", "Website", "Platform", "Members"]
-        )
+        self.assertEqual(list(rows[0].keys()), ["Startup Name", "Website", "Platform", "Members"])
         self.assertEqual(rows[0]["Startup Name"], "Tiny Studio")
         self.assertEqual(rows[0]["Website"], "https://tiny.test")
         self.assertEqual(rows[0]["Platform"], "Wellfound")
@@ -1072,12 +1067,8 @@ class WellfoundBrowserTests(unittest.IsolatedAsyncioTestCase):
     """The browser collector's extraction logic, tested against local fixtures."""
 
     def test_clean_website_accepts_bare_hosts_and_rejects_directories(self) -> None:
-        self.assertEqual(
-            _clean_website("www.getcerta.com/"), "https://getcerta.com"
-        )
-        self.assertEqual(
-            _clean_website("https://acme.test/jobs"), "https://acme.test/jobs"
-        )
+        self.assertEqual(_clean_website("www.getcerta.com/"), "https://getcerta.com")
+        self.assertEqual(_clean_website("https://acme.test/jobs"), "https://acme.test/jobs")
         self.assertEqual(_clean_website(""), "")
         self.assertEqual(_clean_website("linkedin.com"), "")
 

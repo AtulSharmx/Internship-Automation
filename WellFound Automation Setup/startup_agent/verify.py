@@ -37,8 +37,7 @@ log = logging.getLogger("startup_agent.verify")
 _MAX_BODY = 262_144  # 256 KB is enough to prove it is a real HTML page
 _MAX_REDIRECTS = 5
 _HONEST_UA = (
-    "Mozilla/5.0 (compatible; StartupDiscoveryAgent/1.0; "
-    "+personal-research; website-verification)"
+    "Mozilla/5.0 (compatible; StartupDiscoveryAgent/1.0; +personal-research; website-verification)"
 )
 
 
@@ -87,11 +86,7 @@ def _same_site(published: str, final: str) -> bool:
     final = _host_only(final)
     if not published or not final:
         return False
-    return (
-        final == published
-        or final.endswith("." + published)
-        or published.endswith("." + final)
-    )
+    return final == published or final.endswith("." + published) or published.endswith("." + final)
 
 
 class WebsiteVerifier:
@@ -128,7 +123,7 @@ class WebsiteVerifier:
             infos = await asyncio.wait_for(
                 loop.getaddrinfo(host, 443, type=socket.SOCK_STREAM), timeout=8.0
             )
-        except (TimeoutError, OSError):
+        except TimeoutError, OSError:
             return False, "domain does not resolve"
         addresses = {info[4][0] for info in infos if info[4]}
         if not addresses:
@@ -153,9 +148,7 @@ class WebsiteVerifier:
             )
         public, why = await self._resolves_public(host)
         if not public:
-            return WebsiteCheck(
-                WebsiteStatus.UNREACHABLE, reason=f"not checked: {why}"
-            )
+            return WebsiteCheck(WebsiteStatus.UNREACHABLE, reason=f"not checked: {why}")
 
         headers = {
             "User-Agent": self.user_agent,
@@ -163,13 +156,16 @@ class WebsiteVerifier:
             "Accept-Language": "en-US,en;q=0.8",
         }
         try:
-            async with httpx.AsyncClient(
-                transport=self.transport,
-                timeout=httpx.Timeout(self.timeout, connect=min(10.0, self.timeout)),
-                follow_redirects=True,
-                max_redirects=_MAX_REDIRECTS,
-                headers=headers,
-            ) as client, client.stream("GET", target) as response:
+            async with (
+                httpx.AsyncClient(
+                    transport=self.transport,
+                    timeout=httpx.Timeout(self.timeout, connect=min(10.0, self.timeout)),
+                    follow_redirects=True,
+                    max_redirects=_MAX_REDIRECTS,
+                    headers=headers,
+                ) as client,
+                client.stream("GET", target) as response,
+            ):
                 final_url = normalize_url(str(response.url)) or target
                 content_type = (response.headers.get("content-type") or "").lower()
                 chunks: list[bytes] = []
@@ -182,10 +178,8 @@ class WebsiteVerifier:
                 body = b"".join(chunks)[:_MAX_BODY]
                 status_code = response.status_code
         except httpx.TooManyRedirects:
-            return WebsiteCheck(
-                WebsiteStatus.REDIRECTED, reason="too many redirects"
-            )
-        except (TimeoutError, httpx.TimeoutException):
+            return WebsiteCheck(WebsiteStatus.REDIRECTED, reason="too many redirects")
+        except TimeoutError, httpx.TimeoutException:
             return WebsiteCheck(
                 WebsiteStatus.UNREACHABLE, reason=f"timed out after {self.timeout:.0f}s"
             )

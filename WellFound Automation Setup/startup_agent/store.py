@@ -267,14 +267,14 @@ def _iso(value: datetime | None = None) -> str:
 def _json_load(text: str, default: Any) -> Any:
     try:
         return json.loads(text) if text else default
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 
 def _json_dump(value: Any) -> str:
     try:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return "{}"
 
 
@@ -395,8 +395,7 @@ class Store:
         added_lead_status = False
         with self.conn:
             columns = {
-                row["name"]
-                for row in self.conn.execute("PRAGMA table_info(companies)").fetchall()
+                row["name"] for row in self.conn.execute("PRAGMA table_info(companies)").fetchall()
             }
             additions = {
                 "name_key": "TEXT NOT NULL DEFAULT ''",
@@ -489,7 +488,9 @@ class Store:
             ).fetchone()
         return row["record_id"] if row else ""
 
-    def find_weak_duplicate(self, name_key: str, location: str, *, exclude: str = "") -> Company | None:
+    def find_weak_duplicate(
+        self, name_key: str, location: str, *, exclude: str = ""
+    ) -> Company | None:
         """A possible duplicate, never an automatic merge.
 
         Both a normalized name and a non-empty location are required.  A name
@@ -520,9 +521,7 @@ class Store:
         clauses: list[str] = []
         params: list[Any] = []
         if only_confirmed:
-            clauses.append(
-                "size_match = 1 AND status NOT IN ('duplicate', 'failed')"
-            )
+            clauses.append("size_match = 1 AND status NOT IN ('duplicate', 'failed')")
         if status:
             clauses.append("status = ?")
             params.append(status)
@@ -587,9 +586,7 @@ class Store:
                     SizeStatus.UNKNOWN,
                 ),
             ).fetchone()
-            midnight = datetime.now(UTC).replace(
-                hour=0, minute=0, second=0, microsecond=0
-            )
+            midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
             today = self.conn.execute(
                 "SELECT COUNT(*) AS n FROM companies WHERE discovered_at >= ?",
                 (midnight.isoformat(timespec="seconds"),),
@@ -774,9 +771,7 @@ class Store:
         assignments = ", ".join(f"{name} = ?" for name in fields)
         values = [value_for(name) for name in fields]
         values.append(company.record_id)
-        self.conn.execute(
-            f"UPDATE companies SET {assignments} WHERE record_id = ?", values
-        )
+        self.conn.execute(f"UPDATE companies SET {assignments} WHERE record_id = ?", values)
 
     def _add_keys(self, record_id: str, company: Company) -> list[str]:
         conflicts: list[str] = []
@@ -865,7 +860,10 @@ class Store:
                 )
                 merged.size_status = SizeStatus.UNKNOWN
                 merged.size_match = False
-            elif existing.size_status in {SizeStatus.UNKNOWN, SizeStatus.PARTIAL} and incoming.size_status != SizeStatus.UNKNOWN:
+            elif (
+                existing.size_status in {SizeStatus.UNKNOWN, SizeStatus.PARTIAL}
+                and incoming.size_status != SizeStatus.UNKNOWN
+            ):
                 merged.employee_count = incoming.employee_count
                 merged.employee_min = incoming.employee_min
                 merged.employee_max = incoming.employee_max
@@ -922,7 +920,10 @@ class Store:
         elif existing.status == CompanyStatus.DISCOVERED:
             merged.status = incoming.status
             merged.validation_status = incoming.validation_status
-        elif existing.status == CompanyStatus.NEEDS_REVIEW and incoming.status == CompanyStatus.VALIDATED:
+        elif (
+            existing.status == CompanyStatus.NEEDS_REVIEW
+            and incoming.status == CompanyStatus.VALIDATED
+        ):
             merged.status = CompanyStatus.VALIDATED
             merged.validation_status = CompanyStatus.VALIDATED
         elif existing.status == CompanyStatus.VALIDATED:
@@ -959,9 +960,7 @@ class Store:
         elif incoming.website_status and incoming.website_status != WebsiteStatus.NOT_CHECKED:
             merged.website_status = incoming.website_status
             merged.website_evidence = incoming.website_evidence or existing.website_evidence
-            merged.website_checked_at = (
-                incoming.website_checked_at or existing.website_checked_at
-            )
+            merged.website_checked_at = incoming.website_checked_at or existing.website_checked_at
             merged.website_final_url = incoming.website_final_url or existing.website_final_url
 
         if incoming.member_count_exact is not None:
@@ -978,34 +977,38 @@ class Store:
     # ------------------------------------------------------------------
     # Scan jobs / checkpoints
     # ------------------------------------------------------------------
-    _JOB_SET_FIELDS: ClassVar[frozenset[str]] = frozenset({
-        "mode",
-        "status",
-        "finished_at",
-        "max_profiles",
-        "settings_json",
-        "plan_ready",
-        "note",
-        "error",
-        "last_profile",
-        "recovered",
-        "discovered",
-        "duplicates_skipped",
-    })
-    _JOB_BUMP_FIELDS: ClassVar[frozenset[str]] = frozenset({
-        "discovered",
-        "inspected",
-        "eligible",
-        "rejected",
-        "duplicates_skipped",
-        "websites_verified",
-        "incomplete",
-        "errors",
-        "retries",
-        "new_verified",
-        "inserted",
-        "updated",
-    })
+    _JOB_SET_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "mode",
+            "status",
+            "finished_at",
+            "max_profiles",
+            "settings_json",
+            "plan_ready",
+            "note",
+            "error",
+            "last_profile",
+            "recovered",
+            "discovered",
+            "duplicates_skipped",
+        }
+    )
+    _JOB_BUMP_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "discovered",
+            "inspected",
+            "eligible",
+            "rejected",
+            "duplicates_skipped",
+            "websites_verified",
+            "incomplete",
+            "errors",
+            "retries",
+            "new_verified",
+            "inserted",
+            "updated",
+        }
+    )
 
     def create_scan_job(
         self,
@@ -1082,9 +1085,7 @@ class Store:
         params = list(values.values())
         params.append(job_id)
         with self._lock, self.conn:
-            self.conn.execute(
-                f"UPDATE scan_jobs SET {assignments} WHERE job_id = ?", params
-            )
+            self.conn.execute(f"UPDATE scan_jobs SET {assignments} WHERE job_id = ?", params)
 
     def bump_scan_job(self, job_id: str, **increments: int) -> None:
         values = {
@@ -1094,15 +1095,12 @@ class Store:
         }
         values["updated_at"] = _iso()
         assignments = ", ".join(
-            f"{key} = {key} + ?" if key != "updated_at" else "updated_at = ?"
-            for key in values
+            f"{key} = {key} + ?" if key != "updated_at" else "updated_at = ?" for key in values
         )
         params = list(values.values())
         params.append(job_id)
         with self._lock, self.conn:
-            self.conn.execute(
-                f"UPDATE scan_jobs SET {assignments} WHERE job_id = ?", params
-            )
+            self.conn.execute(f"UPDATE scan_jobs SET {assignments} WHERE job_id = ?", params)
 
     def add_scan_items(self, job_id: str, items: Iterable[dict[str, Any]]) -> int:
         now = _iso()
@@ -1131,14 +1129,11 @@ class Store:
                 added += int(cursor.rowcount or 0)
         return added
 
-    def scan_items(
-        self, job_id: str, status: str = ""
-    ) -> list[dict[str, Any]]:
+    def scan_items(self, job_id: str, status: str = "") -> list[dict[str, Any]]:
         with self._lock:
             if status:
                 rows = self.conn.execute(
-                    "SELECT * FROM scan_items WHERE job_id = ? AND status = ? "
-                    "ORDER BY rowid ASC",
+                    "SELECT * FROM scan_items WHERE job_id = ? AND status = ? ORDER BY rowid ASC",
                     (job_id, status),
                 ).fetchall()
             else:
@@ -1214,8 +1209,7 @@ class Store:
         }
         with self._lock:
             rows = self.conn.execute(
-                "SELECT status, COUNT(*) AS n FROM scan_items WHERE job_id = ? "
-                "GROUP BY status",
+                "SELECT status, COUNT(*) AS n FROM scan_items WHERE job_id = ? GROUP BY status",
                 (job_id,),
             ).fetchall()
         for row in rows:
@@ -1305,9 +1299,7 @@ class Store:
             rows = self.conn.execute(sql, params).fetchall()
         return [_row_to_company(row) for row in rows]
 
-    def verified_companies(
-        self, run_id: str = "", limit: int = 0
-    ) -> list[Company]:
+    def verified_companies(self, run_id: str = "", limit: int = 0) -> list[Company]:
         clauses = [
             "size_match = 1",
             "status NOT IN ('duplicate', 'failed')",
@@ -1434,9 +1426,7 @@ class Store:
     def enqueue_url(self, url: str, source_name: str = "", *, reset_done: bool = False) -> bool:
         now = _iso()
         with self._lock, self.conn:
-            row = self.conn.execute(
-                "SELECT id, status FROM queue WHERE url = ?", (url,)
-            ).fetchone()
+            row = self.conn.execute("SELECT id, status FROM queue WHERE url = ?", (url,)).fetchone()
             if row is None:
                 self.conn.execute(
                     "INSERT INTO queue (url, source_name, status, attempts, last_error, "
@@ -1470,7 +1460,9 @@ class Store:
                 (max_attempts, max(1, limit)),
             ).fetchall()
 
-    def mark_queue(self, queue_id: int, status: str, error: str = "", *, increment: bool = False) -> None:
+    def mark_queue(
+        self, queue_id: int, status: str, error: str = "", *, increment: bool = False
+    ) -> None:
         with self._lock, self.conn:
             if increment:
                 self.conn.execute(

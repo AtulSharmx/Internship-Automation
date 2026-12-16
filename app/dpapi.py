@@ -31,7 +31,9 @@ def _call(func, data: bytes) -> bytes:
 def protect(text: str) -> str:
     if not text:
         return ""
-    return base64.b64encode(_call(ctypes.windll.crypt32.CryptProtectData, text.encode("utf-8"))).decode("ascii")
+    return base64.b64encode(
+        _call(ctypes.windll.crypt32.CryptProtectData, text.encode("utf-8"))
+    ).decode("ascii")
 
 
 def unprotect(blob: str) -> str:

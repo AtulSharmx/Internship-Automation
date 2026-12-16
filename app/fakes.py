@@ -15,7 +15,16 @@ from types import SimpleNamespace
 
 from openpyxl import Workbook
 
-NAMES = ["Lumen Labs", "Quill", "Ferrous", "Tidepool", "Orbital Kitchen", "Northbeam", "Plinth", "Sparrow AI"]
+NAMES = [
+    "Lumen Labs",
+    "Quill",
+    "Ferrous",
+    "Tidepool",
+    "Orbital Kitchen",
+    "Northbeam",
+    "Plinth",
+    "Sparrow AI",
+]
 
 
 def _company(i: int):
@@ -23,9 +32,16 @@ def _company(i: int):
 
     name = NAMES[i % len(NAMES)] + ("" if i < len(NAMES) else f" {i}")
     slug = name.lower().replace(" ", "")
-    return Company(record_id=str(i), name=name, website=f"https://{slug}.example", employee_count="1-10 Employees",
-                   website_status="verified", wellfound_url=f"https://wellfound.com/company/{slug}",
-                   source_id=slug, discovered_at=time.strftime("%Y-%m-%dT%H:%M:%S"))
+    return Company(
+        record_id=str(i),
+        name=name,
+        website=f"https://{slug}.example",
+        employee_count="1-10 Employees",
+        website_status="verified",
+        wellfound_url=f"https://wellfound.com/company/{slug}",
+        source_id=slug,
+        discovered_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
+    )
 
 
 def _write_xlsx(path: Path, rows: list[list[str]]) -> Path:
@@ -62,15 +78,34 @@ class DevScan:
         if os.environ.get("STARTUP_FINDER_FAKE_TROUBLE") != "resume":
             return None
         # Dev only: pretend the app was closed in the middle of a scan.
-        self.jobs["S-0"] = {"job_id": "S-0", "status": "paused", "discovered": 3, "inspected": 1, "new_verified": 1,
-                            "duplicates_skipped": 0, "max_profiles": 3, "note": "", "error": "", "last_profile": ""}
+        self.jobs["S-0"] = {
+            "job_id": "S-0",
+            "status": "paused",
+            "discovered": 3,
+            "inspected": 1,
+            "new_verified": 1,
+            "duplicates_skipped": 0,
+            "max_profiles": 3,
+            "note": "",
+            "error": "",
+            "last_profile": "",
+        }
         return self.get_job("S-0")
 
     async def start(self, mode, settings=None, **_):
         job_id = f"S-{len(self.jobs) + 1}"
-        self.jobs[job_id] = {"job_id": job_id, "status": "running", "discovered": 0, "inspected": 0,
-                             "new_verified": 0, "duplicates_skipped": 0, "max_profiles": settings.max_profiles,
-                             "note": "", "error": "", "last_profile": ""}
+        self.jobs[job_id] = {
+            "job_id": job_id,
+            "status": "running",
+            "discovered": 0,
+            "inspected": 0,
+            "new_verified": 0,
+            "duplicates_skipped": 0,
+            "max_profiles": settings.max_profiles,
+            "note": "",
+            "error": "",
+            "last_profile": "",
+        }
         asyncio.get_running_loop().create_task(self._work(job_id))
         return SimpleNamespace(job_id=job_id)
 
@@ -123,9 +158,22 @@ class DevEmails:
 
     @staticmethod
     def _fresh():
-        return SimpleNamespace(phase="idle", running=False, current_company="", credits=0, verified=0, guessed=0,
-                               planned=0, handled=0, output_path="", challenge="", login_required=False,
-                               last_error="", errors=0, logs=[])
+        return SimpleNamespace(
+            phase="idle",
+            running=False,
+            current_company="",
+            credits=0,
+            verified=0,
+            guessed=0,
+            planned=0,
+            handled=0,
+            output_path="",
+            challenge="",
+            login_required=False,
+            last_error="",
+            errors=0,
+            logs=[],
+        )
 
     @property
     def running(self) -> bool:
@@ -145,30 +193,49 @@ class DevEmails:
         for row in rows:
             if self._stop:
                 break
-            row.setdefault("domain", row.get("website", "").split("//")[-1].strip("/"))  # own lists may lack it
+            row.setdefault(
+                "domain", row.get("website", "").split("//")[-1].strip("/")
+            )  # own lists may lack it
             self.state.current_company = row["company_name"]
-            self.state.logs.append(f"[{time.strftime('%H:%M:%S')}] {row['company_name']} <{row['domain']}>")
+            self.state.logs.append(
+                f"[{time.strftime('%H:%M:%S')}] {row['company_name']} <{row['domain']}>"
+            )
             await asyncio.sleep(self.speed)
             trouble, self.trouble = self.trouble, ""
             if trouble == "challenge":
-                self.state.challenge = "Apollo showed a verification/challenge screen. The browser was left open."
+                self.state.challenge = (
+                    "Apollo showed a verification/challenge screen. The browser was left open."
+                )
                 self.state.phase, self.state.running = "stopped", False
                 return
             if trouble == "errors":
                 self.state.errors += 2  # two companies failed; the run carries on
             if trouble == "closed":
-                self.state.last_error = ("ApolloError: The Apollo window was closed, so the run stopped. "
-                                         "Companies not checked yet will be tried on the next run.")
+                self.state.last_error = (
+                    "ApolloError: The Apollo window was closed, so the run stopped. "
+                    "Companies not checked yet will be tried on the next run."
+                )
                 self.state.phase, self.state.running = "error", False
                 return
             self.state.credits += 1
             self.state.verified += 1
             self.state.guessed += 3
             self.state.handled += 1
-            out.append([f"Founder of {row['company_name']}", row["company_name"], row["website"], "Founder",
-                        f"founder@{row['domain']}"])
+            out.append(
+                [
+                    f"Founder of {row['company_name']}",
+                    row["company_name"],
+                    row["website"],
+                    "Founder",
+                    f"founder@{row['domain']}",
+                ]
+            )
         target = Path(self.settings.exports_dir) / f"{path.stem}_apollo_dev.xlsx"
-        self.state.output_path = str(_write_xlsx(target, [["Employee Name", "Company Name", "Website", "Job Title", "Email"], *out]))
+        self.state.output_path = str(
+            _write_xlsx(
+                target, [["Employee Name", "Company Name", "Website", "Job Title", "Email"], *out]
+            )
+        )
         self.state.phase = "stopped" if self._stop else "done"
         self.state.running = False
 
@@ -197,7 +264,9 @@ class DevDiscovery:
     async def export_sheet(self, kind, *, platform=""):
         rows = [[c.name, c.website, "Wellfound", c.employee_count] for c in self.store.companies]
         path = self.exporter.cfg.export_dir / f"startups_{time.strftime('%Y%m%d-%H%M%S')}.xlsx"
-        return SimpleNamespace(path=_write_xlsx(path, [["Name", "Website", "Platform", "Members"], *rows]))
+        return SimpleNamespace(
+            path=_write_xlsx(path, [["Name", "Website", "Platform", "Members"], *rows])
+        )
 
 
 class DevLedger:

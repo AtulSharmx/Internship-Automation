@@ -197,9 +197,7 @@ class Config:
     wfscrape_headless: bool = True
     #: A dedicated, *unsigned-in* browser profile.  It only ever holds the
     #: anonymous Cloudflare clearance cookie.
-    wfscrape_profile: Path = field(
-        default_factory=lambda: ROOT / "data" / "wfscrape_profile"
-    )
+    wfscrape_profile: Path = field(default_factory=lambda: ROOT / "data" / "wfscrape_profile")
     wfscrape_target_size: str = "1-10"
     wfscrape_nav_timeout_ms: int = 45_000
     wfscrape_challenge_wait_seconds: int = 30
@@ -236,9 +234,7 @@ class Config:
         enable_datasets = _bool("STARTUP_ENABLE_DATASETS", False)
         dataset_sources = tuple(
             dict.fromkeys(
-                part.strip().lower()
-                for part in _csv("STARTUP_DATASET_SOURCES")
-                if part.strip()
+                part.strip().lower() for part in _csv("STARTUP_DATASET_SOURCES") if part.strip()
             )
         ) or ("dbpedia",)
         if enable_datasets and not allowed:
@@ -262,9 +258,7 @@ class Config:
             dataset_sources=dataset_sources,
             dataset_limit=_int("STARTUP_DATASET_LIMIT", 250, minimum=1, maximum=5000),
             enable_wellfound_browser=_bool("STARTUP_WELLFOUND_BROWSER", False),
-            wellfound_max_companies=_int(
-                "STARTUP_WELLFOUND_MAX", 25, minimum=1, maximum=200
-            ),
+            wellfound_max_companies=_int("STARTUP_WELLFOUND_MAX", 25, minimum=1, maximum=200),
             browser_profile=_path("STARTUP_BROWSER_PROFILE", "browser_profile"),
             browser_headless=False,
             startup_auto_scan=_bool("STARTUP_AUTO_SCAN", True),
@@ -275,11 +269,7 @@ class Config:
             ),
             max_retries=_int("STARTUP_MAX_RETRIES", 2, minimum=0, maximum=5),
             min_request_interval_seconds=min_interval,
-            max_page_bytes=_int(
-                "STARTUP_MAX_PAGE_MB", 2, minimum=1, maximum=25
-            )
-            * 1024
-            * 1024,
+            max_page_bytes=_int("STARTUP_MAX_PAGE_MB", 2, minimum=1, maximum=25) * 1024 * 1024,
             user_agent=(
                 _env(
                     "STARTUP_USER_AGENT",
@@ -289,17 +279,13 @@ class Config:
             )[:300],
             max_import_bytes=max_import_mb * 1024 * 1024,
             max_export_rows=_int("STARTUP_MAX_EXPORT_ROWS", 0, minimum=0, maximum=1_000_000),
-            telegram_poll_timeout=_int(
-                "STARTUP_TELEGRAM_POLL_TIMEOUT", 30, minimum=5, maximum=50
-            ),
+            telegram_poll_timeout=_int("STARTUP_TELEGRAM_POLL_TIMEOUT", 30, minimum=5, maximum=50),
             log_level=log_level,
             wfscrape_roles_file=_path("WFSCRAPE_ROLES_FILE", "config/wf_scrape_roles.txt"),
             wfscrape_max_pages_per_role=_int(
                 "WFSCRAPE_MAX_PAGES_PER_ROLE", 3, minimum=1, maximum=50
             ),
-            wfscrape_max_companies=_int(
-                "WFSCRAPE_MAX_COMPANIES", 150, minimum=1, maximum=5_000
-            ),
+            wfscrape_max_companies=_int("WFSCRAPE_MAX_COMPANIES", 150, minimum=1, maximum=5_000),
             wfscrape_http_delay_seconds=_float(
                 "WFSCRAPE_HTTP_DELAY_SECONDS", 1.5, minimum=0.0, maximum=300.0
             ),

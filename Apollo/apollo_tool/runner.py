@@ -146,9 +146,7 @@ def select_candidate(people: list[Person]) -> tuple[Person | None, str]:
     available = [
         p
         for p in people
-        if p.reason
-        and "unavailable" not in (p.reason or "").lower()
-        and p.full_name
+        if p.reason and "unavailable" not in (p.reason or "").lower() and p.full_name
     ]
     if not available:
         return None, "Apollo showed no people with an available email"
@@ -163,11 +161,7 @@ def select_candidate(people: list[Person]) -> tuple[Person | None, str]:
         if not full:
             notes.append(f"tier {tier} candidates were masked")
             continue
-        verified = [
-            p
-            for p in full
-            if (p.reason or "").lower().strip() == "email-cell-verified"
-        ]
+        verified = [p for p in full if (p.reason or "").lower().strip() == "email-cell-verified"]
         chosen = verified[0] if verified else full[0]
         if tier > 0:
             notes.append(f"fell back to title tier {tier}")
@@ -175,9 +169,7 @@ def select_candidate(people: list[Person]) -> tuple[Person | None, str]:
     return None, "no full-name candidate with an available email (all masked on the Free plan)"
 
 
-def _rendered_email_counts(
-    people: list[Person], template: str, domain: str
-) -> dict[str, int]:
+def _rendered_email_counts(people: list[Person], template: str, domain: str) -> dict[str, int]:
     """Count how many contacts would produce each address under a pattern.
 
     A count above one means the guess is ambiguous. Masked teammates whose
@@ -248,9 +240,7 @@ def _guess_from_pattern(
                 "render_failed",
             )
         if rendered_counts.get(email, 0) > 1:
-            reason = (
-                "duplicate_first_name" if template == "{first}" else "duplicate_rendered_email"
-            )
+            reason = "duplicate_first_name" if template == "{first}" else "duplicate_rendered_email"
             message = (
                 "skipped: duplicate first name; masked contact cannot be disambiguated"
                 if reason == "duplicate_first_name"
@@ -283,9 +273,7 @@ def _guess_from_pattern(
         person.confidence = "low"
     else:
         person.confidence = (
-            "high"
-            if pattern_confidence == "high" and validation.confidence == "high"
-            else "low"
+            "high" if pattern_confidence == "high" and validation.confidence == "high" else "low"
         )
     person.reason = "pattern_guess"
     return True
@@ -327,8 +315,7 @@ def reenrich_result(result: CompanyResult, mx: MXChecker) -> int:
             filled += 1
     if filled:
         note = (
-            f"re-enriched {filled} teammate(s) with the stored "
-            f"{result.pattern or template} pattern"
+            f"re-enriched {filled} teammate(s) with the stored {result.pattern or template} pattern"
         )
         result.notes = f"{result.notes}; {note}" if result.notes else note
     return filled
@@ -700,7 +687,9 @@ class RunManager:
         people = _dedupe_people(people)
         full_count = sum(1 for p in people if not p.masked and split_full_name(p.full_name).usable)
         masked_count = sum(1 for p in people if p.masked)
-        self._log(f"collected {len(people)} unique people ({full_count} full names, {masked_count} masked)")
+        self._log(
+            f"collected {len(people)} unique people ({full_count} full names, {masked_count} masked)"
+        )
 
         candidate, candidate_note = select_candidate(people)
         if candidate:
@@ -771,7 +760,7 @@ class RunManager:
                 before_click_cb=before_click,
             )
             facts = _merge_facts(facts, await self.browser.person_facts())
-        except (ChallengeDetected, LoginRequired):
+        except ChallengeDetected, LoginRequired:
             if attempted:
                 self.db.mark_unknown(
                     domain,
@@ -824,9 +813,7 @@ class RunManager:
             guessed = sum(1 for p in enriched_people if p.source == "guessed" and p.email)
             low = sum(1 for p in enriched_people if p.source == "guessed" and p.confidence == "low")
             partial = sum(
-                1
-                for p in enriched_people
-                if p.reason == "partial_name_guess" and p.email
+                1 for p in enriched_people if p.reason == "partial_name_guess" and p.email
             )
             masked = sum(1 for p in enriched_people if p.masked and not p.email)
             covered = sum(1 for p in enriched_people if p.email)
@@ -848,7 +835,9 @@ class RunManager:
                 reveal,
             )
             if reveal_domain and reveal_domain != domain:
-                notes += f"; revealed email domain {reveal_domain} differs from input domain {domain}"
+                notes += (
+                    f"; revealed email domain {reveal_domain} differs from input domain {domain}"
+                )
             result = CompanyResult(
                 domain=domain,
                 company_name=company_name,
@@ -913,18 +902,16 @@ class RunManager:
     ) -> list[Person]:
         found_candidate = False
         result: list[Person] = []
-        rendered_counts = (
-            _rendered_email_counts(people, template, domain) if template else {}
-        )
+        rendered_counts = _rendered_email_counts(people, template, domain) if template else {}
         if reveal.email:
             # The verified address is reserved even if the candidate's old
             # masked row happens to render a different local part.
-            rendered_counts[reveal.email.lower()] = (
-                rendered_counts.get(reveal.email.lower(), 0) + 1
-            )
+            rendered_counts[reveal.email.lower()] = rendered_counts.get(reveal.email.lower(), 0) + 1
         for person in people:
             if person.person_key == candidate.person_key or (
-                person.href and candidate.href and person.href.split("?")[0] == candidate.href.split("?")[0]
+                person.href
+                and candidate.href
+                and person.href.split("?")[0] == candidate.href.split("?")[0]
             ):
                 found_candidate = True
                 person = Person(
@@ -954,9 +941,7 @@ class RunManager:
                     person.validation = "skipped: last name masked by Apollo Free plan"
                     person.reason = "masked_name"
                 elif not split_full_name(person.full_name).usable:
-                    person.validation = (
-                        "skipped: contact name is incomplete (single name or initial-only last name)"
-                    )
+                    person.validation = "skipped: contact name is incomplete (single name or initial-only last name)"
                     person.reason = "incomplete_name"
                 else:
                     person.validation = "skipped: no company pattern could be derived"
@@ -1085,7 +1070,10 @@ class RunManager:
             bits.append(f"filled niche with '{facts.niche}'")
         if facts.employees and not str(row.data.get("team_size") or "").strip():
             bits.append(f"filled team_size with '{facts.employees}'")
-        if facts.employees and str(row.data.get("team_size") or "").strip() not in {"", facts.employees}:
+        if facts.employees and str(row.data.get("team_size") or "").strip() not in {
+            "",
+            facts.employees,
+        }:
             bits.append(
                 f"Apollo reports {facts.employees} employees (kept input team_size "
                 f"'{row.data.get('team_size')}')"

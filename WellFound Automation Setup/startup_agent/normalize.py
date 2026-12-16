@@ -74,7 +74,9 @@ def clean_text(value: object, max_chars: int = 4000) -> str:
 
 def clean_name(value: object) -> str:
     text = clean_text(value, 300)
-    text = re.sub(r"^(?:company|startup|organization|organisation)\s*:\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(
+        r"^(?:company|startup|organization|organisation)\s*:\s*", "", text, flags=re.IGNORECASE
+    )
     return text.strip(" -–—|·")
 
 
@@ -319,7 +321,9 @@ def identity_keys(company: Company) -> list[tuple[str, str]]:
     if profile:
         keys.append(("profile", profile))
     if company.source_id and company.source_name:
-        keys.append(("source", f"{company.source_name.strip().lower()}:{company.source_id.strip()}"))
+        keys.append(
+            ("source", f"{company.source_name.strip().lower()}:{company.source_id.strip()}")
+        )
     host = website_key(company.website)
     if host:
         keys.append(("website", host))
@@ -356,7 +360,9 @@ _RANGE_RE = re.compile(
     r"(?<![\d.])(\d[\d,]*)\s*(?:-|–|—|to)\s*(\d[\d,]*)(?:\s*(?:employees?|people|team members?|headcount))?",
     re.IGNORECASE,
 )
-_PLUS_RE = re.compile(r"(?<![\d.])(\d[\d,]*)\s*\+\s*(?:employees?|people|team members?)", re.IGNORECASE)
+_PLUS_RE = re.compile(
+    r"(?<![\d.])(\d[\d,]*)\s*\+\s*(?:employees?|people|team members?)", re.IGNORECASE
+)
 _SINGLE_RE = re.compile(
     r"(?<![\d.])(\d[\d,]*)\s*(?:employees?|people|team members?|headcount)", re.IGNORECASE
 )
@@ -367,7 +373,18 @@ _OR_FEWER_RE = re.compile(
     r"(\d[\d,]*)\s*(?:or\s+fewer|or\s+less)\s*(?:employees?|people)?", re.IGNORECASE
 )
 _SELF_RE = re.compile(r"\bself[-\s]?employed\b", re.IGNORECASE)
-_UNKNOWN_VALUES = {"", "unknown", "n/a", "na", "none", "not available", "not disclosed", "-", "—", "?"}
+_UNKNOWN_VALUES = {
+    "",
+    "unknown",
+    "n/a",
+    "na",
+    "none",
+    "not available",
+    "not disclosed",
+    "-",
+    "—",
+    "?",
+}
 _CONTEXT_WORDS = ("employee", "people", "team", "headcount", "staff", "person")
 
 
@@ -408,12 +425,9 @@ def parse_employee_size(value: object, *, require_context: bool = False) -> Size
         low, high = _number(match.group(1)), _number(match.group(2))
         if low > high:
             low, high = high, low
-        if (
-            1900 <= low <= high <= datetime.now().year + 1
-            and (
-                require_context
-                or re.search(r"\b(?:founded|established|since|year|est\.)\b", raw, re.IGNORECASE)
-            )
+        if 1900 <= low <= high <= datetime.now().year + 1 and (
+            require_context
+            or re.search(r"\b(?:founded|established|since|year|est\.)\b", raw, re.IGNORECASE)
         ):
             # Page text often contains a founding-year range ("Founded
             # 2019-2020"); that is not an employee count.
@@ -434,7 +448,9 @@ def parse_employee_size(value: object, *, require_context: bool = False) -> Size
         # A bare value in a dedicated CSV column is unambiguous.
         if re.fullmatch(r"\d[\d,]*", raw):
             number = _number(raw)
-            return SizeInfo(raw=raw, minimum=number, maximum=number, label=_size_label(number, number))
+            return SizeInfo(
+                raw=raw, minimum=number, maximum=number, label=_size_label(number, number)
+            )
         if re.fullmatch(r"\d[\d,]*\s*\+", raw):
             number = _number(raw.rstrip("+").strip())
             return SizeInfo(raw=raw, minimum=number, maximum=None, label=f"{number}+ employees")
@@ -450,9 +466,7 @@ def _size_label(low: int, high: int | None) -> str:
     return f"{low}-{high} employees"
 
 
-def classify_size(
-    size: SizeInfo, target_min: int = 1, target_max: int = 10
-) -> str:
+def classify_size(size: SizeInfo, target_min: int = 1, target_max: int = 10) -> str:
     """Classify a size against the target band.
 
     Only a fully explicit range inside the target is a *confirmed* match.  An
@@ -598,7 +612,11 @@ def evaluate_company(company: Company, target_min: int = 1, target_max: int = 10
 
     if not company.name:
         company.validation_status = CompanyStatus.FAILED
-    elif not (company.source_url or company.website or company.wellfound_url) or not company.employee_count or company.size_status in {SizeStatus.UNKNOWN, SizeStatus.PARTIAL}:
+    elif (
+        not (company.source_url or company.website or company.wellfound_url)
+        or not company.employee_count
+        or company.size_status in {SizeStatus.UNKNOWN, SizeStatus.PARTIAL}
+    ):
         company.validation_status = CompanyStatus.NEEDS_REVIEW
     else:
         company.validation_status = CompanyStatus.VALIDATED

@@ -872,7 +872,11 @@ class ScanManager:
     async def _process_item(
         self, job: ScanJob, item: dict[str, Any], collector, settings: ScanSettings
     ) -> None:
-        from .sources.wellfound_browser import ChallengeError
+        from .sources.wellfound_browser import (
+            WINDOW_CLOSED_MESSAGE,
+            ChallengeError,
+            WindowClosedError,
+        )
 
         job_id = job.job_id
         profile_url = str(item["profile_url"])
@@ -889,8 +893,14 @@ class ScanManager:
             data = await collector.inspect_profile(profile_url)
         except ChallengeError:
             raise
-        except Exception as exc:  # noqa: BLE001 - one page must not kill the run
+        except Exception as exc:  # one page must not kill the run
             message = f"{type(exc).__name__}: {exc}"
+            if not getattr(collector, "is_open", True):
+                # Retrying against a closed window would only mark every startup failed.
+                self.store.finish_scan_item(
+                    job_id, profile_url, status="pending", last_error=message
+                )
+                raise WindowClosedError(WINDOW_CLOSED_MESSAGE) from exc
             if attempts <= settings.max_retries:
                 self.store.finish_scan_item(
                     job_id, profile_url, status="pending", last_error=message

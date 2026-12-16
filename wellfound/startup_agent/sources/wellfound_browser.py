@@ -215,6 +215,16 @@ class ChallengeError(BrowserError):
     """Wellfound asked for a CAPTCHA/login - the run stops, it is not bypassed."""
 
 
+WINDOW_CLOSED_MESSAGE = (
+    "The Wellfound window was closed, so the scan stopped. "
+    "Startups not read yet stay on the list for the next run."
+)
+
+
+class WindowClosedError(BrowserError):
+    """The user closed the Wellfound window; every later page call would fail."""
+
+
 @dataclass(slots=True)
 class CollectProgress:
     """Progress callback payload."""
@@ -309,6 +319,7 @@ class WellfoundBrowserCollector:
         self.last_skipped = 0
         self._playwright = None
         self._context = None
+        self._closed = False
 
     # ------------------------------------------------------------------
     # lifecycle
@@ -338,6 +349,13 @@ class WellfoundBrowserCollector:
                 "that is using "
                 f"{self.profile_dir.name!r}, then try again. ({type(exc).__name__})"
             ) from exc
+        self._closed = False
+        self._context.on("close", lambda _context: setattr(self, "_closed", True))
+
+    @property
+    def is_open(self) -> bool:
+        """False once the browser window is gone (closed by hand, or it crashed)."""
+        return self._context is not None and not self._closed
 
     async def _stop_playwright(self) -> None:
         if self._playwright is not None:

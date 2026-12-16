@@ -185,10 +185,14 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
     async def test_channel_passed_to_launch(self) -> None:
         seen: dict = {}
 
+        class FakeContext:
+            def on(self, _event, _handler) -> None:
+                return None
+
         class FakeChromium:
             async def launch_persistent_context(self, **kwargs):
                 seen.update(kwargs)
-                return object()
+                return FakeContext()
 
         class FakePlaywright:
             chromium = FakeChromium()

@@ -104,8 +104,11 @@ class FakeCollector:
         fail_profiles: tuple[str, ...] = (),
         challenge_profiles: tuple[str, ...] = (),
         gate: asyncio.Event | None = None,
+        window_closes: bool = False,
     ) -> None:
         self.cfg = cfg
+        self.window_closes = window_closes
+        self.is_open = True
         self.cards = cards or []
         self.profiles = profiles or {}
         self.fail_start = fail_start
@@ -139,6 +142,10 @@ class FakeCollector:
         self.visited.append(profile_url)
         if self.gate is not None:
             await self.gate.wait()
+        if self.window_closes:
+            # The user closed the Wellfound window: every page call fails from now on.
+            self.is_open = False
+            raise RuntimeError("Target page, context or browser has been closed")
         if profile_url in self.challenge_profiles:
             raise ChallengeError("verification page")
         if profile_url in self.fail_profiles:
@@ -193,9 +200,11 @@ class ScanManagerTestCase(unittest.IsolatedAsyncioTestCase):
             fail_profiles=self.fail_profiles,
             challenge_profiles=self.challenge_profiles,
             gate=self.gate,
+            window_closes=self.window_closes,
         )
         return self.collector
 
+    window_closes = False
     fail_start = False
     fail_profiles: tuple[str, ...] = ()
     challenge_profiles: tuple[str, ...] = ()
@@ -215,6 +224,25 @@ class ScanManagerTestCase(unittest.IsolatedAsyncioTestCase):
                 return snapshot
             await asyncio.sleep(0.05)
         return self.jobs.snapshot(job_id)
+
+
+class WindowClosedTests(ScanManagerTestCase):
+    async def test_closing_the_window_stops_the_scan_and_keeps_the_startups(self) -> None:
+        # A closed window used to fail every profile three times and then report "Finished".
+        self.cards = [_card("Alpha Co", "1-10 Employees"), _card("Beta Co", "1-10 Employees")]
+        self.profiles = {
+            c.profile_url: _profile(c.name, website="https://a.test") for c in self.cards
+        }
+        self.window_closes = True
+        job = await self.jobs.start(MODE_NEW, max_profiles=10)
+        snapshot = await self.wait_for_status(job.job_id, {JOB_COMPLETED, JOB_FAILED})
+        self.assertEqual(snapshot["status"], JOB_FAILED)
+        self.assertIn("window was closed", snapshot["error"])
+        assert self.collector is not None
+        self.assertEqual(len(self.collector.visited), 1)  # no retries against a closed window
+        counts = self.store.scan_item_counts(job.job_id)
+        self.assertEqual(counts["failed"], 0)
+        self.assertEqual(counts["pending"], 2)  # both are tried again next run
 
 
 # ---------------------------------------------------------------------------

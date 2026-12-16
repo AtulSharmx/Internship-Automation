@@ -185,7 +185,7 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         file: Annotated[UploadFile, File()],
         credits: Annotated[int, Form(ge=0, le=100)],
     ) -> dict:
-        from apollo_tool.excel_io import InputError, read_input
+        from apollo_tool.excel_input import InputError, read_input
 
         name = _safe_filename(file.filename or "")
         if Path(name).suffix.lower() not in UPLOAD_SUFFIXES:
@@ -289,7 +289,7 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     # ------------------------------------------------------------ startups
     @app.get("/api/startups")
     async def startups(q: str = "", offset: int = 0, limit: int = 50) -> dict:
-        from apollo_tool.excel_io import normalize_domain
+        from apollo_tool.excel_input import normalize_domain
 
         limit = max(1, min(200, limit))
         rows = ctx.store.list_companies(limit=limit, offset=max(0, offset), search=q.strip()[:100])
@@ -424,7 +424,7 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     # ------------------------------------------------------------ recovery
     @app.post("/api/reset-company")
     async def reset_company(request: ResetRequest) -> dict:
-        from apollo_tool.excel_io import normalize_domain
+        from apollo_tool.excel_input import normalize_domain
 
         if request.confirm.strip().upper() != "RESET":
             raise HTTPException(status_code=400, detail="Type RESET to confirm.")

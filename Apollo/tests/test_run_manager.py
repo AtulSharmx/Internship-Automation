@@ -62,7 +62,7 @@ def test_closing_the_apollo_window_stops_the_run(tmp_path):
 
 def test_companies_already_in_the_ledger_are_never_picked_again(tmp_path):
     # The core promise: a company Apollo already handled is not searched or paid for twice.
-    from apollo_tool.excel_io import read_input
+    from apollo_tool.excel_input import read_input
     from apollo_tool.models import CompanyFacts, CompanyResult
 
     csv = tmp_path / "in.csv"

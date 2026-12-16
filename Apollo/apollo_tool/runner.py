@@ -26,8 +26,9 @@ from .apollo import (
 from .config import LEADERSHIP_TITLES, TALENT_TITLES, Settings
 from .db import Database, now_iso
 from .email_check import MXChecker, validate_email
-from .excel_io import InputWorkbook, read_input, write_output
-from .models import CompanyFacts, CompanyResult, InputRow, Person, RunSummary
+from .excel_input import read_input
+from .excel_output import write_output
+from .models import CompanyFacts, CompanyResult, InputRow, InputWorkbook, Person, RunSummary
 from .names import split_full_name
 from .patterns import (
     TEMPLATE_BY_DESCRIPTION,

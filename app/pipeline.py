@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from apollo_tool.excel_io import normalize_domain
+from apollo_tool.excel_input import normalize_domain
 from startup_agent.jobs import (
     JOB_COMPLETED,
     JOB_FAILED,

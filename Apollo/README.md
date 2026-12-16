@@ -23,7 +23,7 @@ you to clear it in the browser window, then press Continue. Nothing is bypassed.
 - `apollo_tool/runner.py` runs one input file and keeps the credit ledger honest.
 - `apollo_tool/db.py` is the ledger.
 - `apollo_tool/patterns.py` and `email_check.py` guess and check team emails.
-- `apollo_tool/excel_io.py` reads input lists and writes the workbook.
+- `apollo_tool/excel_input.py` reads input lists; `apollo_tool/excel_output.py` writes the workbook.
 - `apollo_tool/config.py` holds settings; the app sets them through `APOLLO_*`
   environment variables.
 

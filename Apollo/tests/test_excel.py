@@ -2,7 +2,8 @@ import csv
 import json
 from datetime import datetime
 
-from apollo_tool.excel_io import read_input, write_output
+from apollo_tool.excel_input import read_input
+from apollo_tool.excel_output import write_output
 from apollo_tool.models import CompanyFacts, CompanyResult, Person
 from openpyxl import Workbook, load_workbook
 

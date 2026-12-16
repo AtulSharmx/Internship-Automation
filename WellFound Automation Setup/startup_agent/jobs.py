@@ -1175,8 +1175,8 @@ class ScanManager:
             task.cancel()
             try:
                 await task
-            except (asyncio.CancelledError, Exception):  # noqa: BLE001
-                pass
+            except (asyncio.CancelledError, Exception) as exc:  # noqa: BLE001
+                log.debug("close: best-effort step failed: %r", exc)
 
 
 class _PlanComplete(Exception):

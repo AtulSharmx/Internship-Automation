@@ -181,14 +181,14 @@ class ProfileFetcher:
         if self._context is not None:
             try:
                 await self._context.close()
-            except Exception:  # noqa: BLE001 - closing must never raise
-                pass
+            except Exception as exc:  # noqa: BLE001 - closing must never raise
+                log.debug("close: best-effort step failed: %r", exc)
             self._context = None
         if self._playwright is not None:
             try:
                 await self._playwright.stop()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.debug("close: best-effort step failed: %r", exc)
             self._playwright = None
 
     async def __aenter__(self) -> Self:
@@ -257,8 +257,8 @@ class ProfileFetcher:
             return
         try:
             self.progress(message)
-        except Exception:  # noqa: BLE001 - progress must never break a run
-            pass
+        except Exception as exc:  # noqa: BLE001 - progress must never break a run
+            log.debug("_report: best-effort step failed: %r", exc)
 
     # ------------------------------------------------------------------
     # public API

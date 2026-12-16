@@ -7,6 +7,7 @@ company card.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -29,6 +30,8 @@ _VOID_TAGS = {
     "track",
     "wbr",
 }
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -161,6 +164,6 @@ def parse_html_tree(markup: str) -> Node:
     try:
         parser.feed(markup or "")
         parser.close()
-    except Exception:  # noqa: BLE001 - malformed saved pages should still yield partial data
-        pass
+    except Exception as exc:  # noqa: BLE001 - malformed saved pages should still yield partial data
+        log.debug("parse_html_tree: best-effort step failed: %r", exc)
     return parser.root

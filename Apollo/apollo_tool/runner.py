@@ -582,8 +582,8 @@ class RunManager:
             log.debug(traceback.format_exc())
             try:
                 await self._write_output(output_path)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.warning("could not write the output file after a failed run: %r", exc)
         finally:
             try:
                 await self._write_output(output_path)
@@ -877,8 +877,8 @@ class RunManager:
                         f"email was revealed but post-processing failed: {type(exc).__name__}: {exc}",
                         run_id,
                     )
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("could not record a post-processing failure: %r", exc)
             raise
 
         if credit_delta is not None:

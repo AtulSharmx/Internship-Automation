@@ -343,16 +343,16 @@ class WellfoundBrowserCollector:
         if self._playwright is not None:
             try:
                 await self._playwright.stop()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.debug("_stop_playwright: best-effort step failed: %r", exc)
             self._playwright = None
 
     async def close(self) -> None:
         if self._context is not None:
             try:
                 await self._context.close()
-            except Exception:  # noqa: BLE001 - closing must never raise
-                pass
+            except Exception as exc:  # noqa: BLE001 - closing must never raise
+                log.debug("close: best-effort step failed: %r", exc)
             self._context = None
         await self._stop_playwright()
 
@@ -376,8 +376,8 @@ class WellfoundBrowserCollector:
         if self.progress is not None:
             try:
                 await self.progress(CollectProgress(message, found, visited))
-            except Exception:  # noqa: BLE001 - progress must not break a run
-                pass
+            except Exception as exc:  # noqa: BLE001 - progress must not break a run
+                log.debug("_report: best-effort step failed: %r", exc)
 
     async def _page(self):
         if self._context is None:
@@ -437,7 +437,8 @@ class WellfoundBrowserCollector:
                     if await other.count():
                         await other.first.evaluate("el => el.click()")
                         await self._pause(0.4, 0.9)
-            except Exception:  # noqa: BLE001 - a stubborn filter is not fatal
+            except Exception as exc:  # noqa: BLE001 - a stubborn filter is not fatal
+                log.debug("_apply_size_filter: best-effort step failed: %r", exc)
                 continue
 
         for size_id in self.size_ids:
@@ -533,8 +534,8 @@ class WellfoundBrowserCollector:
                 break
             try:
                 await page.evaluate(LOAD_MORE_JS)
-            except Exception:  # noqa: BLE001 - scrolling is best-effort
-                pass
+            except Exception as exc:  # noqa: BLE001 - scrolling is best-effort
+                log.debug("discover_profiles: best-effort step failed: %r", exc)
             await self._pause(1.2, 2.2)
             await self._check_challenge(page)
             # Pagination must never silently drop the size filter.

@@ -187,8 +187,8 @@ class ScrapeRunner:
             if on_progress is not None:
                 try:
                     on_progress(message)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("progress: best-effort step failed: %r", exc)
 
         await self._notify(
             "🔎 <b>Wellfound scrape started</b>\n"

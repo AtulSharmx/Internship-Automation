@@ -518,13 +518,13 @@ class ApolloBrowser:
             try:  # a reused browser has no process of ours to end; ask it to quit
                 session = await browser.new_browser_cdp_session()
                 await session.send("Browser.close")
-            except Exception:  # noqa: BLE001 - it may already be gone
-                pass
+            except Exception as exc:  # noqa: BLE001 - it may already be gone
+                log.debug("close: best-effort step failed: %r", exc)
         if browser:
             try:
                 await browser.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.debug("close: best-effort step failed: %r", exc)
         self._browser = None
         self.context = None
         self.page = None
@@ -539,15 +539,15 @@ class ApolloBrowser:
             except Exception:  # noqa: BLE001
                 try:
                     process.kill()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("close: best-effort step failed: %r", exc)
         self._chrome_process = None
         self._debug_port = None
         try:
             if self._pw:
                 await self._pw.stop()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            log.debug("close: best-effort step failed: %r", exc)
         self._pw = None
         if browser is not None or process is not None:
             # Edge can outlive its window and the process we started; make sure the profile is free.
@@ -570,7 +570,8 @@ class ApolloBrowser:
             try:
                 element = await frame.frame_element()
                 box = await element.bounding_box()
-            except Exception:  # noqa: BLE001 - a frame can detach while we look
+            except Exception as exc:  # noqa: BLE001 - a frame can detach while we look
+                log.debug("_challenge_frame_visible: best-effort step failed: %r", exc)
                 continue
             if box and box.get("width", 0) > 0 and box.get("height", 0) > 0:
                 return True
@@ -599,8 +600,8 @@ class ApolloBrowser:
                 raise LoginRequired("Apollo is showing a login form.")
         except LoginRequired:
             raise
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_check_login: best-effort step failed: %r", exc)
 
     async def _screenshot(self, name: str) -> Path | None:
         if not self.page:
@@ -654,8 +655,8 @@ class ApolloBrowser:
                 ):
                     await self._check_login()
                     return
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.debug("ensure_logged_in: best-effort step failed: %r", exc)
             await asyncio.sleep(1.5)
         await self._check_login()
         raise LoginRequired(
@@ -898,8 +899,8 @@ class ApolloBrowser:
             ).first
             if await heading.count():
                 name = (await heading.inner_text()).strip()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_profile_identity: best-effort step failed: %r", exc)
         if not name:
             try:
                 crumb = self.page.locator(
@@ -907,14 +908,14 @@ class ApolloBrowser:
                 ).first
                 if await crumb.count():
                     name = (await crumb.inner_text()).strip()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.debug("_profile_identity: best-effort step failed: %r", exc)
         try:
             title_locator = self.page.locator('[data-testid="contact-header-title"]').first
             if await title_locator.count():
                 title = (await title_locator.inner_text()).strip()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_profile_identity: best-effort step failed: %r", exc)
         if not name or not title:
             try:
                 body = await self._body()
@@ -934,8 +935,8 @@ class ApolloBrowser:
                         name = match.group(1).strip()
                         if not title:
                             title = match.group(2).strip()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.debug("_profile_identity: best-effort step failed: %r", exc)
         name = re.sub(r"\s*-{4,}\s*$", "", name).strip()
         return name, title
 
@@ -962,8 +963,8 @@ class ApolloBrowser:
                 state="attached",
                 timeout=15_000,
             )
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            log.debug("reveal_email: best-effort step failed: %r", exc)
 
         body = await self._body()
         credits_before = self._read_credits(body)
@@ -1056,8 +1057,8 @@ class ApolloBrowser:
                         break
             except RevealCaptureError:
                 raise
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.debug("reveal_email: best-effort step failed: %r", exc)
 
         deadline = time.monotonic() + self.settings.reveal_timeout_seconds
         while not email and not offline and time.monotonic() < deadline:

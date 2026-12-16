@@ -14,8 +14,9 @@ team's emails and MX-checks the domain. The result is written to the run's Excel
 The credit ledger (SQLite) records every company it has looked up. A company that is
 already in the ledger is never charged again, and every run has a hard credit cap.
 
-If Apollo shows a security check or asks you to sign in, the run pauses and the app asks
-you to clear it in the browser window, then press Continue. Nothing is bypassed.
+If Apollo shows a "Verify you are human" box, the Chrome window comes up and the run waits
+(up to 15 minutes) for you to tick it, then carries on by itself. If Apollo asks you to sign
+in, the run pauses until you do and press Continue. Nothing is bypassed.
 
 ## Package layout
 

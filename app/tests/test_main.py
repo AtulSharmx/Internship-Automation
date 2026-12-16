@@ -102,3 +102,46 @@ def test_old_run_inputs_and_uploads_are_removed(tmp_path):
     prune_imports(tmp_path, days=90)
     left = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file())
     assert left == ["notes.txt", "run_2.csv"]
+
+
+def test_closing_during_a_run_asks_in_the_page_without_blocking_the_gui_thread():
+    # evaluate_js waits for a reply that the GUI thread delivers; calling it inside the
+    # closing handler (which runs on that thread) froze the app.
+    import threading
+    import time
+
+    from app.main import closing_handler
+
+    handler_returned = threading.Event()
+    calls = []
+
+    class Window:
+        def evaluate_js(self, script):
+            calls.append((threading.get_ident(), handler_returned.wait(2), script))
+
+    allow_close = threading.Event()
+    on_closing = closing_handler(Window(), lambda: True, allow_close)
+    assert on_closing() is False
+    handler_returned.set()
+    deadline = time.monotonic() + 3
+    while not calls and time.monotonic() < deadline:
+        time.sleep(0.01)
+    thread_id, ran_after_return, script = calls[0]
+    assert thread_id != threading.get_ident()
+    assert ran_after_return is True
+    assert "askQuit" in script
+
+
+def test_closing_is_allowed_when_idle_or_after_quit():
+    import threading
+
+    from app.main import closing_handler
+
+    class Window:
+        def evaluate_js(self, script):
+            raise AssertionError("must not ask")
+
+    allow_close = threading.Event()
+    assert closing_handler(Window(), lambda: False, allow_close)() is True
+    allow_close.set()
+    assert closing_handler(Window(), lambda: True, allow_close)() is True

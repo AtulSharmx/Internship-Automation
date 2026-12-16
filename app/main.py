@@ -13,6 +13,7 @@ import socket
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 from . import APP_NAME
@@ -102,6 +103,21 @@ def prune_imports(folder: Path, days: int = 90) -> None:
     _remove_older_than(
         [p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in suffixes], days
     )
+
+
+def closing_handler(window, is_running: Callable[[], bool], allow_close: threading.Event):
+    """Window-closing callback: during a run, ask in the page instead of closing."""
+
+    def on_closing() -> bool:
+        if is_running() and not allow_close.is_set():
+            # This runs on the GUI thread and evaluate_js waits for it, so ask from another thread.
+            threading.Thread(
+                target=window.evaluate_js, args=("window.app && window.app.askQuit()",), daemon=True
+            ).start()
+            return False
+        return True
+
+    return on_closing
 
 
 def build_context(
@@ -291,13 +307,7 @@ def main(argv: list[str] | None = None) -> int:
     if window is None:
         raise RuntimeError("pywebview could not create the app window")
     allow_close = threading.Event()
-
-    def on_closing():
-        if ctx.pipeline.running and not allow_close.is_set():
-            # A dialog from this callback can deadlock the GUI thread; ask inside the page instead.
-            window.evaluate_js("window.app && window.app.askQuit()")
-            return False
-        return True
+    on_closing = closing_handler(window, lambda: ctx.pipeline.running, allow_close)
 
     def quit_app() -> None:
         allow_close.set()

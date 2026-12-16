@@ -80,7 +80,7 @@ class ScanSettings:
     TIMEOUT_RANGE = (10_000, 180_000)
 
     def validate(self) -> ScanSettings:
-        """Raise ``ValueError`` for anything out of range."""
+        """Raise ``TypeError`` for a wrong type and ``ValueError`` for anything out of range."""
         if not isinstance(self.max_profiles, int) or isinstance(self.max_profiles, bool):
             raise TypeError("Maximum profiles per run must be a whole number.")
         low, high = self.MAX_PROFILES_RANGE

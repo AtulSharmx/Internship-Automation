@@ -28,7 +28,7 @@ from ..normalize import normalize_url, website_key
 from ..sources.extract import SOCIAL_AND_DIRECTORY_HOSTS
 from .apollo import StartupProfile, find_profile, parse_apollo_state, size_code_for
 
-log = logging.getLogger("startup_agent.wfscrape.enrich")
+log = logging.getLogger(__name__)
 
 WELLFOUND_BASE = "https://wellfound.com"
 

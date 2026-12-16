@@ -47,7 +47,7 @@ from .extract import SOCIAL_AND_DIRECTORY_HOSTS
 if TYPE_CHECKING:
     from playwright.async_api import Page
 
-log = logging.getLogger("startup_agent.wellfound_browser")
+log = logging.getLogger(__name__)
 
 WELLFOUND_SEARCH_URL = "https://wellfound.com/jobs"
 SIZE_FILTER_ID = "form-input--companySizes--SIZE_1_10"

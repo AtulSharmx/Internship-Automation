@@ -29,7 +29,7 @@ from ..models import Company
 from ..normalize import normalize_url
 from .extract import extract_companies, parse_page
 
-log = logging.getLogger("startup_agent.web")
+log = logging.getLogger(__name__)
 
 _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 _MAX_REDIRECTS = 5

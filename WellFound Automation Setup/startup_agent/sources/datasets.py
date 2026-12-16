@@ -45,7 +45,7 @@ from .web import (
     is_wellfound_host,
 )
 
-log = logging.getLogger("startup_agent.datasets")
+log = logging.getLogger(__name__)
 
 _DBPEDIA_ENDPOINT = "https://dbpedia.org/sparql"
 _ARCHIVE_HOSTS = {"web.archive.org", "archive.org"}

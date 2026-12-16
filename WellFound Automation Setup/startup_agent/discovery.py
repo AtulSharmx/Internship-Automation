@@ -21,7 +21,7 @@ from .store import Store
 if TYPE_CHECKING:
     from .sources.wellfound_browser import CollectProgress
 
-log = logging.getLogger("startup_agent.discovery")
+log = logging.getLogger(__name__)
 
 
 class DiscoveryService:

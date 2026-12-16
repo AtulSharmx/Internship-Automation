@@ -32,7 +32,7 @@ from .models import WebsiteStatus
 from .normalize import normalize_url
 from .sources.extract import is_directory_host
 
-log = logging.getLogger("startup_agent.verify")
+log = logging.getLogger(__name__)
 
 _MAX_BODY = 262_144  # 256 KB is enough to prove it is a real HTML page
 _MAX_REDIRECTS = 5

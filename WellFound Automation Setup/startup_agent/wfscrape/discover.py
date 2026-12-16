@@ -28,7 +28,7 @@ from ..sources.web import HostRateLimiter, RobotsCache
 from .apollo import StartupCard, parse_apollo_state, startup_cards
 from .roles import role_page_url
 
-log = logging.getLogger("startup_agent.wfscrape.discover")
+log = logging.getLogger(__name__)
 
 WELLFOUND_HOST = "wellfound.com"
 

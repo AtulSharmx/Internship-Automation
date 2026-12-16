@@ -32,7 +32,7 @@ from .normalize import evaluate_company, name_key, parse_employee_size
 from .store import Store
 from .verify import WebsiteCheck, WebsiteVerifier
 
-log = logging.getLogger("startup_agent.jobs")
+log = logging.getLogger(__name__)
 
 JOB_RUNNING = "running"
 JOB_PAUSED = "paused"

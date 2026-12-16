@@ -31,7 +31,7 @@ from .enrich import BrowserUnavailable, ChallengeError, ProfileFetcher
 from .export import row_from_company, write_scrape_files
 from .roles import load_roles
 
-log = logging.getLogger("startup_agent.wfscrape.runner")
+log = logging.getLogger(__name__)
 
 #: The source name the records are stored under.
 SOURCE_NAME = "wellfound_public"

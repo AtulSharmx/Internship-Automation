@@ -21,7 +21,7 @@ from .paths import AppPaths
 from .runlog import RunLog
 from .settings import AppSettings, load_settings
 
-log = logging.getLogger("startup_finder")
+log = logging.getLogger(__name__)
 MUTEX_NAME = "Local\\StartupFinder"
 SHUTDOWN_TIMEOUT = 40
 

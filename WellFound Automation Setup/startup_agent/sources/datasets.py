@@ -30,7 +30,6 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
 
 import httpx
 
@@ -42,6 +41,7 @@ from .web import (
     HostRateLimiter,
     RobotsCache,
     SourceError,
+    host_of,
     is_wellfound_host,
 )
 
@@ -50,11 +50,6 @@ log = logging.getLogger(__name__)
 _DBPEDIA_ENDPOINT = "https://dbpedia.org/sparql"
 _ARCHIVE_HOSTS = {"web.archive.org", "archive.org"}
 _JUNK_SITE_MARKERS = ("example.com", "example.org", "example.net")
-
-
-def _host(url: str) -> str:
-    host = (urlsplit(url).hostname or "").lower().rstrip(".")
-    return host.removeprefix("www.")
 
 
 def _resource_label(value: str) -> str:
@@ -82,7 +77,7 @@ def _clean_website(value: str) -> str:
         url = normalize_url(candidate)
         if not url:
             continue
-        host = _host(url)
+        host = host_of(url)
         if not host or host in _ARCHIVE_HOSTS:
             continue
         if any(marker in host for marker in _JUNK_SITE_MARKERS):
@@ -146,7 +141,7 @@ class DatasetSource:
     # -- helpers -------------------------------------------------------
     async def _check_policy(self, url: str) -> None:
         """Allow-list + robots.txt gate, identical to the URL adapter."""
-        host = _host(url)
+        host = host_of(url)
         if is_wellfound_host(host):
             raise ComplianceError(
                 "Wellfound/AngelList cannot be queried automatically (terms of use)"
@@ -167,7 +162,7 @@ class DatasetSource:
         attempts = max(1, self.cfg.max_retries + 1)
         last: SourceError | None = None
         for attempt in range(attempts):
-            await self.limiter.wait(_host(url))
+            await self.limiter.wait(host_of(url))
             try:
                 response = await client.get(
                     url,

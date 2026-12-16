@@ -28,7 +28,7 @@ from typing import Any
 
 from .config import Config
 from .models import Company, LeadStatus, WebsiteStatus, iso_now
-from .normalize import evaluate_company, name_key, parse_employee_size
+from .normalize import evaluate_company, looks_like_url, name_key, parse_employee_size
 from .store import Store
 from .verify import WebsiteCheck, WebsiteVerifier
 
@@ -914,11 +914,11 @@ class ScanManager:
         # The card heading is the authoritative company name; the profile
         # title carries a "careers" suffix, so it is only a fallback.
         name = _clean_profile_name(card_name)
-        if not name or _looks_like_url(name):
+        if not name or looks_like_url(name):
             cleaned = _clean_profile_name(str(getattr(data, "name", "") or ""))
-            if cleaned and not _looks_like_url(cleaned):
+            if cleaned and not looks_like_url(cleaned):
                 name = cleaned
-        if not name or _looks_like_url(name):
+        if not name or looks_like_url(name):
             host = _host_of(website)
             name = host or card_name
         if not name:
@@ -1106,13 +1106,6 @@ class ScanManager:
                 await task
             except (asyncio.CancelledError, Exception) as exc:  # noqa: BLE001
                 log.debug("close: best-effort step failed: %r", exc)
-
-
-def _looks_like_url(value: str) -> bool:
-    text = (value or "").strip().lower()
-    if text.startswith(("http://", "https://", "www.")):
-        return True
-    return "/" in text and "." in text
 
 
 def _clean_profile_name(value: str) -> str:

@@ -25,6 +25,7 @@ from startup_agent.normalize import (
     canonical_wellfound_url,
     classify_size,
     evaluate_company,
+    looks_like_url,
     name_key,
     normalize_url,
     parse_employee_size,
@@ -39,7 +40,6 @@ from startup_agent.sources.wellfound_browser import (
     EXTRACT_STARTUPS_JS,
     _clean_profile_name,
     _clean_website,
-    _looks_like_url,
 )
 from startup_agent.store import Store
 
@@ -1078,8 +1078,8 @@ class WellfoundBrowserTests(unittest.IsolatedAsyncioTestCase):
             "Langslide",
         )
         self.assertEqual(_clean_profile_name("Certa"), "Certa")
-        self.assertTrue(_looks_like_url("https://nvisionglobaladvisory.com/"))
-        self.assertFalse(_looks_like_url("PMNGLOBAL.INFO"))
+        self.assertTrue(looks_like_url("https://nvisionglobaladvisory.com/"))
+        self.assertFalse(looks_like_url("PMNGLOBAL.INFO"))
 
     async def test_extraction_scripts_read_cards_and_profiles(self) -> None:
         listing = """

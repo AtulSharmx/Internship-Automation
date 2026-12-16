@@ -70,6 +70,14 @@ def clean_text(value: object, max_chars: int = 4000) -> str:
     return text
 
 
+def looks_like_url(value: str) -> bool:
+    """True for text that is a URL rather than a company name."""
+    text = (value or "").strip().lower()
+    if text.startswith(("http://", "https://", "www.")):
+        return True
+    return "/" in text and "." in text
+
+
 def clean_name(value: object) -> str:
     text = clean_text(value, 300)
     text = re.sub(

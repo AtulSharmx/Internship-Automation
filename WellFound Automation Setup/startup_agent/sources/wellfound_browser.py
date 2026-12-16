@@ -41,7 +41,13 @@ from typing import TYPE_CHECKING, Self
 
 from ..config import Config
 from ..models import Company
-from ..normalize import canonical_wellfound_url, clean_text, name_key, normalize_url
+from ..normalize import (
+    canonical_wellfound_url,
+    clean_text,
+    looks_like_url,
+    name_key,
+    normalize_url,
+)
 from .extract import SOCIAL_AND_DIRECTORY_HOSTS
 
 if TYPE_CHECKING:
@@ -261,14 +267,6 @@ def _clean_website(value: str) -> str:
     if any(host.endswith("." + blocked) for blocked in _NON_OFFICIAL_HOSTS):
         return ""
     return url
-
-
-def _looks_like_url(value: str) -> bool:
-    """True for text that is a URL rather than a company name."""
-    text = (value or "").strip().lower()
-    if text.startswith(("http://", "https://", "www.")):
-        return True
-    return "/" in text and "." in text
 
 
 def _clean_profile_name(value: str) -> str:
@@ -596,12 +594,12 @@ class WellfoundBrowserCollector:
         for card in cards:
             data = await self.inspect_profile(card.profile_url)
             name = card.name
-            if _looks_like_url(name):
+            if looks_like_url(name):
                 cleaned = _clean_profile_name(data.name)
-                if cleaned and not _looks_like_url(cleaned):
+                if cleaned and not looks_like_url(cleaned):
                     name = cleaned
             website = data.website
-            if _looks_like_url(name) and website:
+            if looks_like_url(name) and website:
                 host = website.split("//", 1)[-1].split("/", 1)[0]
                 host = host.removeprefix("www.")
                 if host:

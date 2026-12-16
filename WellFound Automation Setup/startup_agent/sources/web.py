@@ -52,7 +52,7 @@ class RobotsDecision:
     retryable: bool = False
 
 
-def _host(url: str) -> str:
+def host_of(url: str) -> str:
     host = (urlsplit(url).hostname or "").lower().rstrip(".")
     return host.removeprefix("www.")
 
@@ -93,7 +93,7 @@ class RobotsCache:
         self._cache: dict[str, tuple[float, RobotsDecision]] = {}
 
     async def check(self, client: httpx.AsyncClient, url: str, user_agent: str) -> RobotsDecision:
-        host = _host(url)
+        host = host_of(url)
         cached = self._cache.get(host)
         if cached and (time.monotonic() - cached[0]) < self.ttl_seconds:
             return cached[1]
@@ -194,7 +194,7 @@ class WebDiscoverySource:
         url = normalize_url(value)
         if not url:
             return False, "", "not a valid http(s) URL"
-        host = _host(url)
+        host = host_of(url)
         if is_wellfound_host(host):
             return (
                 False,
@@ -229,13 +229,13 @@ class WebDiscoverySource:
         if not allowed:
             raise ComplianceError(reason)
         client = self._http()
-        host = _host(url)
+        host = host_of(url)
         await self.limiter.wait(host)
         decision = await self.robots.check(client, url, self.cfg.user_agent)
         if not decision.allowed:
             raise ComplianceError(decision.reason)
         final_url, content_type, body = await self._request_with_retries(client, url)
-        final_host = _host(final_url)
+        final_host = host_of(final_url)
         if is_wellfound_host(final_host):
             raise ComplianceError(
                 "the URL redirected to Wellfound; automated harvesting is not permitted"
@@ -315,7 +315,7 @@ class WebDiscoverySource:
                         target = normalize_url(urljoin(current, location))
                         if not target:
                             raise SourceError("redirect target was not a valid http(s) URL")
-                        target_host = _host(target)
+                        target_host = host_of(target)
                         if is_wellfound_host(target_host):
                             raise ComplianceError(
                                 "the URL redirected to Wellfound; automated harvesting "
@@ -326,7 +326,7 @@ class WebDiscoverySource:
                                 f"the URL redirected to {target_host}, which is not in "
                                 "STARTUP_ALLOWED_DOMAINS"
                             )
-                        if target_host != _host(current):
+                        if target_host != host_of(current):
                             # Check the redirect target *before* requesting its
                             # page, so a redirect cannot bypass robots policy.
                             await self.limiter.wait(target_host)

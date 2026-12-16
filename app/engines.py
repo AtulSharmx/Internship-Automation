@@ -14,7 +14,7 @@ from pathlib import Path
 from .paths import AppPaths
 from .settings import AppSettings
 
-ENGINE_FOLDERS = ("Apollo", "WellFound Automation Setup")
+ENGINE_FOLDERS = ("Apollo", "wellfound")
 
 
 def _base() -> Path:

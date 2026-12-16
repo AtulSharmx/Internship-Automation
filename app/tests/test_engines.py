@@ -72,4 +72,4 @@ def test_add_engine_paths_idempotent():
     add_engine_paths()
     assert sys.path == before
     assert any(Path(p).name == "Apollo" for p in sys.path)
-    assert any(Path(p).name == "WellFound Automation Setup" for p in sys.path)
+    assert any(Path(p).name == "wellfound" for p in sys.path)

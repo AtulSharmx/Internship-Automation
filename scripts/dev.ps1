@@ -1,4 +1,4 @@
-# Developer checks for all three parts (app, Apollo, WellFound Automation Setup).
+# Developer checks for all three parts (app, Apollo, wellfound).
 # Usage:  powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 [check|lint|format|typecheck|test]
 #   check (default) runs lint, a format check, the type check and all tests, and stops at the first failure.
 #   format rewrites files; the other tasks only read.
@@ -31,7 +31,7 @@ function Invoke-Typecheck {
 function Invoke-Tests {
     Invoke-Native "app tests" "." $python @("-m", "pytest", "app/tests", "-q")
     Invoke-Native "Apollo tests" "Apollo" $python @("-m", "pytest", "tests", "-q")
-    Invoke-Native "Wellfound tests" "WellFound Automation Setup" $python @("-m", "pytest", "-q")
+    Invoke-Native "Wellfound tests" "wellfound" $python @("-m", "pytest", "-q")
 }
 
 switch ($Task) {

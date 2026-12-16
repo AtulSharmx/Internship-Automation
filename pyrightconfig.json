@@ -1,7 +1,7 @@
 {
-  "include": ["app", "Apollo/apollo_tool", "WellFound Automation Setup/startup_agent"],
+  "include": ["app", "Apollo/apollo_tool", "wellfound/startup_agent"],
   "exclude": ["**/__pycache__", "**/.venv"],
-  "extraPaths": [".", "Apollo", "WellFound Automation Setup"],
+  "extraPaths": [".", "Apollo", "wellfound"],
   "venvPath": ".",
   "venv": ".venv",
   "pythonVersion": "3.14",

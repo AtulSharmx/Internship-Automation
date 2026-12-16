@@ -150,7 +150,7 @@ app/                         new: the desktop shell
   ui/            index.html, app.css, app.js (no build step, no framework)
   tests/
 Apollo/apollo_tool/                  reused engine (RunManager, db, excel_io)
-WellFound Automation Setup/startup_agent/   reused engine (ScanManager, Store,
+wellfound/startup_agent/   reused engine (ScanManager, Store,
                                              WellfoundBrowserCollector)
 packaging/       PyInstaller spec, Inno Setup script, build.ps1
 ```

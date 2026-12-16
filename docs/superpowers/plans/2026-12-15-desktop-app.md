@@ -39,10 +39,10 @@
 **Files:**
 - Create: `requirements.txt` (repo root), `requirements-build.txt`, `pytest.ini`
 
-- [ ] **Step 1:** Write `requirements.txt` as the union of `Apollo/requirements.txt` and `WellFound Automation Setup/requirements.txt` plus `pywebview>=5`; `requirements-build.txt` holds `pyinstaller>=6`. `pytest.ini`: `testpaths = app/tests`.
+- [ ] **Step 1:** Write `requirements.txt` as the union of `Apollo/requirements.txt` and `wellfound/requirements.txt` plus `pywebview>=5`; `requirements-build.txt` holds `pyinstaller>=6`. `pytest.ini`: `testpaths = app/tests`.
 - [ ] **Step 2:** Show the owner pywebview and pyinstaller details (Global Constraints) and wait for a yes.
 - [ ] **Step 3:** `python -m venv .venv` then `.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt`. Expected: installs without error.
-- [ ] **Step 4:** Run both engine suites with the new venv from their folders: `cd Apollo; ..\.venv\Scripts\python.exe -m pytest -q` → `55 passed`; same in `WellFound Automation Setup` → `252 passed`.
+- [ ] **Step 4:** Run both engine suites with the new venv from their folders: `cd Apollo; ..\.venv\Scripts\python.exe -m pytest -q` → `55 passed`; same in `wellfound` → `252 passed`.
 - [ ] **Step 5:** Commit `Add a shared environment for the desktop app`.
 
 ### Task 1: Settings, paths and secrets
@@ -73,7 +73,7 @@
 **Interfaces:**
 - Consumes: `AppPaths`, `AppSettings` (Task 1).
 - Produces:
-  - `app.engines.add_engine_paths() -> None`: puts `Apollo` and `WellFound Automation Setup` on `sys.path` (relative to repo root, or `sys._MEIPASS` when frozen). Idempotent.
+  - `app.engines.add_engine_paths() -> None`: puts `Apollo` and `wellfound` on `sys.path` (relative to repo root, or `sys._MEIPASS` when frozen). Idempotent.
   - `app.engines.set_apollo_env(paths, s) -> None`: sets `APOLLO_PROFILE_DIR, APOLLO_DB_PATH, APOLLO_IMPORTS_DIR, APOLLO_UPLOADS_DIR, APOLLO_EXPORTS_DIR, APOLLO_LOGS_DIR` to absolute paths under `paths.home` (exports → `s.exports_dir`), `APOLLO_PEOPLE_PAGES`, `APOLLO_BROWSER=s.browser`. Must run before the first `import apollo_tool` (its `config.py` creates folders at import).
   - `app.engines.apollo_settings(paths, s) -> apollo_tool.config.Settings` built explicitly (not from env), `headless=False`.
   - `app.engines.wellfound_config(paths, s) -> startup_agent.config.Config` built with `Config(...)` directly: `db_path`, `export_dir=s.exports_dir`, `import_dir`, `log_dir`, `browser_profile=paths.wellfound_profile`, `target_size_min/max = s.size_range()`, `enable_wellfound_browser=True`, `startup_auto_scan=False`, `wellfound_size_ids=s.size_ids()`, `browser_channel=s.browser`.
@@ -87,8 +87,8 @@
 ### Task 3: Wellfound engine changes
 
 **Files:**
-- Modify: `WellFound Automation Setup/startup_agent/config.py` (Config fields), `.../sources/wellfound_browser.py` (collector), `.../jobs.py:599-610` (`_default_collector`) and `.../jobs.py:838-862` (`_plan` discovery loop)
-- Test: `WellFound Automation Setup/tests/test_desktop_changes.py`
+- Modify: `wellfound/startup_agent/config.py` (Config fields), `.../sources/wellfound_browser.py` (collector), `.../jobs.py:599-610` (`_default_collector`) and `.../jobs.py:838-862` (`_plan` discovery loop)
+- Test: `wellfound/tests/test_desktop_changes.py`
 
 **Interfaces:**
 - Produces:
@@ -100,7 +100,7 @@
 - Labels: `"<label> employees"` from `SIZE_BUCKETS` (e.g. `"11-50 employees"`). UNVERIFIED for buckets other than 1-10: before finishing, open the live Wellfound filter panel in the signed-in profile and confirm the ids and aria-labels; fix `SIZE_BUCKETS` if they differ.
 
 - [ ] **Step 1: Failing tests** (fake Playwright page objects like the existing ones in `tests/test_smoke.py`): `test_skip_known_does_not_count_towards_limit` (5 cards, 2 known, limit 3 → 3 new cards returned, `last_skipped == 2`), `test_channel_passed_to_launch`, `test_plan_counts_skipped_known` (ScanManager with fake collector → job `duplicates_skipped == 2`, items contain no known URL), `test_multiple_size_ids_checked`.
-- [ ] **Step 2:** `cd "WellFound Automation Setup"; ..\.venv\Scripts\python.exe -m pytest tests/test_desktop_changes.py -v` → FAIL.
+- [ ] **Step 2:** `cd wellfound; ..\.venv\Scripts\python.exe -m pytest tests/test_desktop_changes.py -v` → FAIL.
 - [ ] **Step 3:** Implement. Raise `max_scrolls` default from 25 to 60 so skipping known cards still reaches N.
 - [ ] **Step 4:** Run the new tests and the whole Wellfound suite → all PASS.
 - [ ] **Step 5:** Commit `Make team size and browser configurable and skip known startups while scrolling`.
@@ -219,8 +219,8 @@
 ### Task 11: Retire the old entry points
 
 **Files:**
-- Delete: `Apollo/telegram_bot.py`, `Apollo/tests/test_telegram_bot.py`, `Apollo/desktop_window.py`, `Apollo/run_ui.py`, `Apollo/Start Apollo Tool.cmd`, `Apollo/apollo_tool/web.py`, `Apollo/apollo_tool/templates/`, `Apollo/apollo_tool/static/`, `Apollo/recon/`, `WellFound Automation Setup/startup_agent/telegram.py`, `.../startup_agent/app.py`, `.../run.py`, `.../watchdog.py`, `.../tests/test_watchdog.py`, `.../run_bot.cmd`, `.../setup.ps1`, `.../setup_wizard.py`, `.../setup_discovery.py`, `.../startup_agent/setup_wizard.py`, `.../deploy/`, `.../wfbot/`, `.../docs/legacy_*`
-- Modify: `WellFound Automation Setup/tests/test_scan_control.py`, `test_smoke.py`, `test_startup_agent.py` (remove only tests that exercise the deleted Telegram/app modules; rewrite against `ScanManager` any test that also asserts engine behaviour), `README.md`, sub-project READMEs, `.gitignore` (add `dist/`, `build/` already present; add `.venv/` at root)
+- Delete: `Apollo/telegram_bot.py`, `Apollo/tests/test_telegram_bot.py`, `Apollo/desktop_window.py`, `Apollo/run_ui.py`, `Apollo/Start Apollo Tool.cmd`, `Apollo/apollo_tool/web.py`, `Apollo/apollo_tool/templates/`, `Apollo/apollo_tool/static/`, `Apollo/recon/`, `wellfound/startup_agent/telegram.py`, `.../startup_agent/app.py`, `.../run.py`, `.../watchdog.py`, `.../tests/test_watchdog.py`, `.../run_bot.cmd`, `.../setup.ps1`, `.../setup_wizard.py`, `.../setup_discovery.py`, `.../startup_agent/setup_wizard.py`, `.../deploy/`, `.../wfbot/`, `.../docs/legacy_*`
+- Modify: `wellfound/tests/test_scan_control.py`, `test_smoke.py`, `test_startup_agent.py` (remove only tests that exercise the deleted Telegram/app modules; rewrite against `ScanManager` any test that also asserts engine behaviour), `README.md`, sub-project READMEs, `.gitignore` (add `dist/`, `build/` already present; add `.venv/` at root)
 
 - [ ] **Step 1:** Before deleting, record test counts per file, and grep every remaining module for imports of the files above (`startup_agent/cli.py` included).
 - [ ] **Step 2:** Delete and fix imports. For each removed test, note its name and why in the commit body.

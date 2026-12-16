@@ -6,7 +6,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).parent
-ENGINES = [ROOT / "Apollo", ROOT / "WellFound Automation Setup"]
+ENGINES = [ROOT / "Apollo", ROOT / "wellfound"]
 sys.path[:0] = [str(ROOT), *map(str, ENGINES)]
 
 hiddenimports = [

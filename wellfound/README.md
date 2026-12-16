@@ -30,5 +30,5 @@ bypassed.
 ## Tests
 
 ```powershell
-.venv\Scripts\python -m pytest "WellFound Automation Setup/tests"
+.venv\Scripts\python -m pytest wellfound/tests
 ```

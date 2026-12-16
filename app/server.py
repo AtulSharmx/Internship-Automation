@@ -109,8 +109,8 @@ def _typed_update(current: AppSettings, body: dict) -> AppSettings:
         if f.name not in body:
             continue
         raw = body[f.name]
-        if f.name == "telegram_token" and raw == "set":
-            continue  # the UI never sees the real token; "set" means keep it
+        if f.name in {"telegram_token", "apollo_api_key"} and raw == "set":
+            continue  # the UI never sees the real secret; "set" means keep it
         default = data[f.name]
         try:
             if isinstance(default, bool):

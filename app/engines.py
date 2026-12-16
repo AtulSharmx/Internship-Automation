@@ -58,6 +58,7 @@ def apollo_settings(paths: AppPaths, s: AppSettings):
         logs_dir=paths.logs,
         headless=False,
         people_pages=s.people_pages,
+        api_key=s.apollo_api_key.strip(),
     )
 
 

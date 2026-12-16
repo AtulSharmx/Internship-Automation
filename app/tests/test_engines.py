@@ -73,3 +73,10 @@ def test_add_engine_paths_idempotent():
     assert sys.path == before
     assert any(Path(p).name == "Apollo" for p in sys.path)
     assert any(Path(p).name == "wellfound" for p in sys.path)
+
+
+def test_apollo_settings_carry_the_api_key(app_home):
+    add_engine_paths()
+    s = apollo_settings(AppPaths.default(), AppSettings(apollo_api_key="k-1"))
+    assert s.api_key == "k-1"
+    assert "k-1" not in repr(s)

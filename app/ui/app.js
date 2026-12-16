@@ -125,6 +125,12 @@ function explainError(raw) {
   const text = String(raw || "");
   const plain = text.replace(/^[A-Za-z]*(Error|Exception|Required|Detected):\s*/, "");
   const rules = [
+    [/api rate limit/i,
+      "Apollo's API is busy",
+      "Wait a while, then start the run again. Companies not checked yet stay for the next run."],
+    [/api key|api access/i,
+      "Apollo's API did not accept the key",
+      "Check the Apollo API key in Settings, or remove it to use the browser. No credit was spent."],
     [/security check could not complete/i,
       "Apollo's security check did not work in the app's browser",
       "Nothing was bypassed. Look the emails up in Apollo yourself, or try again later. Companies not checked yet stay for the next run."],
@@ -487,6 +493,12 @@ $("#run-emails").addEventListener("change", () => {
   if (!on) { $("#run-credits").removeAttribute("aria-invalid"); showError($("#run-credits-error"), ""); }
 });
 
+$("#apollo-key-remove").addEventListener("click", (ev) => {
+  state.removeApolloKey = true;
+  fields("apollo_api_key").placeholder = "Removed when you save. Emails then use the browser.";
+  ev.currentTarget.hidden = true;
+});
+
 $("#run-stop").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try {
     await api("POST", "/api/stop");
@@ -746,13 +758,18 @@ function fillSettings() {
   if (!s) return;
   for (const [key, value] of Object.entries(s)) {
     const input = fields(key);
-    if (!input || key === "telegram_token") continue;
+    if (!input || key === "telegram_token" || key === "apollo_api_key") continue;
     if (input.type === "checkbox") input.checked = Boolean(value);
     else input.value = value;
   }
   const tokenInput = fields("telegram_token");
   tokenInput.value = "";
   tokenInput.placeholder = s.telegram_token === "set" ? "Saved. Paste a new token to replace it" : "123456789:ABC...";
+  const keyInput = fields("apollo_api_key");
+  keyInput.value = "";
+  state.removeApolloKey = false;
+  keyInput.placeholder = s.apollo_api_key === "set" ? "Saved. Paste a new key to replace it" : "Leave empty to use the browser";
+  $("#apollo-key-remove").hidden = s.apollo_api_key !== "set";
   clearSettingErrors();
   showError($("#settings-error"), "");
   setStatus($("#settings-status"), "");
@@ -768,6 +785,7 @@ function readSettings() {
     else out[key] = input.value.trim();
   }
   if (!out.telegram_token && state.settings.telegram_token === "set") out.telegram_token = "set";
+  if (!out.apollo_api_key && state.settings.apollo_api_key === "set" && !state.removeApolloKey) out.apollo_api_key = "set";
   return out;
 }
 

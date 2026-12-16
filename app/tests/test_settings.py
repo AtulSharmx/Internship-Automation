@@ -102,3 +102,13 @@ def test_paths_live_under_home(paths, app_home):
 def test_moved_data_folder_also_keeps_excel_files_out_of_documents(app_home):
     # Dev and smoke runs set STARTUP_FINDER_HOME; their Excel files must not land in the user's real folder.
     assert Path(AppSettings().exports_dir) == app_home / "Excel"
+
+
+def test_apollo_api_key_encrypted_on_disk_and_hidden(paths):
+    key = "fake-apollo-test-value"
+    save_settings(paths, AppSettings(apollo_api_key=key))
+    assert key not in paths.settings_file.read_text(encoding="utf-8")
+    assert load_settings(paths).apollo_api_key == key
+    data = AppSettings(apollo_api_key=key).public_dict()
+    assert data["apollo_api_key"] == "set"
+    assert key not in json.dumps(data)

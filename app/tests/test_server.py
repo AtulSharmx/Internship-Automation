@@ -437,3 +437,10 @@ def test_show_apollo_window_reopens_it_if_it_was_closed(client, ctx):
     ctx.pipeline.attention = {"site": "apollo", "message": "verify"}
     assert client.post("/api/login/apollo/open").status_code == 200
     assert ctx.logins.opened == ["apollo"]
+
+
+def test_settings_put_keeps_apollo_key_when_placeholder_sent(client, ctx):
+    ctx.settings.apollo_api_key = "secret"
+    assert client.get("/api/settings").json()["apollo_api_key"] == "set"
+    client.put("/api/settings", json={"apollo_api_key": "set", "new_per_run": 30})
+    assert ctx.settings.apollo_api_key == "secret"

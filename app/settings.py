@@ -52,6 +52,7 @@ class AppSettings:
     telegram_token: str = ""
     telegram_chat_id: str = ""
     telegram_notify: bool = True
+    apollo_api_key: str = ""
     exports_dir: str = field(default_factory=_default_exports)
 
     def _buckets(self) -> list[tuple[str, str, int, int]]:
@@ -89,6 +90,7 @@ class AppSettings:
     def public_dict(self) -> dict:
         data = asdict(self)
         data["telegram_token"] = "set" if self.telegram_token else ""
+        data["apollo_api_key"] = "set" if self.apollo_api_key else ""
         return data
 
 
@@ -138,12 +140,18 @@ def load_settings(paths: AppPaths) -> AppSettings:
     if not isinstance(data, dict):
         return AppSettings()
     secret = data.pop("telegram_token_protected", "")
+    apollo_secret = data.pop("apollo_api_key_protected", "")
     data.pop("telegram_token", None)
+    data.pop("apollo_api_key", None)
     settings = coerce(data)
     try:
         settings.telegram_token = unprotect(secret)
     except OSError, ValueError:
         log.warning("stored Telegram token could not be decrypted; it was cleared")
+    try:
+        settings.apollo_api_key = unprotect(apollo_secret)
+    except OSError, ValueError:
+        log.warning("stored Apollo API key could not be decrypted; it was cleared")
     return settings
 
 
@@ -151,6 +159,7 @@ def save_settings(paths: AppPaths, settings: AppSettings) -> None:
     settings.validate()
     data = asdict(settings)
     data["telegram_token_protected"] = protect(data.pop("telegram_token"))
+    data["apollo_api_key_protected"] = protect(data.pop("apollo_api_key"))
     paths.settings_file.parent.mkdir(parents=True, exist_ok=True)
     tmp = paths.settings_file.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")

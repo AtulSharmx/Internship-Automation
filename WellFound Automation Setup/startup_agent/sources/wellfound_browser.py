@@ -389,7 +389,8 @@ class WellfoundBrowserCollector:
         """Stop on a CAPTCHA/login wall - never try to get around it."""
         try:
             body = (await page.inner_text("body"))[:2500].lower()
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_check_challenge: could not read the page to look for a challenge: %r", exc)
             return
         for marker in _CHALLENGE_MARKERS:
             if marker in body:
@@ -541,7 +542,8 @@ class WellfoundBrowserCollector:
             # Pagination must never silently drop the size filter.
             try:
                 still_filtered = await self._size_filter_active(page)
-            except Exception:  # noqa: BLE001 - a transient render
+            except Exception as exc:  # noqa: BLE001 - a transient render
+                log.debug("discover_profiles: could not check the size filter: %r", exc)
                 still_filtered = True
             if not still_filtered:
                 raise BrowserError(
@@ -585,7 +587,7 @@ class WellfoundBrowserCollector:
         )
 
     # ------------------------------------------------------------------
-    # whole-run helper (kept for the CLI and existing integrations)
+    # whole-run helper used by the CLI
     # ------------------------------------------------------------------
     async def collect(self, max_companies: int = 25) -> list[Company]:
         """Return the companies found, with website and member count."""

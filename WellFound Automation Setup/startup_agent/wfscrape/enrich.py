@@ -211,13 +211,15 @@ class ProfileFetcher:
     async def _looks_like_challenge(self, page) -> bool:
         try:
             title = (await page.title()).lower()
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_looks_like_challenge: could not read the page title: %r", exc)
             title = ""
         if any(marker in title for marker in CHALLENGE_MARKERS):
             return True
         try:
             body = (await page.inner_text("body"))[:2000].lower()
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_looks_like_challenge: could not read the page body: %r", exc)
             return False
         return any(marker in body for marker in CHALLENGE_MARKERS)
 
@@ -243,7 +245,8 @@ class ProfileFetcher:
         while True:
             try:
                 markup = await page.content()
-            except Exception:  # noqa: BLE001 - the page may be navigating
+            except Exception as exc:  # noqa: BLE001 - the page may be navigating
+                log.debug("_wait_for_profile_data: could not read the page markup: %r", exc)
                 markup = ""
             profile = find_profile(parse_apollo_state(markup), slug)
             if profile is not None:
@@ -329,13 +332,15 @@ class ProfileFetcher:
     async def _dom_website(self, page) -> str:
         try:
             return str(await page.evaluate(_WEBSITE_DOM_JS) or "")
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_dom_website: could not read the website from the page: %r", exc)
             return ""
 
     async def _dom_size(self, page) -> str:
         try:
             return str(await page.evaluate(_SIZE_DOM_JS) or "")
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_dom_size: could not read the size from the page: %r", exc)
             return ""
 
     async def _dom_name(self, page, slug: str) -> str:
@@ -344,7 +349,8 @@ class ProfileFetcher:
                 await page.evaluate("() => (document.querySelector('h1')?.innerText || '').trim()")
                 or ""
             )
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_dom_name: could not read the page heading: %r", exc)
             text = ""
         return text[:200] or slug.replace("-", " ").title()
 

@@ -529,7 +529,8 @@ class ApolloBrowser:
         try:
             await self.page.screenshot(path=str(path), full_page=False)
             return path
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_screenshot: could not save a screenshot: %r", exc)
             return None
 
     async def _dump_error(self, name: str) -> tuple[Path | None, Path | None]:
@@ -539,7 +540,8 @@ class ApolloBrowser:
             html_path = self.settings.logs_dir / f"{name}_{time.strftime('%Y%m%d-%H%M%S')}.html"
             try:
                 html_path.write_text(await self.page.content(), encoding="utf-8")
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                log.debug("_dump_error: could not save the page HTML: %r", exc)
                 html_path = None
         return screenshot, html_path
 
@@ -770,7 +772,8 @@ class ApolloBrowser:
             if not await section.count():
                 return []
             text = await section.inner_text()
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.debug("_contact_section_emails: could not read the contact section: %r", exc)
             return []
         emails: list[str] = []
         for value in EMAIL_RE.findall(text):

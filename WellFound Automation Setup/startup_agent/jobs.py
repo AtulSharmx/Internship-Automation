@@ -389,6 +389,12 @@ class ScanManager:
     def get_job(self, job_id: str) -> ScanJob | None:
         return ScanJob.from_row(self.store.get_scan_job(job_id))
 
+    def _saved_job(self, job_id: str) -> ScanJob:
+        job = self.get_job(job_id)
+        if job is None:
+            raise JobError(f"Scan job {job_id} was not found right after it was saved.")
+        return job
+
     def active_job(self) -> ScanJob | None:
         return ScanJob.from_row(self.store.active_scan_job())
 
@@ -478,7 +484,7 @@ class ScanManager:
             )
             self._stop_flag = False
             self._task = asyncio.create_task(self._run(job_id), name=f"scan-{job_id}")
-            return self.get_job(job_id)  # type: ignore[return-value]
+            return self._saved_job(job_id)
 
     async def resume_job(self, job_id: str) -> ScanJob:
         """Resume an unfinished run from its checkpoint."""
@@ -504,7 +510,7 @@ class ScanManager:
             if self._task is None or self._task.done():
                 self._stop_flag = False
                 self._task = asyncio.create_task(self._run(job_id), name=f"scan-{job_id}")
-            return self.get_job(job_id)  # type: ignore[return-value]
+            return self._saved_job(job_id)
 
     async def pause(self) -> ScanJob | None:
         """Pause the running scan.  The worker stops at the next safe point."""

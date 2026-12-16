@@ -70,7 +70,7 @@ class TokenRequest(BaseModel):
 
 
 def open_path(path: Path) -> None:
-    os.startfile(str(path))  # type: ignore[attr-defined]  # Windows-only app
+    os.startfile(str(path))
 
 
 def _safe_filename(name: str) -> str:

@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .config import Config
 from .export import ExportResult, ExportService
@@ -16,6 +17,9 @@ from .sources.datasets import DatasetSource, build_dataset_sources
 from .sources.files import SUPPORTED_SUFFIXES, FileImporter, FileImportError
 from .sources.web import ComplianceError, SourceError, WebDiscoverySource
 from .store import Store
+
+if TYPE_CHECKING:
+    from .sources.wellfound_browser import CollectProgress
 
 log = logging.getLogger("startup_agent.discovery")
 
@@ -390,7 +394,10 @@ class DiscoveryService:
             return summary
 
     async def collect_wellfound(
-        self, max_companies: int = 0, *, progress: object = None
+        self,
+        max_companies: int = 0,
+        *,
+        progress: Callable[[CollectProgress], Awaitable[None]] | None = None,
     ) -> RunSummary:
         """Collect 1-10 employee startups from Wellfound through the browser.
 
@@ -424,7 +431,7 @@ class DiscoveryService:
         limit = max_companies or self.cfg.wellfound_max_companies
         collector = WellfoundBrowserCollector(
             self.cfg,
-            progress=progress,  # type: ignore[arg-type]
+            progress=progress,
         )
         try:
             await collector.start()

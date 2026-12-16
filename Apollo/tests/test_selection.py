@@ -1,9 +1,9 @@
 from apollo_tool.email_check import MXResult
 from apollo_tool.models import CompanyFacts, CompanyResult, Person
-from apollo_tool.runner import (
-    _guess_from_pattern,
-    _rendered_email_counts,
+from apollo_tool.selection import (
+    guess_from_pattern,
     reenrich_result,
+    rendered_email_counts,
     select_candidate,
     title_tier,
 )
@@ -90,7 +90,7 @@ def test_rendered_email_counts_detect_collisions():
         masked_person("Ahmed A", key="masked-1"),
         masked_person("Sara B", key="masked-2"),
     ]
-    counts = _rendered_email_counts(people, "{l}{first}", "albaraka.bh")
+    counts = rendered_email_counts(people, "{l}{first}", "albaraka.bh")
     # Both Ahmed rows render to aahmed@..., so a masked guess would be ambiguous.
     assert counts["aahmed@albaraka.bh"] == 2
     assert counts["bsara@albaraka.bh"] == 1
@@ -98,8 +98,8 @@ def test_rendered_email_counts_detect_collisions():
 
 def test_masked_name_can_use_first_name_and_last_initial_pattern():
     person_row = masked_person("Ahmed A")
-    counts = _rendered_email_counts([person_row], "{l}{first}", "albaraka.bh")
-    filled = _guess_from_pattern(
+    counts = rendered_email_counts([person_row], "{l}{first}", "albaraka.bh")
+    filled = guess_from_pattern(
         person_row,
         "{l}{first}",
         "low",
@@ -120,8 +120,8 @@ def test_masked_name_skips_duplicate_rendered_address():
         masked_person("Ahmed A", key="one"),
         masked_person("Ahmed A", key="two"),
     ]
-    counts = _rendered_email_counts(people, "{l}{first}", "albaraka.bh")
-    filled = _guess_from_pattern(
+    counts = rendered_email_counts(people, "{l}{first}", "albaraka.bh")
+    filled = guess_from_pattern(
         people[0],
         "{l}{first}",
         "low",
@@ -137,7 +137,7 @@ def test_masked_name_skips_duplicate_rendered_address():
 
 def test_masked_name_needing_full_last_name_is_explained():
     person_row = masked_person("Ahmed A")
-    filled = _guess_from_pattern(
+    filled = guess_from_pattern(
         person_row,
         "{first}.{last}",
         "high",

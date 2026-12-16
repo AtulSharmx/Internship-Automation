@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from ..export import _xlsx_bytes
 from ..models import Company
+from ..xlsx import xlsx_bytes
 
 #: The columns of the snapshot, in order.  This is the contract.
 SCRAPE_COLUMNS: tuple[str, ...] = (
@@ -154,7 +154,7 @@ def write_scrape_xlsx(path: Path, rows: Iterable[dict[str, Any]]) -> int:
     """Write the snapshot as a spreadsheet and return the number of data rows."""
     data = list(rows)
     Path(path).write_bytes(
-        _xlsx_bytes(
+        xlsx_bytes(
             data,
             columns=SCRAPE_COLUMNS,
             header_map=SCRAPE_HEADERS,

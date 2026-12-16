@@ -6,9 +6,9 @@ from app.engines import add_engine_paths
 
 add_engine_paths()
 
-from apollo_tool.apollo import LoginRequired  # noqa: E402
+from apollo_tool.apollo import LoginRequired
 
-from app.logins import LoginHelper  # noqa: E402
+from app.logins import LoginHelper
 
 
 class FakeLocator:

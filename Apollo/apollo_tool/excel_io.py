@@ -74,8 +74,7 @@ def normalize_domain(value: Any) -> str:
     text = text.split("@", 1)[-1]
     text = text.split(":", 1)[0]
     text = text.strip().strip(".")
-    if text.startswith("www."):
-        text = text[4:]
+    text = text.removeprefix("www.")
     return text
 
 

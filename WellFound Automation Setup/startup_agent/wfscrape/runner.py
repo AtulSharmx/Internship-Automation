@@ -15,9 +15,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from ..config import Config
 from ..models import Company
@@ -90,7 +91,7 @@ class ScrapeRunner:
             return
         try:
             await self.bot.send(text)
-        except Exception:  # noqa: BLE001 - a notification must never break a run
+        except Exception:  # a notification must never break a run
             log.warning("could not send the Telegram notification", exc_info=True)
 
     async def _notify_document(self, path: Path, caption: str) -> None:
@@ -98,7 +99,7 @@ class ScrapeRunner:
             return
         try:
             await self.bot.send_document(path, caption)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.warning("could not send the report", exc_info=True)
 
     # ------------------------------------------------------------------
@@ -204,7 +205,7 @@ class ScrapeRunner:
                 max_pages_per_role=pages,
                 max_companies=limit,
             )
-        except Exception as exc:  # noqa: BLE001 - reported, never fatal
+        except Exception as exc:  # reported, never fatal
             log.warning("the discovery phase failed", exc_info=True)
             summary.errors.append(f"discovery failed: {type(exc).__name__}: {exc}")
             await self._notify(
@@ -358,4 +359,4 @@ def _lead_status(company: Company) -> str:
     return LeadStatus.DISCOVERED
 
 
-__all__ = ["ScrapeRunner", "ScrapeSummary", "SOURCE_NAME", "export_stored"]
+__all__ = ["SOURCE_NAME", "ScrapeRunner", "ScrapeSummary", "export_stored"]

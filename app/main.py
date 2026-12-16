@@ -10,7 +10,6 @@ import logging.handlers
 import os
 import secrets
 import socket
-import sys
 import threading
 import time
 import urllib.request
@@ -213,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
 
         try:
             asyncio.run_coroutine_threadsafe(stop_all(), loop_holder["loop"]).result(SHUTDOWN_TIMEOUT)
-        except Exception:  # noqa: BLE001 - exiting anyway; the scan checkpoint is on disk
+        except Exception:  # exiting anyway; the scan checkpoint is on disk
             log.exception("shutdown did not finish cleanly")
         server.should_exit = True
         thread.join(10)

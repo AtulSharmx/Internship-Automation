@@ -10,16 +10,13 @@ import hashlib
 import html
 import json
 import re
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from html.parser import HTMLParser
-from typing import TYPE_CHECKING, Any, Iterable
+from typing import Any
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from .models import Company, CompanyStatus, SizeInfo, SizeStatus
-
-if TYPE_CHECKING:  # pragma: no cover - imported only for type checkers
-    pass
-
 
 # ---------------------------------------------------------------------------
 # Text
@@ -77,7 +74,7 @@ def clean_text(value: object, max_chars: int = 4000) -> str:
 
 def clean_name(value: object) -> str:
     text = clean_text(value, 300)
-    text = re.sub(r"^(?:company|startup|organization|organisation)\s*:\s*", "", text, flags=re.I)
+    text = re.sub(r"^(?:company|startup|organization|organisation)\s*:\s*", "", text, flags=re.IGNORECASE)
     return text.strip(" -–—|·")
 
 
@@ -141,7 +138,7 @@ _SOCIAL_AND_DIRECTORY_HOSTS = {
 
 def is_http_url(value: object) -> bool:
     text = str(value or "").strip()
-    if not re.match(r"^https?://", text, flags=re.I):
+    if not re.match(r"^https?://", text, flags=re.IGNORECASE):
         return False
     try:
         parts = urlsplit(text)
@@ -165,10 +162,10 @@ def normalize_url(value: object, base: str = "") -> str:
         return ""
     if text.startswith("//"):
         text = "https:" + text
-    if not re.match(r"^[a-z][a-z0-9+.-]*://", text, flags=re.I):
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", text, flags=re.IGNORECASE):
         if base:
             text = urljoin(base, text)
-        elif re.match(r"^[\w.-]+\.[a-z]{2,}(?:[/:?#]|$)", text, flags=re.I):
+        elif re.match(r"^[\w.-]+\.[a-z]{2,}(?:[/:?#]|$)", text, flags=re.IGNORECASE):
             text = "https://" + text
         else:
             return ""
@@ -182,8 +179,7 @@ def normalize_url(value: object, base: str = "") -> str:
     host = (parts.hostname or "").lower().rstrip(".")
     if not host:
         return ""
-    if host.startswith("www."):
-        host = host[4:]
+    host = host.removeprefix("www.")
     try:
         port = parts.port
     except ValueError:
@@ -216,8 +212,7 @@ def website_key(value: object) -> str:
     if not url:
         return ""
     host = (urlsplit(url).hostname or "").lower().rstrip(".")
-    if host.startswith("www."):
-        host = host[4:]
+    host = host.removeprefix("www.")
     if not host or host in _SOCIAL_AND_DIRECTORY_HOSTS:
         return ""
     if any(host.endswith("." + blocked) for blocked in _SOCIAL_AND_DIRECTORY_HOSTS):
@@ -232,11 +227,10 @@ def canonical_wellfound_url(value: object) -> str:
         return ""
     parts = urlsplit(url)
     host = (parts.hostname or "").lower().rstrip(".")
-    if host.startswith("www."):
-        host = host[4:]
+    host = host.removeprefix("www.")
     if host != "wellfound.com" and not host.endswith(".wellfound.com"):
         return ""
-    match = re.match(r"^/company/([^/]+)(?:/.*)?$", parts.path, flags=re.I)
+    match = re.match(r"^/company/([^/]+)(?:/.*)?$", parts.path, flags=re.IGNORECASE)
     if not match:
         return ""
     slug = match.group(1).strip()
@@ -418,7 +412,7 @@ def parse_employee_size(value: object, *, require_context: bool = False) -> Size
             1900 <= low <= high <= datetime.now().year + 1
             and (
                 require_context
-                or re.search(r"\b(?:founded|established|since|year|est\.)\b", raw, re.I)
+                or re.search(r"\b(?:founded|established|since|year|est\.)\b", raw, re.IGNORECASE)
             )
         ):
             # Page text often contains a founding-year range ("Founded
@@ -556,9 +550,7 @@ def completeness_score(company: Company) -> int:
     present = 0
     for field_name in _QUALITY_FIELDS:
         value = getattr(company, field_name)
-        if field_name == "name":
-            ok = bool(value)
-        elif field_name == "job_urls":
+        if field_name == "name" or field_name == "job_urls":
             ok = bool(value)
         else:
             ok = bool(str(value or "").strip())
@@ -606,11 +598,7 @@ def evaluate_company(company: Company, target_min: int = 1, target_max: int = 10
 
     if not company.name:
         company.validation_status = CompanyStatus.FAILED
-    elif not (company.source_url or company.website or company.wellfound_url):
-        company.validation_status = CompanyStatus.NEEDS_REVIEW
-    elif not company.employee_count:
-        company.validation_status = CompanyStatus.NEEDS_REVIEW
-    elif company.size_status in {SizeStatus.UNKNOWN, SizeStatus.PARTIAL}:
+    elif not (company.source_url or company.website or company.wellfound_url) or not company.employee_count or company.size_status in {SizeStatus.UNKNOWN, SizeStatus.PARTIAL}:
         company.validation_status = CompanyStatus.NEEDS_REVIEW
     else:
         company.validation_status = CompanyStatus.VALIDATED
@@ -672,17 +660,17 @@ def parse_datetime(value: object) -> str:
                 normalized = text.replace("Z", "+00:00")
                 moment = datetime.fromisoformat(normalized)
                 if moment.tzinfo is None:
-                    moment = moment.replace(tzinfo=timezone.utc)
-                return moment.astimezone(timezone.utc).isoformat(timespec="seconds")
+                    moment = moment.replace(tzinfo=UTC)
+                return moment.astimezone(UTC).isoformat(timespec="seconds")
             except ValueError:
                 pass
             for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%b %d, %Y", "%d %b %Y"):
                 try:
-                    moment = datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
+                    moment = datetime.strptime(text, fmt).replace(tzinfo=UTC)
                     return moment.isoformat(timespec="seconds")
                 except ValueError:
                     continue
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def split_text_values(value: object) -> list[str]:

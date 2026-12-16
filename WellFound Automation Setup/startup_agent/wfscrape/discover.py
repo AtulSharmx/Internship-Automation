@@ -117,7 +117,7 @@ class RoleDiscovery:
         size_code: str,
         max_pages_per_role: int = 3,
         max_companies: int = 150,
-        on_card: "callable | None" = None,
+        on_card: callable | None = None,
     ) -> DiscoveryResult:
         """Walk the role pages and collect the unique target-sized companies."""
         result = DiscoveryResult()

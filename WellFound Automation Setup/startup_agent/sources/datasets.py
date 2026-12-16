@@ -54,7 +54,7 @@ _JUNK_SITE_MARKERS = ("example.com", "example.org", "example.net")
 
 def _host(url: str) -> str:
     host = (urlsplit(url).hostname or "").lower().rstrip(".")
-    return host[4:] if host.startswith("www.") else host
+    return host.removeprefix("www.")
 
 
 def _resource_label(value: str) -> str:

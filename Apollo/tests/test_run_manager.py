@@ -1,5 +1,4 @@
 import asyncio
-from pathlib import Path
 
 from apollo_tool.config import Settings
 from apollo_tool.db import Database

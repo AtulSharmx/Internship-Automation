@@ -13,8 +13,8 @@ from app.settings import AppSettings
 
 add_engine_paths()
 
-from app.server import AppContext, build_app  # noqa: E402
-from app.telegram import Notifier, TelegramClient, TelegramError, detect_chat_id  # noqa: E402
+from app.server import AppContext, build_app
+from app.telegram import Notifier, TelegramClient, TelegramError, detect_chat_id
 
 TOKEN = "123456:SECRET-token"
 

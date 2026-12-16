@@ -12,8 +12,9 @@ from app.settings import AppSettings
 
 add_engine_paths()
 
-from app.pipeline import Pipeline, write_email_input  # noqa: E402
-from startup_agent.models import Company  # noqa: E402
+from startup_agent.models import Company
+
+from app.pipeline import Pipeline, write_email_input
 
 
 # --------------------------------------------------------------------- fakes

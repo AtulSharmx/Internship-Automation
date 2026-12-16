@@ -43,17 +43,17 @@ def _url(slug: str) -> str:
 
 # --------------------------------------------------------------------- fakes
 class FakeLocator:
-    def __init__(self, page: "FakePage", ids: list[str], kind: str) -> None:
+    def __init__(self, page: FakePage, ids: list[str], kind: str) -> None:
         self.page, self.ids, self.kind = page, ids, kind
 
     async def count(self) -> int:
         return len(self.ids)
 
     @property
-    def first(self) -> "FakeLocator":
+    def first(self) -> FakeLocator:
         return FakeLocator(self.page, self.ids[:1], self.kind)
 
-    def nth(self, index: int) -> "FakeLocator":
+    def nth(self, index: int) -> FakeLocator:
         return FakeLocator(self.page, [self.ids[index]], self.kind)
 
     async def get_attribute(self, name: str) -> str:

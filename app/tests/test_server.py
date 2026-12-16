@@ -11,8 +11,8 @@ from app.settings import AppSettings, load_settings
 
 add_engine_paths()
 
-from app import server  # noqa: E402
-from app.server import AppContext, build_app  # noqa: E402
+from app import server
+from app.server import AppContext, build_app
 
 TOKEN = "t0ken"
 

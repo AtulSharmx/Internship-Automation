@@ -4,7 +4,8 @@ log in (or clear a verification page) by hand, then check the result."""
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 from urllib.parse import urlparse
 
 log = logging.getLogger(__name__)
@@ -106,7 +107,7 @@ class LoginHelper:
         if browser is not None:
             try:
                 await browser.close()
-            except Exception:  # noqa: BLE001 - the window may already be gone
+            except Exception:  # the window may already be gone
                 log.debug("closing the %s sign-in window failed", site, exc_info=True)
 
     async def close_all(self) -> None:

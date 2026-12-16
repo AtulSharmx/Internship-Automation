@@ -9,9 +9,10 @@ import os
 import re
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -337,7 +338,7 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             # Its window was closed by hand: open Apollo on the same profile instead.
         try:
             await ctx.logins.open(site)
-        except Exception as exc:  # noqa: BLE001 - e.g. no browser installed, profile locked
+        except Exception as exc:  # e.g. no browser installed, profile locked
             raise HTTPException(status_code=409, detail=f"Could not open the browser: {exc}") from exc
         return {"ok": True}
 
@@ -348,7 +349,7 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             signed_in = await ctx.logins.check(site)
         except ValueError as exc:
             raise conflict(exc) from exc
-        except Exception as exc:  # noqa: BLE001 - browser failed to start or a verification page showed
+        except Exception as exc:  # browser failed to start or a verification page showed
             raise HTTPException(status_code=409, detail=f"Could not check the sign-in: {exc}") from exc
         if signed_in:
             write_setup(ctx.paths, **{site: True})

@@ -19,8 +19,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from ..config import Config
 from ..normalize import normalize_url, website_key
@@ -93,7 +93,7 @@ def clean_website(value: str) -> str:
     text = str(value or "").strip()
     if not text:
         return ""
-    if not re.search(r"[a-z0-9-]+\.[a-z]{2,}", text, flags=re.I):
+    if not re.search(r"[a-z0-9-]+\.[a-z]{2,}", text, flags=re.IGNORECASE):
         return ""
     if not text.lower().startswith(("http://", "https://")):
         text = "https://" + text.lstrip("/")
@@ -168,7 +168,7 @@ class ProfileFetcher:
                 viewport={"width": 1440, "height": 900},
                 locale="en-US",
             )
-        except Exception as exc:  # noqa: BLE001 - a locked profile is normal
+        except Exception as exc:  # a locked profile is normal
             await self.close()
             raise BrowserUnavailable(
                 "The browser profile could not be opened. Close any browser "
@@ -190,7 +190,7 @@ class ProfileFetcher:
                 pass
             self._playwright = None
 
-    async def __aenter__(self) -> "ProfileFetcher":
+    async def __aenter__(self) -> ProfileFetcher:
         await self.start()
         return self
 
@@ -272,7 +272,7 @@ class ProfileFetcher:
                 wait_until="domcontentloaded",
                 timeout=max(5_000, int(self.cfg.wfscrape_nav_timeout_ms)),
             )
-        except Exception as exc:  # noqa: BLE001 - the caller retries
+        except Exception as exc:  # the caller retries
             raise BrowserUnavailable(
                 f"{url}: could not open the page ({type(exc).__name__})"
             ) from exc
@@ -295,7 +295,7 @@ class ProfileFetcher:
 
         try:
             markup = await page.content()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise BrowserUnavailable(
                 f"{url}: could not read the page ({type(exc).__name__})"
             ) from exc
@@ -367,7 +367,7 @@ class ProfileFetcher:
                         wait_until="domcontentloaded",
                         timeout=max(5_000, int(self.cfg.wfscrape_nav_timeout_ms)),
                     )
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     raise BrowserUnavailable(
                         f"{url}: could not open the page ({type(exc).__name__})"
                     ) from exc

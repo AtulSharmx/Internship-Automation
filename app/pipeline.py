@@ -11,9 +11,10 @@ import asyncio
 import csv
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from apollo_tool.excel_io import normalize_domain
 from startup_agent.jobs import (
@@ -142,7 +143,7 @@ class Pipeline:
             return
         try:
             await self.notify(kind, self.status())
-        except Exception:  # noqa: BLE001 - a notification must never break a run
+        except Exception:  # a notification must never break a run
             log.warning("notification %r failed", kind, exc_info=True)
 
     # ---------------------------------------------------------- commands
@@ -217,7 +218,7 @@ class Pipeline:
         if task is not None and not task.done():
             try:
                 await asyncio.wait_for(asyncio.shield(task), SHUTDOWN_WAIT_SECONDS)
-            except (asyncio.TimeoutError, Exception):  # noqa: BLE001
+            except (TimeoutError, Exception):  # noqa: BLE001
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
         await self.scan.close()
@@ -258,7 +259,7 @@ class Pipeline:
         except asyncio.CancelledError:
             self._state["stage"] = "stopped"
             raise
-        except Exception as exc:  # noqa: BLE001 - shown to the user, logged in full
+        except Exception as exc:  # shown to the user, logged in full
             log.exception("run failed")
             self._state["stage"] = "error"
             self._state["error"] = f"{type(exc).__name__}: {exc}"

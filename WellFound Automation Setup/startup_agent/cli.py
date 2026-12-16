@@ -199,7 +199,7 @@ async def _cmd_scrape(args: argparse.Namespace) -> int:
     finally:
         store.close()
 
-    print("")
+    print()
     print(summary.one_line())
     if summary.csv_path:
         print(f"CSV: {summary.csv_path}")
@@ -405,11 +405,7 @@ async def _cmd_settings(args: argparse.Namespace) -> int:
                     current[key] = value.lower() in {"1", "true", "yes", "on"}
                 elif key == "delay_seconds":
                     current[key] = float(value)
-                elif key == "max_profiles":
-                    current[key] = int(value)
-                elif key == "max_retries":
-                    current[key] = int(value)
-                elif key == "nav_timeout_ms":
+                elif key == "max_profiles" or key == "max_retries" or key == "nav_timeout_ms":
                     current[key] = int(value)
                 else:
                     print(f"Unknown setting: {key}")

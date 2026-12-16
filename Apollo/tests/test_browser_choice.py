@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import pytest
-
 from apollo_tool import apollo
 from apollo_tool.apollo import ApolloError, _browser_binary
 
@@ -56,7 +55,7 @@ def debug_server():
     import threading
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             self.send_response(200 if self.path == "/json/version" else 404)
             self.end_headers()
             self.wfile.write(b"{}")

@@ -34,9 +34,9 @@ import asyncio
 import logging
 import random
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Awaitable, Callable
 
 from ..config import Config
 from ..models import Company
@@ -242,7 +242,7 @@ def _clean_website(value: str) -> str:
     if not text:
         return ""
     # A button can show a label such as "Visit website" instead of a URL.
-    if not re.search(r"[a-z0-9-]+\.[a-z]{2,}", text, flags=re.I):
+    if not re.search(r"[a-z0-9-]+\.[a-z]{2,}", text, flags=re.IGNORECASE):
         return ""
     if not text.lower().startswith(("http://", "https://")):
         text = "https://" + text.lstrip("/")
@@ -251,8 +251,7 @@ def _clean_website(value: str) -> str:
         return ""
     host = (url.split("//", 1)[-1].split("/", 1)[0] or "").lower()
     host = host.split(":", 1)[0]
-    if host.startswith("www."):
-        host = host[4:]
+    host = host.removeprefix("www.")
     if not host or host in _NON_OFFICIAL_HOSTS:
         return ""
     if any(host.endswith("." + blocked) for blocked in _NON_OFFICIAL_HOSTS):
@@ -331,7 +330,7 @@ class WellfoundBrowserCollector:
                 locale="en-US",
                 **options,
             )
-        except Exception as exc:  # noqa: BLE001 - locked profile is a normal case
+        except Exception as exc:  # locked profile is a normal case
             await self._stop_playwright()
             raise BrowserError(
                 "The browser profile could not be opened. Close any Chrome window "
@@ -356,7 +355,7 @@ class WellfoundBrowserCollector:
             self._context = None
         await self._stop_playwright()
 
-    async def __aenter__(self) -> "WellfoundBrowserCollector":
+    async def __aenter__(self) -> WellfoundBrowserCollector:
         await self.start()
         return self
 
@@ -558,7 +557,7 @@ class WellfoundBrowserCollector:
                 wait_until="domcontentloaded",
                 timeout=self.nav_timeout_ms,
             )
-        except Exception as exc:  # noqa: BLE001 - the manager retries
+        except Exception as exc:  # the manager retries
             raise BrowserError(
                 f"could not open the profile ({type(exc).__name__})"
             ) from exc
@@ -566,7 +565,7 @@ class WellfoundBrowserCollector:
         await self._check_challenge(page)
         try:
             data = await page.evaluate(EXTRACT_PROFILE_JS)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise BrowserError(
                 f"could not read the profile ({type(exc).__name__})"
             ) from exc
@@ -604,8 +603,7 @@ class WellfoundBrowserCollector:
             website = data.website
             if _looks_like_url(name) and website:
                 host = website.split("//", 1)[-1].split("/", 1)[0]
-                if host.startswith("www."):
-                    host = host[4:]
+                host = host.removeprefix("www.")
                 if host:
                     name = host
             size_text = data.size or card.size

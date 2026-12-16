@@ -6,10 +6,11 @@ import copy
 import json
 import sqlite3
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from .models import (
     Company,
@@ -23,7 +24,6 @@ from .models import (
     utcnow,
 )
 from .normalize import completeness_score, identity_keys
-
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -587,7 +587,7 @@ class Store:
                     SizeStatus.UNKNOWN,
                 ),
             ).fetchone()
-            midnight = datetime.now(timezone.utc).replace(
+            midnight = datetime.now(UTC).replace(
                 hour=0, minute=0, second=0, microsecond=0
             )
             today = self.conn.execute(
@@ -1531,7 +1531,7 @@ class Store:
     # Convenience
     # ------------------------------------------------------------------
     def count_since(self, hours: int) -> int:
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=max(0, hours))
+        cutoff = datetime.now(UTC) - timedelta(hours=max(0, hours))
         with self._lock:
             row = self.conn.execute(
                 "SELECT COUNT(*) AS n FROM companies WHERE discovered_at >= ?",

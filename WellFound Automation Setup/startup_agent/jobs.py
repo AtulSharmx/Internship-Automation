@@ -21,9 +21,10 @@ import logging
 import os
 import re
 import secrets
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable
+from datetime import UTC, datetime
+from typing import Any
 
 from .config import Config
 from .models import Company, LeadStatus, WebsiteStatus, iso_now
@@ -93,7 +94,7 @@ class ScanSettings:
     RETRIES_RANGE = (0, 5)
     TIMEOUT_RANGE = (10_000, 180_000)
 
-    def validate(self) -> "ScanSettings":
+    def validate(self) -> ScanSettings:
         """Raise ``ValueError`` for anything out of range."""
         if not isinstance(self.max_profiles, int) or isinstance(self.max_profiles, bool):
             raise ValueError("Maximum profiles per run must be a whole number.")
@@ -146,7 +147,7 @@ class ScanSettings:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> "ScanSettings":
+    def from_dict(cls, data: dict[str, Any] | None) -> ScanSettings:
         data = data or {}
         defaults = cls()
         try:
@@ -176,7 +177,7 @@ class ScanSettings:
         )
 
     @classmethod
-    def load(cls, store: Store, cfg: Config | None = None) -> "ScanSettings":
+    def load(cls, store: Store, cfg: Config | None = None) -> ScanSettings:
         raw = store.get_meta("scan_settings", "")
         if raw:
             try:
@@ -230,7 +231,7 @@ class ScanJob:
     item_counts: dict[str, int] = field(default_factory=dict)
 
     @classmethod
-    def from_row(cls, row: dict[str, Any] | None) -> "ScanJob | None":
+    def from_row(cls, row: dict[str, Any] | None) -> ScanJob | None:
         if not row:
             return None
         try:
@@ -287,7 +288,7 @@ class ScanJob:
 
     def elapsed_seconds(self) -> float:
         start = self.started_at
-        end = self.finished_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
+        end = self.finished_at or datetime.now(UTC).isoformat(timespec="seconds")
         try:
             begin = datetime.fromisoformat(start.replace("Z", "+00:00"))
             finish = datetime.fromisoformat(end.replace("Z", "+00:00"))
@@ -656,7 +657,7 @@ class ScanManager:
             return
         try:
             await self.progress_sink(self.snapshot(job_id))
-        except Exception:  # noqa: BLE001 - progress must never break a run
+        except Exception:  # progress must never break a run
             log.debug("progress sink failed", exc_info=True)
 
     async def _event(self, kind: str, job: dict[str, Any], detail: str) -> None:
@@ -664,7 +665,7 @@ class ScanManager:
             return
         try:
             await self.event_sink(kind, job, detail)
-        except Exception:  # noqa: BLE001 - notifications must never break a run
+        except Exception:  # notifications must never break a run
             log.debug("event sink failed", exc_info=True)
 
     async def _run(self, job_id: str) -> None:
@@ -757,7 +758,7 @@ class ScanManager:
             )
             log.info("scan %s interrupted by shutdown", job_id)
             raise
-        except Exception as exc:  # noqa: BLE001 - the agent must stay alive
+        except Exception as exc:  # the agent must stay alive
             log.exception("scan %s failed unexpectedly", job_id)
             self.store.update_scan_job(
                 job_id,
@@ -772,7 +773,7 @@ class ScanManager:
             if collector is not None:
                 try:
                     await collector.close()
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.debug("closing the collector failed", exc_info=True)
             self._release_browser(job_id)
             self._task = None
@@ -1201,6 +1202,5 @@ def _host_of(url: str) -> str:
     if not url:
         return ""
     host = url.split("//", 1)[-1].split("/", 1)[0].lower()
-    if host.startswith("www."):
-        host = host[4:]
+    host = host.removeprefix("www.")
     return host.split(":", 1)[0]

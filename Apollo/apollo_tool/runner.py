@@ -9,11 +9,11 @@ import re
 import time
 import traceback
 import uuid
-from collections import Counter, deque
+from collections import deque
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from .apollo import (
     ApolloBrowser,
@@ -23,7 +23,7 @@ from .apollo import (
     PeoplePage,
     RevealCaptureError,
 )
-from .config import LEADERSHIP_TITLES, Settings, TALENT_TITLES
+from .config import LEADERSHIP_TITLES, TALENT_TITLES, Settings
 from .db import Database, now_iso
 from .email_check import MXChecker, validate_email
 from .excel_io import InputWorkbook, read_input, write_output
@@ -521,7 +521,7 @@ class RunManager:
                     await self._write_output(output_path)
                     self._sync_summary(summary)
                     raise
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     if not self.browser.is_open:
                         # Every remaining company would fail the same way; they stay unchecked for the next run.
                         raise ApolloError(WINDOW_CLOSED_MESSAGE) from exc
@@ -627,7 +627,7 @@ class RunManager:
         seen: set[str] = set()
         seen_wfid: set[str] = set()
         selected: list[InputRow] = []
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for row in workbook.rows:
             if not row.domain or row.domain in seen:
                 continue

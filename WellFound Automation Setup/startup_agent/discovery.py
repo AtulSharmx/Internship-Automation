@@ -5,15 +5,15 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
 
 from .config import Config
 from .export import ExportResult, ExportService
 from .models import ImportSummary, RunSummary
 from .normalize import evaluate_company
 from .sources.datasets import DatasetSource, build_dataset_sources
-from .sources.files import FileImportError, FileImporter, SUPPORTED_SUFFIXES
+from .sources.files import SUPPORTED_SUFFIXES, FileImporter, FileImportError
 from .sources.web import ComplianceError, SourceError, WebDiscoverySource
 from .store import Store
 
@@ -119,7 +119,7 @@ class DiscoveryService:
                         summary.duplicates += 1
                     else:
                         summary.skipped += 1
-                except Exception as exc:  # noqa: BLE001 - one bad row must not stop the file
+                except Exception as exc:  # one bad row must not stop the file
                     summary.failed += 1
                     if len(summary.errors) < 50:
                         summary.errors.append(f"{company.name or 'row'}: {type(exc).__name__}: {exc}")
@@ -261,7 +261,7 @@ class DiscoveryService:
                     summary.errors.append(f"{url}: {exc}")
                     log.warning("URL failed: %s: %s", url, exc)
                     continue
-                except Exception as exc:  # noqa: BLE001 - keep queue resumable
+                except Exception as exc:  # keep queue resumable
                     self.store.mark_queue(
                         int(row["id"]), "failed", f"{type(exc).__name__}: {exc}", increment=True
                     )
@@ -295,7 +295,7 @@ class DiscoveryService:
                             summary.duplicates += 1
                         else:
                             summary.skipped += 1
-                    except Exception as exc:  # noqa: BLE001 - one record failure
+                    except Exception as exc:  # one record failure
                         summary.failed += 1
                         if len(summary.errors) < 50:
                             summary.errors.append(
@@ -363,7 +363,7 @@ class DiscoveryService:
                     summary.errors.append(f"{source.label}: {exc}")
                     log.warning("dataset %s failed: %s", source.key, exc)
                     continue
-                except Exception as exc:  # noqa: BLE001 - keep the agent alive
+                except Exception as exc:  # keep the agent alive
                     summary.failed += 1
                     summary.errors.append(f"{source.label}: {type(exc).__name__}: {exc}")
                     log.exception("unexpected dataset error")
@@ -390,7 +390,7 @@ class DiscoveryService:
                             summary.duplicates += 1
                         else:
                             summary.skipped += 1
-                    except Exception as exc:  # noqa: BLE001 - one record must not stop the run
+                    except Exception as exc:  # one record must not stop the run
                         summary.failed += 1
                         if len(summary.errors) < 50:
                             summary.errors.append(
@@ -473,7 +473,7 @@ class DiscoveryService:
             summary.finish()
             self.store.record_run(summary)
             return summary
-        except Exception as exc:  # noqa: BLE001 - keep the agent alive
+        except Exception as exc:  # keep the agent alive
             summary.failed = 1
             summary.errors.append(f"{type(exc).__name__}: {exc}")
             log.exception("wellfound browser collection failed")
@@ -505,7 +505,7 @@ class DiscoveryService:
                         summary.duplicates += 1
                     else:
                         summary.skipped += 1
-                except Exception as exc:  # noqa: BLE001 - one record must not stop the run
+                except Exception as exc:  # one record must not stop the run
                     summary.failed += 1
                     if len(summary.errors) < 50:
                         summary.errors.append(

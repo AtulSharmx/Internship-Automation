@@ -16,7 +16,6 @@ import zipfile
 from pathlib import Path
 
 import httpx
-
 from startup_agent.config import Config
 from startup_agent.discovery import DiscoveryService
 from startup_agent.export import (

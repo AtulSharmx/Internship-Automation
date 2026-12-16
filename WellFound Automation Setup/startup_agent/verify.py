@@ -64,7 +64,7 @@ class WebsiteCheck:
 
 def _host_only(value: str) -> str:
     text = (value or "").strip().lower().rstrip(".")
-    return text[4:] if text.startswith("www.") else text
+    return text.removeprefix("www.")
 
 
 def _is_public_ip(value: str) -> bool:
@@ -128,7 +128,7 @@ class WebsiteVerifier:
             infos = await asyncio.wait_for(
                 loop.getaddrinfo(host, 443, type=socket.SOCK_STREAM), timeout=8.0
             )
-        except (OSError, asyncio.TimeoutError):
+        except (TimeoutError, OSError):
             return False, "domain does not resolve"
         addresses = {info[4][0] for info in infos if info[4]}
         if not addresses:
@@ -169,24 +169,23 @@ class WebsiteVerifier:
                 follow_redirects=True,
                 max_redirects=_MAX_REDIRECTS,
                 headers=headers,
-            ) as client:
-                async with client.stream("GET", target) as response:
-                    final_url = normalize_url(str(response.url)) or target
-                    content_type = (response.headers.get("content-type") or "").lower()
-                    chunks: list[bytes] = []
-                    size = 0
-                    async for chunk in response.aiter_bytes():
-                        chunks.append(chunk)
-                        size += len(chunk)
-                        if size >= _MAX_BODY:
-                            break
-                    body = b"".join(chunks)[:_MAX_BODY]
-                    status_code = response.status_code
+            ) as client, client.stream("GET", target) as response:
+                final_url = normalize_url(str(response.url)) or target
+                content_type = (response.headers.get("content-type") or "").lower()
+                chunks: list[bytes] = []
+                size = 0
+                async for chunk in response.aiter_bytes():
+                    chunks.append(chunk)
+                    size += len(chunk)
+                    if size >= _MAX_BODY:
+                        break
+                body = b"".join(chunks)[:_MAX_BODY]
+                status_code = response.status_code
         except httpx.TooManyRedirects:
             return WebsiteCheck(
                 WebsiteStatus.REDIRECTED, reason="too many redirects"
             )
-        except (httpx.TimeoutException, asyncio.TimeoutError):
+        except (TimeoutError, httpx.TimeoutException):
             return WebsiteCheck(
                 WebsiteStatus.UNREACHABLE, reason=f"timed out after {self.timeout:.0f}s"
             )

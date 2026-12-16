@@ -67,7 +67,7 @@ class AppSettings:
         buckets = self._buckets()
         return buckets[0][2], buckets[-1][3]
 
-    def validate(self) -> "AppSettings":
+    def validate(self) -> AppSettings:
         if self.size_from not in _BUCKET_INDEX or self.size_to not in _BUCKET_INDEX:
             raise ValueError("Team size must be one of Wellfound's size options.")
         if _BUCKET_INDEX[self.size_from] > _BUCKET_INDEX[self.size_to]:

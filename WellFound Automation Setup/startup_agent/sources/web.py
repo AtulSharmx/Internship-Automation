@@ -54,7 +54,7 @@ class RobotsDecision:
 
 def _host(url: str) -> str:
     host = (urlsplit(url).hostname or "").lower().rstrip(".")
-    return host[4:] if host.startswith("www.") else host
+    return host.removeprefix("www.")
 
 
 def _safe_display_url(url: str) -> str:

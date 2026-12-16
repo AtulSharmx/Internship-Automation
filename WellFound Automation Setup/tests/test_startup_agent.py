@@ -8,21 +8,19 @@ from __future__ import annotations
 
 import csv
 import json
-import logging
 import os
 import tempfile
 import unittest
 import zipfile
-
-import httpx
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
 from startup_agent.config import Config, ConfigError
 from startup_agent.discovery import DiscoveryService
 from startup_agent.export import EXPORT_COLUMNS
-from startup_agent.models import Company, CompanyStatus, RunSummary, SizeStatus
+from startup_agent.models import Company, CompanyStatus, SizeStatus
 from startup_agent.normalize import (
     canonical_wellfound_url,
     classify_size,
@@ -34,7 +32,7 @@ from startup_agent.normalize import (
     website_key,
 )
 from startup_agent.sources.datasets import DbpediaSource
-from startup_agent.sources.files import FileImportError, FileImporter
+from startup_agent.sources.files import FileImporter, FileImportError
 from startup_agent.sources.web import ComplianceError, WebDiscoverySource
 from startup_agent.sources.wellfound_browser import (
     EXTRACT_PROFILE_JS,
@@ -44,7 +42,6 @@ from startup_agent.sources.wellfound_browser import (
     _looks_like_url,
 )
 from startup_agent.store import Store
-
 
 SPARQL_FIXTURE = {
     "head": {"vars": ["c", "name", "e", "site", "industry", "city", "description"]},
@@ -208,9 +205,8 @@ class ConfigTests(unittest.TestCase):
             os.environ,
             {"STARTUP_ENABLE_URL_DISCOVERY": "true", "STARTUP_ALLOWED_DOMAINS": ""},
             clear=False,
-        ):
-            with self.assertRaises(ConfigError):
-                Config.from_env(require_telegram=False)
+        ), self.assertRaises(ConfigError):
+            Config.from_env(require_telegram=False)
 
 
 class ImportAndStoreTests(unittest.IsolatedAsyncioTestCase):

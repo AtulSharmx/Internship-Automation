@@ -85,7 +85,7 @@ def _path(name: str, default: str) -> Path:
 
 def _size_range(name: str, default: str = "1-10") -> tuple[int, int]:
     raw = _env(name, default).replace("–", "-").replace("—", "-")
-    match = re.fullmatch(r"\s*(\d[\d,]*)\s*(?:-|to|:)\s*(\d[\d,]*)\s*", raw, flags=re.I)
+    match = re.fullmatch(r"\s*(\d[\d,]*)\s*(?:-|to|:)\s*(\d[\d,]*)\s*", raw, flags=re.IGNORECASE)
     if match:
         low = int(match.group(1).replace(",", ""))
         high = int(match.group(2).replace(",", ""))
@@ -118,8 +118,7 @@ def _domain(value: str) -> str:
     if "://" in text:
         text = urlsplit(text).hostname or ""
     text = text.split("/", 1)[0].split(":", 1)[0].strip().rstrip(".")
-    if text.startswith("www."):
-        text = text[4:]
+    text = text.removeprefix("www.")
     if not text or not re.fullmatch(r"[a-z0-9.-]+", text):
         raise ConfigError(f"STARTUP_ALLOWED_DOMAINS contains an invalid domain: {value!r}")
     return text
@@ -142,7 +141,7 @@ def _urls(name: str) -> tuple[str, ...]:
     for chunk in chunks:
         if not chunk:
             continue
-        if not re.match(r"^https?://", chunk, flags=re.I):
+        if not re.match(r"^https?://", chunk, flags=re.IGNORECASE):
             raise ConfigError(f"{name} entries must start with http:// or https://")
         urls.append(chunk)
     return tuple(dict.fromkeys(urls))
@@ -206,7 +205,7 @@ class Config:
     wfscrape_challenge_wait_seconds: int = 30
 
     @classmethod
-    def from_env(cls, *, require_telegram: bool = True) -> "Config":
+    def from_env(cls, *, require_telegram: bool = True) -> Config:
         token = _env("TELEGRAM_BOT_TOKEN")
         chat_id = _env("TELEGRAM_CHAT_ID")
         if require_telegram and (not token or not chat_id):
@@ -333,8 +332,7 @@ class Config:
 
     def domain_allowed(self, host: str) -> bool:
         host = (host or "").lower().rstrip(".")
-        if host.startswith("www."):
-            host = host[4:]
+        host = host.removeprefix("www.")
         if not host:
             return False
         for domain in self.allowed_domains:

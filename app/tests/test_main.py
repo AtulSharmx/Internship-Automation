@@ -67,7 +67,8 @@ def test_settings_saved_reconfigures_engines(tmp_path):
 
 def test_old_screenshots_and_page_dumps_are_removed(tmp_path):
     # Apollo saves a screenshot per revealed email; they hold people's details and must not pile up forever.
-    import os, time
+    import os
+    import time
     old = time.time() - 31 * 86400
     for name in ("revealed_1.png", "challenge_1.html", "app.log.1"):
         (tmp_path / name).write_text("x")

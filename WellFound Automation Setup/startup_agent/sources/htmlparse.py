@@ -7,9 +7,9 @@ company card.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from typing import Iterable
 
 from ..normalize import clean_text
 
@@ -35,8 +35,8 @@ _VOID_TAGS = {
 class Node:
     tag: str
     attrs: dict[str, str] = field(default_factory=dict)
-    children: list["Node | str"] = field(default_factory=list)
-    parent: "Node | None" = None
+    children: list[Node | str] = field(default_factory=list)
+    parent: Node | None = None
 
     def attr(self, name: str, default: str = "") -> str:
         return self.attrs.get(name.lower(), default)
@@ -45,7 +45,7 @@ class Node:
     def classes(self) -> set[str]:
         return set(self.attr("class").split())
 
-    def append(self, child: "Node | str") -> None:
+    def append(self, child: Node | str) -> None:
         if isinstance(child, Node):
             child.parent = self
         self.children.append(child)
@@ -71,7 +71,7 @@ class Node:
         walk(self)
         return clean_text(" ".join(parts), limit)
 
-    def descendants(self, *, limit: int = 20_000) -> Iterable["Node"]:
+    def descendants(self, *, limit: int = 20_000) -> Iterable[Node]:
         count = 0
         stack: list[Node] = [self]
         while stack and count < limit:
@@ -90,7 +90,7 @@ class Node:
         contains: str = "",
         equals: str = "",
         limit: int = 1000,
-    ) -> list["Node"]:
+    ) -> list[Node]:
         result: list[Node] = []
         target_tag = tag.lower() if tag else ""
         for node in self.descendants():
@@ -106,11 +106,11 @@ class Node:
                 break
         return result
 
-    def find(self, tag: str | None = None, **kwargs) -> "Node | None":
+    def find(self, tag: str | None = None, **kwargs) -> Node | None:
         found = self.find_all(tag, limit=1, **kwargs)
         return found[0] if found else None
 
-    def ancestors(self, *, limit: int = 8) -> Iterable["Node"]:
+    def ancestors(self, *, limit: int = 8) -> Iterable[Node]:
         node = self.parent
         count = 0
         while node is not None and count < limit:

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def iso_now() -> str:
@@ -100,7 +100,7 @@ class LeadStatus:
     }
 
 
-def derive_lead_status(company: "Company") -> str:
+def derive_lead_status(company: Company) -> str:
     """Compute the control-panel state from the record's evidence.
 
     Only a confirmed 1-10 size *and* a verified official website is
@@ -356,7 +356,7 @@ class RunSummary:
     errors: list[str] = field(default_factory=list)
     note: str = ""
 
-    def finish(self) -> "RunSummary":
+    def finish(self) -> RunSummary:
         self.finished_at = iso_now()
         return self
 

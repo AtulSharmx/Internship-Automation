@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import httpx
 
@@ -182,7 +183,7 @@ class Notifier:
             except TelegramError as exc:
                 log.warning("Telegram polling failed: %s", exc)
                 await asyncio.sleep(15)
-            except Exception:  # noqa: BLE001 - polling must survive a bad update
+            except Exception:  # polling must survive a bad update
                 log.exception("Telegram update handling failed")
                 await asyncio.sleep(5)
 

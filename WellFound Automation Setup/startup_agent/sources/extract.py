@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 from urllib.parse import urlsplit
 
 from ..models import Company, SizeInfo
@@ -90,8 +91,7 @@ class PageData:
 
 def is_directory_host(host: str) -> bool:
     host = (host or "").lower().rstrip(".")
-    if host.startswith("www."):
-        host = host[4:]
+    host = host.removeprefix("www.")
     return host in SOCIAL_AND_DIRECTORY_HOSTS or any(
         host.endswith("." + item) for item in SOCIAL_AND_DIRECTORY_HOSTS
     )
@@ -231,8 +231,7 @@ def _official_website(obj: dict[str, Any], page: PageData) -> str:
     candidates.extend(_url_values(obj.get("potentialAction")))
     for candidate in candidates:
         host = (urlsplit(candidate).hostname or "").lower().rstrip(".")
-        if host.startswith("www."):
-            host = host[4:]
+        host = host.removeprefix("www.")
         if not host:
             continue
         if host in SOCIAL_AND_DIRECTORY_HOSTS or any(

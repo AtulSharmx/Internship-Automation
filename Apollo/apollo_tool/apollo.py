@@ -45,7 +45,7 @@ CHALLENGE_MARKERS = (
     "just a moment",
 )
 
-EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
+EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.IGNORECASE)
 IGNORE_EMAIL_DOMAINS = {
     "apollo.io",
     "example.com",
@@ -162,7 +162,7 @@ async def _end_stray_browsers(profile_dir: Path) -> None:
 
     try:
         await asyncio.to_thread(run)
-    except Exception:  # noqa: BLE001 - the launch below reports a real failure
+    except Exception:  # the launch below reports a real failure
         log.warning("could not end stray browsers on %s", profile_dir, exc_info=True)
 
 
@@ -229,11 +229,11 @@ def parse_company_facts(text: str) -> CompanyFacts:
     facts = CompanyFacts()
 
     employees = ""
-    match = re.search(r"Number of employees\s*\n\s*([\d,]+)\s*employees?", text, re.I)
+    match = re.search(r"Number of employees\s*\n\s*([\d,]+)\s*employees?", text, re.IGNORECASE)
     if match:
         employees = match.group(1).replace(",", "")
     else:
-        match = re.search(r"([\d,]+)\s+employees", text, re.I)
+        match = re.search(r"([\d,]+)\s+employees", text, re.IGNORECASE)
         if match:
             employees = match.group(1).replace(",", "")
     facts.employees = employees
@@ -268,13 +268,13 @@ def parse_company_facts(text: str) -> CompanyFacts:
         facts.stage = stage
 
     revenue = ""
-    match = re.search(r"(?:Annual revenue|Revenue)\s*\n\s*(\$[^\n]+)", text, re.I)
+    match = re.search(r"(?:Annual revenue|Revenue)\s*\n\s*(\$[^\n]+)", text, re.IGNORECASE)
     if match:
         revenue = match.group(1).strip()
     facts.revenue = revenue
 
     founded = ""
-    match = re.search(r"(?:Founded year|Founding year)\s*\n\s*(\d{4})", text, re.I)
+    match = re.search(r"(?:Founded year|Founding year)\s*\n\s*(\d{4})", text, re.IGNORECASE)
     if match:
         founded = match.group(1)
     facts.founded = founded
@@ -629,7 +629,7 @@ class ApolloBrowser:
             try:
                 await self.page.goto(url, wait_until="domcontentloaded", timeout=90_000)
                 break
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if attempt == 1:
                     raise ApolloError(f"Could not open Apollo page: {exc}") from exc
                 await asyncio.sleep(3)
@@ -794,7 +794,7 @@ class ApolloBrowser:
         return parse_company_facts(body)
 
     def _read_credits(self, body: str) -> int | None:
-        match = re.search(r"(\d{1,6})\s+credits?", body, re.I)
+        match = re.search(r"(\d{1,6})\s+credits?", body, re.IGNORECASE)
         return int(match.group(1)) if match else None
 
     async def _extract_emails(self) -> list[str]:
@@ -967,7 +967,7 @@ class ApolloBrowser:
         body = await self._body()
         credits_before = self._read_credits(body)
 
-        buttons = self.page.get_by_role("button", name=re.compile(r"^\s*Access email\s*$", re.I))
+        buttons = self.page.get_by_role("button", name=re.compile(r"^\s*Access email\s*$", re.IGNORECASE))
         count = await buttons.count()
         if not count:
             screenshot, html_path = await self._dump_error("reveal_no_button")
@@ -1043,7 +1043,7 @@ class ApolloBrowser:
                     clicked = False
                     for label in confirm_labels:
                         confirm = dialog.get_by_role(
-                            "button", name=re.compile(rf"^\s*{re.escape(label)}\s*$", re.I)
+                            "button", name=re.compile(rf"^\s*{re.escape(label)}\s*$", re.IGNORECASE)
                         )
                         if await confirm.count():
                             await confirm.first.click()

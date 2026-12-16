@@ -25,7 +25,7 @@ class AppPaths:
     home: Path
 
     @classmethod
-    def default(cls) -> "AppPaths":
+    def default(cls) -> AppPaths:
         override = os.getenv("STARTUP_FINDER_HOME", "").strip()
         if override:
             return cls(Path(override))

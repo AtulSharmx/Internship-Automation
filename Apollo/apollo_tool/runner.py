@@ -25,6 +25,7 @@ from .apollo import (
     PeoplePage,
     RevealCaptureError,
 )
+from .apollo_api import ApiAccessError, ApolloApi
 from .config import LEADERSHIP_TITLES, TALENT_TITLES, Settings
 from .db import Database, now_iso
 from .email_check import MXChecker
@@ -121,6 +122,13 @@ class RunManager:
         self._dry_results: dict[str, CompanyResult] = {}
 
     # ------------------------------------------------------------------ public
+    def use_engine_for_settings(self) -> None:
+        """Apollo's API when a key is saved, otherwise the browser. Checked at every run start."""
+        if self.settings.api_key and not isinstance(self.browser, ApolloApi):
+            self.browser = ApolloApi(self.settings)
+        elif not self.settings.api_key and isinstance(self.browser, ApolloApi):
+            self.browser = ApolloBrowser(self.settings)
+
     @property
     def running(self) -> bool:
         return bool(self._task and not self._task.done()) or self.state.running
@@ -136,6 +144,7 @@ class RunManager:
             if self.running:
                 raise RunAlreadyActive("A run is already in progress")
             workbook = await asyncio.to_thread(read_input, input_path)
+            self.use_engine_for_settings()
             run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4]
             self._stop = asyncio.Event()
             self._dry_results = {}
@@ -251,10 +260,11 @@ class RunManager:
                 return
 
             self.state.phase = "browser"
-            self.state.status_text = "Opening Chrome"
+            using_api = isinstance(self.browser, ApolloApi)
+            self.state.status_text = "Using Apollo's API" if using_api else "Opening Chrome"
             self.browser.hide_window_preference = hide_browser
             await self.browser.start()
-            self.state.browser_open = True
+            self.state.browser_open = not using_api
             self.state.browser_hidden = self.browser.window_hidden
             await self.browser.ensure_logged_in()
             self.state.login_required = False
@@ -294,7 +304,18 @@ class RunManager:
                     await self._write_output(output_path)
                     self._sync_summary(summary)
                     raise
+                except ApiAccessError:
+                    await self._write_output(output_path)
+                    self._sync_summary(summary)
+                    raise
                 except RevealCaptureError as exc:
+                    if using_api:
+                        # The ledger marked it for review; no page was left in a strange state.
+                        self.state.errors += 1
+                        self.state.last_error = str(exc)
+                        self._log(f"{row.domain}: {exc}")
+                        await self._write_output(output_path)
+                        continue
                     self.state.last_error = str(exc)
                     keep_browser = True
                     stop_reason = str(exc)
@@ -347,6 +368,11 @@ class RunManager:
             self.state.login_required = True
             stop_reason = str(exc)
             self._log("Run stopped: login required")
+        except ApiAccessError as exc:
+            summary.status = "error"
+            self.state.last_error = str(exc)
+            stop_reason = str(exc)
+            self._log("Run stopped: " + str(exc))
         except RevealCaptureError as exc:
             summary.status = "error"
             keep_browser = True
@@ -380,7 +406,8 @@ class RunManager:
                 self._log(f"Could not record run history: {exc}")
             if not keep_browser:
                 await self.browser.close()
-                self._log("Chrome closed after the run")
+                if not isinstance(self.browser, ApolloApi):
+                    self._log("Chrome closed after the run")
             else:
                 # Restore the window on challenge/login/capture failures so the
                 # user can review or solve the screen that stopped the run.
@@ -512,7 +539,9 @@ class RunManager:
             f"collected {len(people)} unique people ({full_count} full names, {masked_count} masked)"
         )
 
-        candidate, candidate_note = select_candidate(people)
+        candidate, candidate_note = select_candidate(
+            people, masked_ok=isinstance(self.browser, ApolloApi)
+        )
         if candidate:
             self.state.current_person = f"{candidate.full_name} — {candidate.title}"
             self._log(f"candidate: {candidate.full_name} | {candidate.title} | {candidate.reason}")

@@ -199,3 +199,104 @@ def test_page_reloading_as_the_box_is_ticked_does_not_drop_the_company(tmp_path)
     manager = _run_one_company(tmp_path, browser)
     assert browser.searched == ["acme.io", "acme.io"]
     assert manager.state.errors == 0
+
+
+def _api_manager(tmp_path, handler, companies=("Acme,acme.io",)):
+    import httpx
+    from apollo_tool.apollo_api import ApolloApi
+
+    csv = tmp_path / "in.csv"
+    csv.write_text("company,website\n" + "\n".join(companies) + "\n", encoding="utf-8")
+    settings = _settings(tmp_path, api_key="test-key")
+    manager = RunManager(settings, Database(tmp_path / "a.db"))
+    manager.browser = ApolloApi(settings, transport=httpx.MockTransport(handler), retry_wait_cap=0)
+
+    async def run():
+        await manager.start(csv, limit=len(companies), dry_run=False, hide_browser=True)
+        await manager._task
+
+    asyncio.run(run())
+    return manager
+
+
+def _apollo_api(status="verified"):
+    import httpx
+
+    calls = []
+
+    def handler(request):
+        path = request.url.path
+        calls.append(path)
+        if path.endswith("/people/match"):
+            return httpx.Response(
+                200,
+                json={
+                    "person": {
+                        "name": "Asha Rao",
+                        "title": "Founder",
+                        "email": "asha.rao@acme.io",
+                        "email_status": status,
+                        "organization": {"estimated_num_employees": 6},
+                    }
+                },
+            )
+        people = [
+            {"id": "p1", "first_name": "Asha", "last_name_obfuscated": "Ra***o",
+             "title": "Founder", "has_email": True},
+            {"id": "p2", "first_name": "Ravi", "last_name_obfuscated": "Ku***r",
+             "title": "Engineer", "has_email": True},
+        ]
+        return httpx.Response(200, json={"people": people, "total_entries": 2})
+
+    return handler, calls
+
+
+def test_api_run_reveals_one_email_and_records_it(tmp_path):
+    handler, calls = _apollo_api()
+    manager = _api_manager(tmp_path, handler)
+    assert manager.state.phase == "done"
+    assert calls.count("/api/v1/people/match") == 1
+    result = manager.db.result_for("acme.io", "")
+    assert result.status == "processed" and result.email == "asha.rao@acme.io"
+    assert manager.state.credits == 1
+
+
+def test_api_run_does_not_charge_a_company_twice(tmp_path):
+    handler, calls = _apollo_api()
+    _api_manager(tmp_path, handler)
+    calls.clear()
+    _api_manager(tmp_path, handler)
+    assert calls == []  # already in the ledger: no search, no credit
+
+
+def test_api_email_that_is_not_verified_goes_to_review_and_the_run_goes_on(tmp_path):
+    handler, calls = _apollo_api(status="unverified")
+    manager = _api_manager(tmp_path, handler, companies=("Acme,acme.io", "Beta,beta.io"))
+    assert manager.db.result_for("acme.io", "").status == "unknown"
+    assert manager.db.result_for("beta.io", "").status == "unknown"  # the second company was tried
+    assert manager.state.phase == "done"
+
+
+def test_bad_api_key_stops_the_run_with_a_plain_message(tmp_path):
+    import httpx
+    from apollo_tool.apollo_api import BAD_KEY_MESSAGE
+
+    manager = _api_manager(
+        tmp_path, lambda request: httpx.Response(401), companies=("Acme,acme.io", "Beta,beta.io")
+    )
+    assert manager.state.phase == "error"
+    assert manager.state.last_error == BAD_KEY_MESSAGE
+    assert manager.db.result_for("acme.io", "") is None
+    assert manager.db.result_for("beta.io", "") is None
+
+
+def test_run_switches_between_api_and_browser_with_the_key(tmp_path):
+    from apollo_tool.apollo import ApolloBrowser
+    from apollo_tool.apollo_api import ApolloApi
+
+    manager = RunManager(_settings(tmp_path, api_key="k"), Database(tmp_path / "a.db"))
+    manager.use_engine_for_settings()
+    assert isinstance(manager.browser, ApolloApi)
+    manager.settings = _settings(tmp_path)
+    manager.use_engine_for_settings()
+    assert isinstance(manager.browser, ApolloBrowser)

@@ -81,15 +81,27 @@ def setup_logging(paths: AppPaths, get_secrets) -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
-def prune_diagnostics(folder: Path, days: int = 30) -> None:
-    """Drop old Apollo screenshots and page dumps; they show people's names and emails."""
+def _remove_older_than(paths: list[Path], days: int) -> None:
     cutoff = time.time() - days * 86400
-    for path in [*folder.glob("*.png"), *folder.glob("*.html")]:
+    for path in paths:
         try:
             if path.stat().st_mtime < cutoff:
                 path.unlink()
         except OSError as exc:
-            log.warning("Could not remove old diagnostic file %s: %s", path.name, exc)
+            log.warning("Could not remove old file %s: %s", path.name, exc)
+
+
+def prune_diagnostics(folder: Path, days: int = 30) -> None:
+    """Drop old Apollo screenshots and page dumps; they show people's names and emails."""
+    _remove_older_than([*folder.glob("*.png"), *folder.glob("*.html")], days)
+
+
+def prune_imports(folder: Path, days: int = 90) -> None:
+    """Drop old per-run email inputs and copies of uploaded lists; a resumed run writes its own."""
+    suffixes = {".csv", ".json", ".xlsx", ".xlsm"}
+    _remove_older_than(
+        [p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in suffixes], days
+    )
 
 
 def build_context(
@@ -218,6 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(paths, lambda: [token, ctx.settings.telegram_token])
     log.info("starting %s (fake engines: %s)", APP_NAME, fake)
     prune_diagnostics(paths.logs)
+    prune_imports(paths.imports)
 
     from .server import build_app
 

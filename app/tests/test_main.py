@@ -79,3 +79,26 @@ def test_old_screenshots_and_page_dumps_are_removed(tmp_path):
     (tmp_path / "revealed_2.png").write_text("x")
     prune_diagnostics(tmp_path, days=30)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["app.log.1", "revealed_2.png"]
+
+
+def test_old_run_inputs_and_uploads_are_removed(tmp_path):
+    # Every run and upload leaves a file in imports/; only old ones go, and nothing else there.
+    import os
+    import time
+
+    from app.main import prune_imports
+
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    old = time.time() - 91 * 86400
+    for path in (
+        tmp_path / "run_1.csv",
+        uploads / "20260101_ab12_list.xlsx",
+        tmp_path / "notes.txt",
+    ):
+        path.write_text("x")
+        os.utime(path, (old, old))
+    (tmp_path / "run_2.csv").write_text("x")
+    prune_imports(tmp_path, days=90)
+    left = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file())
+    assert left == ["notes.txt", "run_2.csv"]

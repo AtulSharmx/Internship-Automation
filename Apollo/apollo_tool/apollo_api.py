@@ -21,6 +21,13 @@ log = logging.getLogger(__name__)
 BASE_URL = "https://api.apollo.io/api/v1"
 PER_PAGE = 30  # the runner stops paging when a page has fewer than 30 people
 RATE_LIMIT_TRIES = 3
+# Work email only: never ask for data that costs extra credits (phones, personal emails, waterfall).
+WORK_EMAIL_ONLY = {
+    "reveal_personal_emails": False,
+    "reveal_phone_number": False,
+    "run_waterfall_email": False,
+    "run_waterfall_phone": False,
+}
 BAD_KEY_MESSAGE = (
     "Apollo did not accept the API key. Check it in Settings (Apollo API key), then start again."
 )
@@ -125,7 +132,7 @@ class ApolloApi:
         self._last_org = {}
         if before_click_cb is not None:
             await before_click_cb(None)  # recorded before the call that can spend a credit
-        data = await self._post("/people/match", {"id": person_id})
+        data = await self._post("/people/match", {"id": person_id, **WORK_EMAIL_ONLY})
         person = data.get("person") or {}
         self._last_org = person.get("organization") or {}
         email = (person.get("email") or "").strip()

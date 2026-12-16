@@ -148,3 +148,47 @@ def test_rate_limit_that_never_clears_stops(tmp_path):
 
 def test_key_is_not_in_the_settings_repr(tmp_path):
     assert KEY not in repr(Settings(root=tmp_path, api_key=KEY))
+
+
+def test_each_call_sends_exactly_these_fields_and_only_asks_for_the_work_email(tmp_path):
+    sent = []
+
+    def handler(request):
+        sent.append((request.url.path, dict(request.url.params), json.loads(request.content)))
+        if request.url.path.endswith("/people/match"):
+            return _match_reply()
+        return _search_reply([FOUNDER])
+
+    api = _api(tmp_path, handler)
+    asyncio.run(api.search_people("acme.test", 1))
+    asyncio.run(api.search_titles("acme.test", ["CEO"]))
+    asyncio.run(api.reveal_email("api:p1", "acme.test"))
+    assert sent == [
+        (
+            "/api/v1/mixed_people/api_search",
+            {},
+            {"q_organization_domains_list": ["acme.test"], "page": 1, "per_page": 30},
+        ),
+        (
+            "/api/v1/mixed_people/api_search",
+            {},
+            {
+                "q_organization_domains_list": ["acme.test"],
+                "page": 1,
+                "per_page": 30,
+                "person_titles": ["CEO"],
+            },
+        ),
+        (
+            "/api/v1/people/match",
+            {},
+            {
+                "id": "p1",
+                # Defaults are already false; sent anyway so no extra-credit data is ever asked for.
+                "reveal_personal_emails": False,
+                "reveal_phone_number": False,
+                "run_waterfall_email": False,
+                "run_waterfall_phone": False,
+            },
+        ),
+    ]

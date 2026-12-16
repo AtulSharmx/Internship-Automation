@@ -1088,7 +1088,7 @@ class Store:
             self.conn.execute(f"UPDATE scan_jobs SET {assignments} WHERE job_id = ?", params)
 
     def bump_scan_job(self, job_id: str, **increments: int) -> None:
-        values = {
+        values: dict[str, int | str] = {
             key: int(value)
             for key, value in increments.items()
             if key in self._JOB_BUMP_FIELDS and int(value)

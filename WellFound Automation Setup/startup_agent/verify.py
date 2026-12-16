@@ -125,7 +125,7 @@ class WebsiteVerifier:
             )
         except TimeoutError, OSError:
             return False, "domain does not resolve"
-        addresses = {info[4][0] for info in infos if info[4]}
+        addresses = {str(info[4][0]) for info in infos if info[4]}
         if not addresses:
             return False, "domain does not resolve"
         if any(not _is_public_ip(address) for address in addresses):

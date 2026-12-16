@@ -47,8 +47,9 @@ def _company(i: int):
 def _write_xlsx(path: Path, rows: list[list[str]]) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     book = Workbook()
+    sheet = book.worksheets[0]
     for row in rows:
-        book.active.append(row)
+        sheet.append(row)
     book.save(path)
     return path
 
@@ -92,7 +93,7 @@ class DevScan:
         }
         return self.get_job("S-0")
 
-    async def start(self, mode, settings=None, **_):
+    async def start(self, mode, settings, **_):
         job_id = f"S-{len(self.jobs) + 1}"
         self.jobs[job_id] = {
             "job_id": job_id,

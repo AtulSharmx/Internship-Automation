@@ -8,6 +8,7 @@ a small Telegram control panel.
 
 from __future__ import annotations
 
+import io
 import sys
 
 __version__ = "1.0.0"
@@ -20,9 +21,9 @@ def configure_console() -> None:
     ``None``; that is not an error, the agent simply logs to its log file.
     """
     for stream in (sys.stdout, sys.stderr):
-        if stream is None:
+        if not isinstance(stream, io.TextIOWrapper):
             continue
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
-        except AttributeError, ValueError:
+        except ValueError:
             pass

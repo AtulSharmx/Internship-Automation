@@ -95,10 +95,14 @@ class FakeLedger:
 
 
 @pytest.fixture
-def ctx(tmp_path):
+def saved():
+    return []
+
+
+@pytest.fixture
+def ctx(tmp_path, saved):
     paths = AppPaths.default()
     paths.ensure()
-    saved = []
     c = AppContext(
         paths=paths,
         pipeline=FakePipeline(),
@@ -111,7 +115,6 @@ def ctx(tmp_path):
         settings=AppSettings(exports_dir=str(tmp_path / "out")),
         on_settings_saved=saved.append,
     )
-    c.saved = saved
     return c
 
 
@@ -171,11 +174,11 @@ def test_settings_get_hides_token(client, ctx):
     assert data["telegram_token"] == "set"
 
 
-def test_settings_put_saves_and_applies(client, ctx):
+def test_settings_put_saves_and_applies(client, ctx, saved):
     response = client.put("/api/settings", json={"new_per_run": 40, "telegram_token": ""})
     assert response.status_code == 200
     assert load_settings(ctx.paths).new_per_run == 40
-    assert ctx.saved[-1].new_per_run == 40
+    assert saved[-1].new_per_run == 40
 
 
 def test_settings_put_keeps_token_when_placeholder_sent(client, ctx):

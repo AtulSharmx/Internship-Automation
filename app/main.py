@@ -111,6 +111,10 @@ def build_context(
         emails = fakes.DevEmails(Path(settings.exports_dir), fake_speed)
         discovery = fakes.DevDiscovery(store, Path(settings.exports_dir))
         ledger, logins = fakes.DevLedger(), fakes.DevLogins()
+
+        def reconfigure(new: AppSettings) -> None:
+            emails.settings.exports_dir = discovery.exporter.cfg.export_dir = Path(new.exports_dir)
+
     else:
         from apollo_tool.apollo import ApolloBrowser
         from apollo_tool.db import Database
@@ -136,6 +140,12 @@ def build_context(
             lambda: ApolloBrowser(emails.settings, hide_window_preference=False),
         )
 
+        def reconfigure(new: AppSettings) -> None:
+            cfg = wellfound_config(paths, new)
+            cfg.ensure_dirs()
+            scan.cfg = discovery.cfg = discovery.exporter.cfg = cfg
+            emails.settings = emails.browser.settings = apollo_settings(paths, new)
+
     runlog = RunLog(paths.runs_file)
     runlog.close_stale()  # only one copy runs, so nothing is running yet
     pipeline = Pipeline(
@@ -156,13 +166,7 @@ def build_context(
     def apply(new: AppSettings) -> None:
         holder["settings"] = new
         set_apollo_env(paths, new)
-        if fake:
-            emails.settings.exports_dir = discovery.exporter.cfg.export_dir = Path(new.exports_dir)
-            return
-        cfg = wellfound_config(paths, new)
-        cfg.ensure_dirs()
-        scan.cfg = discovery.cfg = discovery.exporter.cfg = cfg
-        emails.settings = emails.browser.settings = apollo_settings(paths, new)
+        reconfigure(new)
 
     ctx = AppContext(
         paths=paths,
@@ -271,6 +275,8 @@ def main(argv: list[str] | None = None) -> int:
         background_color="#F2F4F1",
         text_select=True,
     )
+    if window is None:
+        raise RuntimeError("pywebview could not create the app window")
     allow_close = threading.Event()
 
     def on_closing():

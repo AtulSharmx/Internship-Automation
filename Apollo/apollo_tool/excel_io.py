@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import Cell
 from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -1002,7 +1003,7 @@ def write_output(
         index.setdefault(key, i)
 
     wb = Workbook()
-    ws = wb.active
+    ws = wb.worksheets[0]
     ws.title = _safe_sheet_title(input_wb.sheet_name)
     ws.append(headers)
 
@@ -1068,15 +1069,17 @@ def write_output(
             source_cell.font = Font(name="Calibri", size=11, bold=True, color="8A5A00")
 
         email_cell = ws.cell(row=row_idx, column=index["email"] + 1)
-        if email_cell.value:
+        if isinstance(email_cell, Cell) and email_cell.value:
             email_cell.hyperlink = f"mailto:{email_cell.value}"
             email_cell.font = LINK_FONT
 
         url_header = "wellfound_profile_url"
         if url_header in index:
             url_cell = ws.cell(row=row_idx, column=index[url_header] + 1)
-            if isinstance(url_cell.value, str) and url_cell.value.startswith(
-                ("http://", "https://")
+            if (
+                isinstance(url_cell, Cell)
+                and isinstance(url_cell.value, str)
+                and url_cell.value.startswith(("http://", "https://"))
             ):
                 url_cell.hyperlink = url_cell.value
                 url_cell.font = LINK_FONT

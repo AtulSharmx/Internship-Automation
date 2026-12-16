@@ -339,7 +339,7 @@ class ApolloBrowser:
         self.window_hidden = False
         self._cdp = None
         self._window_id: int | None = None
-        self._normal_bounds: dict[str, object] | None = None
+        self._normal_bounds: dict[str, int | str] | None = None
 
     @property
     def is_open(self) -> bool:
@@ -610,6 +610,7 @@ class ApolloBrowser:
         return False
 
     async def _check_challenge(self) -> None:
+        assert self.page is not None
         body = (await self._body()).lower()
         if _plan_wall(self.page.url, body):
             path = await self._screenshot("plan")

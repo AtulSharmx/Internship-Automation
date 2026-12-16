@@ -323,7 +323,9 @@ class Pipeline:
     async def _wait_scan(self) -> None:
         while True:
             job = self.scan.get_job(self._scan_job_id)
-            status = job.status if job is not None else JOB_FAILED
+            if job is None:
+                raise self._halt("error", "The Wellfound scan failed.")
+            status = job.status
             if status == JOB_COMPLETED:
                 return
             if status == JOB_PAUSED:
@@ -338,9 +340,7 @@ class Pipeline:
             elif status in (JOB_STOPPED, JOB_INTERRUPTED):
                 raise self._halt("stopped")
             elif status == JOB_FAILED:
-                raise self._halt(
-                    "error", (job.error if job is not None else "") or "The Wellfound scan failed."
-                )
+                raise self._halt("error", job.error or "The Wellfound scan failed.")
             elif self.scan.snapshot(self._scan_job_id).get("discovered"):
                 self._state["stage"] = "websites"
             await asyncio.sleep(self.poll)

@@ -92,7 +92,7 @@ REPORT_HEADERS = {
     "website_evidence": "Source of Website Evidence",
     "lead_status": "Processing Status",
 }
-REPORT_WIDTHS = {
+REPORT_WIDTHS: dict[str, float] = {
     "name": 34,
     "website": 34,
     "employee_range": 16,
@@ -141,7 +141,7 @@ RUN_HEADERS = {
     "new_verified": "New verified leads",
     "note": "Note",
 }
-RUN_WIDTHS = {
+RUN_WIDTHS: dict[str, float] = {
     "job_id": 26,
     "started_at": 22,
     "finished_at": 22,

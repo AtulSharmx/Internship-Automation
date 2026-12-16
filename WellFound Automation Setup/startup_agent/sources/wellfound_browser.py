@@ -37,12 +37,15 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from ..config import Config
 from ..models import Company
 from ..normalize import canonical_wellfound_url, clean_text, name_key, normalize_url
 from .extract import SOCIAL_AND_DIRECTORY_HOSTS
+
+if TYPE_CHECKING:
+    from playwright.async_api import Page
 
 log = logging.getLogger("startup_agent.wellfound_browser")
 
@@ -323,13 +326,12 @@ class WellfoundBrowserCollector:
         self._playwright = await async_playwright().start()
         self.profile_dir.mkdir(parents=True, exist_ok=True)
         try:
-            options = {"channel": self.channel} if self.channel else {}
             self._context = await self._playwright.chromium.launch_persistent_context(
                 user_data_dir=str(self.profile_dir),
+                channel=self.channel or None,
                 headless=self.headless,
                 viewport={"width": 1440, "height": 900},
                 locale="en-US",
-                **options,
             )
         except Exception as exc:  # locked profile is a normal case
             await self._stop_playwright()
@@ -379,7 +381,7 @@ class WellfoundBrowserCollector:
             except Exception as exc:  # noqa: BLE001 - progress must not break a run
                 log.debug("_report: best-effort step failed: %r", exc)
 
-    async def _page(self):
+    async def _page(self) -> Page:
         if self._context is None:
             raise BrowserError("the browser is not running")
         pages = self._context.pages
@@ -463,7 +465,7 @@ class WellfoundBrowserCollector:
     # ------------------------------------------------------------------
     # discovery
     # ------------------------------------------------------------------
-    async def _open_search(self) -> object:
+    async def _open_search(self) -> Page:
         page = await self._page()
         await page.goto(
             WELLFOUND_SEARCH_URL,

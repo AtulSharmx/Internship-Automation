@@ -188,3 +188,15 @@ def test_reenrich_saved_result_uses_stored_reveal_without_credits():
     assert result.pattern == "lfirst"
     assert "re-enriched 2" in result.notes
     assert result.credit_spent == 1
+
+
+def test_api_people_are_masked_but_can_still_be_chosen():
+    # The API search hides last names; the reveal brings the full one, so masking does not block.
+    people = [
+        Person("p1", "Ravi Ku***r", "Ravi Ku***r", True, "Engineer", reason="api-has-email"),
+        Person("p2", "Asha Ra***o", "Asha Ra***o", True, "Founder", reason="api-has-email"),
+        Person("p3", "Neha Si***h", "Neha Si***h", True, "CEO", reason="unavailable"),
+    ]
+    assert select_candidate(people)[0] is None  # the browser rule is unchanged
+    chosen, _note = select_candidate(people, masked_ok=True)
+    assert chosen is not None and chosen.person_key == "p2"

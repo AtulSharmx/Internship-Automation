@@ -60,8 +60,11 @@ def dedupe_people(people: list[Person]) -> list[Person]:
     return result
 
 
-def select_candidate(people: list[Person]) -> tuple[Person | None, str]:
-    """Choose the best available candidate, preferring verified + full name."""
+def select_candidate(people: list[Person], masked_ok: bool = False) -> tuple[Person | None, str]:
+    """Choose the best available candidate, preferring verified + full name.
+
+    masked_ok: the API search hides every last name but its reveal returns the full one.
+    """
     # Person.reason carries the data-tour-id from Apollo. Treat unavailable as no email.
     available = [
         p
@@ -77,7 +80,11 @@ def select_candidate(people: list[Person]) -> tuple[Person | None, str]:
     notes: list[str] = []
     for tier in tiers:
         same_tier = [p for p in available if p.tier == tier]
-        full = [p for p in same_tier if not p.masked and split_full_name(p.full_name).usable]
+        full = [
+            p
+            for p in same_tier
+            if masked_ok or (not p.masked and split_full_name(p.full_name).usable)
+        ]
         if not full:
             notes.append(f"tier {tier} candidates were masked")
             continue

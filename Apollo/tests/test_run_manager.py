@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 from apollo_tool.config import Settings
 from apollo_tool.db import Database
@@ -310,3 +311,78 @@ def test_run_switches_between_api_and_browser_with_the_key(tmp_path):
     manager.settings = _settings(tmp_path)
     manager.use_engine_for_settings()
     assert isinstance(manager.browser, ApolloBrowser)
+
+
+def _per_domain_api(with_people):
+    """Companies in with_people have a founder with an email; the rest have nobody in Apollo."""
+    import httpx
+
+    matches = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        if request.url.path.endswith("/people/match"):
+            matches.append(body["id"])
+            domain = body["id"].split("@", 1)[1]
+            return httpx.Response(
+                200,
+                json={
+                    "person": {
+                        "name": "Asha Rao",
+                        "title": "Founder",
+                        "email": f"asha@{domain}",
+                        "email_status": "verified",
+                    }
+                },
+            )
+        domain = body["q_organization_domains_list"][0]
+        people = []
+        if domain in with_people:
+            people = [
+                {
+                    "id": f"p@{domain}",
+                    "first_name": "Asha",
+                    "last_name_obfuscated": "Ra***o",
+                    "title": "Founder",
+                    "has_email": True,
+                }
+            ]
+        return httpx.Response(200, json={"people": people, "total_entries": len(people)})
+
+    return handler, matches
+
+
+def _run_with_cap(tmp_path, handler, domains, cap):
+    import httpx
+    from apollo_tool.apollo_api import ApolloApi
+
+    csv = tmp_path / "in.csv"
+    csv.write_text("company,website\n" + "".join(f"{d},{d}\n" for d in domains), encoding="utf-8")
+    settings = _settings(tmp_path, api_key="test-key")
+    manager = RunManager(settings, Database(tmp_path / "a.db"))
+    manager.browser = ApolloApi(settings, transport=httpx.MockTransport(handler), retry_wait_cap=0)
+
+    async def run():
+        await manager.start(csv, limit=cap, dry_run=False, hide_browser=True)
+        await manager._task
+
+    asyncio.run(run())
+    return manager
+
+
+def test_companies_without_apollo_data_do_not_use_up_the_credit_limit(tmp_path):
+    domains = ["a.io", "b.io", "c.io", "d.io"]
+    handler, matches = _per_domain_api(with_people={"c.io", "d.io"})
+    manager = _run_with_cap(tmp_path, handler, domains, cap=2)
+    assert matches == ["p@c.io", "p@d.io"]  # a.io and b.io had nobody, so the run went on
+    assert manager.state.credits == 2
+    assert manager.state.phase == "done"
+
+
+def test_run_stops_once_the_credit_limit_is_spent(tmp_path):
+    domains = ["a.io", "b.io", "c.io"]
+    handler, matches = _per_domain_api(with_people=set(domains))
+    manager = _run_with_cap(tmp_path, handler, domains, cap=2)
+    assert matches == ["p@a.io", "p@b.io"]
+    assert manager.state.credits == 2
+    assert manager.db.result_for("c.io", "") is None  # left for the next run

@@ -244,7 +244,10 @@ class RunManager:
 
         try:
             self.db.record_run_start(summary)
-            selected = self._select_work(workbook, limit)
+            # A live run keeps going past companies with nobody to reveal; the credit check
+            # in the loop is what caps it. A dry run spends nothing, so it caps companies.
+            capped = limit if dry_run or limit <= 0 else len(workbook.rows)
+            selected = self._select_work(workbook, capped)
             self.state.planned = len(selected)
             self._log(
                 f"{len(workbook.rows)} rows / {self.state.unique_companies} unique companies; "
@@ -271,6 +274,9 @@ class RunManager:
 
             for index, row in enumerate(selected, start=1):
                 self._check_stop()
+                if not dry_run and self.state.credits >= limit:
+                    self._log("Credit limit reached; the rest are left for the next run")
+                    break
                 self.state.current_company = row.company_name or row.domain
                 self.state.current_domain = row.domain
                 self.state.current_person = ""

@@ -147,7 +147,7 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
         async def open_search():
             return page
 
-        collector._open_search = open_search  # type: ignore[method-assign]
+        collector._open_search = open_search  # type: ignore[method-assign]  # a test double replaces the real one
         known = {_url("alpha"), _url("beta")}
         cards = await collector.discover_profiles(3, skip=lambda url: url in known)
         self.assertEqual(
@@ -203,11 +203,11 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
         import playwright.async_api as api
 
         original = api.async_playwright
-        api.async_playwright = lambda: Starter()  # type: ignore[assignment]
+        api.async_playwright = lambda: Starter()  # type: ignore[assignment]  # a test double replaces the real one
         try:
             await _collector(self.cfg, channel="msedge").start()
         finally:
-            api.async_playwright = original  # type: ignore[assignment]
+            api.async_playwright = original  # type: ignore[assignment]  # puts the real one back
         self.assertEqual(seen["channel"], "msedge")
 
     def test_default_collector_follows_config(self) -> None:
@@ -286,7 +286,7 @@ class PlanTests(unittest.IsolatedAsyncioTestCase):
             self.cfg,
             self.store,
             collector_factory=lambda _settings: SkippingCollector(self.slugs),
-            verifier=AlwaysVerified(),  # type: ignore[arg-type]
+            verifier=AlwaysVerified(),  # type: ignore[arg-type]  # a test double stands in for the real verifier
         )
 
     async def asyncTearDown(self) -> None:

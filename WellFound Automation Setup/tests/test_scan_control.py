@@ -181,7 +181,7 @@ class ScanManagerTestCase(unittest.IsolatedAsyncioTestCase):
             self.cfg,
             self.store,
             collector_factory=self._make_collector,
-            verifier=self.verifier,  # type: ignore[arg-type]
+            verifier=self.verifier,  # type: ignore[arg-type]  # a test double stands in for the real verifier
         )
 
     def _make_collector(self, settings: ScanSettings) -> FakeCollector:
@@ -438,7 +438,7 @@ class JobLifecycleTests(ScanManagerTestCase):
             self.cfg,
             self.store,
             collector_factory=self._make_collector,
-            verifier=self.verifier,  # type: ignore[arg-type]
+            verifier=self.verifier,  # type: ignore[arg-type]  # a test double stands in for the real verifier
         )
         recovered = second.recover()
         self.assertIsNotNone(recovered)
@@ -546,7 +546,7 @@ class JobLifecycleTests(ScanManagerTestCase):
         self.cards = [card]
         self.profiles = {card.profile_url: _profile("Alpha", website="https://alpha.test")}
         self.verifier = FakeVerifier(WebsiteStatus.UNREACHABLE)
-        self.jobs.verifier = self.verifier  # type: ignore[assignment]
+        self.jobs.verifier = self.verifier  # type: ignore[assignment]  # a test double replaces the real one
         first = await self.jobs.start(MODE_NEW, max_profiles=5)
         snapshot = await self.wait_for_status(first.job_id, {JOB_COMPLETED})
         self.assertEqual(snapshot["incomplete"], 1)
@@ -554,7 +554,7 @@ class JobLifecycleTests(ScanManagerTestCase):
 
         # The site comes back: the retry recovers the lead.
         self.verifier = FakeVerifier(WebsiteStatus.VERIFIED)
-        self.jobs.verifier = self.verifier  # type: ignore[assignment]
+        self.jobs.verifier = self.verifier  # type: ignore[assignment]  # a test double replaces the real one
         self.collector = None
         retry = await self.jobs.start(MODE_RETRY, max_profiles=10)
         snapshot = await self.wait_for_status(retry.job_id, {JOB_COMPLETED})

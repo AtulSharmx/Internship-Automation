@@ -71,6 +71,8 @@ class Settings:
     # How long a run waits for the user to tick Apollo's "Verify you are human" box before it stops.
     challenge_wait_seconds: int = 900
     challenge_poll_seconds: float = 2.0
+    # Apollo's official API key. Set: the email step uses the API, not the browser.
+    api_key: str = field(default="", repr=False)
 
     def ensure_dirs(self) -> None:
         for folder in (

@@ -2,20 +2,31 @@
 
 # Startup Finder
 
-**Find small startups on Wellfound, check their websites, and collect contact emails in Excel.**
+**Find small startups on Wellfound, verify their websites, and collect contact emails in Excel.**
 
 [![Latest release](https://img.shields.io/github/v/release/AtulSharmx/Internship-Automation?style=flat&color=287C78&label=release)](https://github.com/AtulSharmx/Internship-Automation/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-287C78?style=flat)](LICENSE)
 
-[Demo](#demo) · [Quick Start](#quick-start) · [Screenshots](#screenshots) · [How to Use](#how-to-use) · [Troubleshooting](#troubleshooting) · [License](#license)
+[Video Guide](#video-guide) · [Quick Start](#quick-start) · [What It Does](#what-it-does) · [Screenshots](#screenshots) · [How to Use](#how-to-use) · [Troubleshooting](#troubleshooting) · [License](#license)
 
 </div>
 
 ---
 
-## Demo
+## Video Guide
 
-A 69.7-second walkthrough of Startup Finder — pick how many startups to find, watch Wellfound discovery and website checks, run Apollo email lookup, and open the finished Excel file.
+Watch the complete first-time setup and end-to-end walkthrough on YouTube — from launching `StartupFinder.exe` and signing in to Wellfound and Apollo, to running discovery and opening your Excel results.
+
+<div align="center">
+
+[![Watch Full Setup Guide of Startup Finder on YouTube](https://i.ytimg.com/vi/0XhoUK0yf1I/maxresdefault.jpg)](https://youtu.be/0XhoUK0yf1I)
+
+**[Watch Full Setup Guide on YouTube (FULL SETUP GUIDE OF INTERNSHIP AUTOMATION)](https://youtu.be/0XhoUK0yf1I)**
+
+</div>
+
+<details>
+<summary>Repository demo clip (69.7s MP4, 2.5 MB)</summary>
 
 <div align="center">
 
@@ -27,7 +38,9 @@ A 69.7-second walkthrough of Startup Finder — pick how many startups to find, 
 
 </div>
 
-> GitHub does not play repository `.mp4` files inline. Click the thumbnail or **Watch product walkthrough** above to open the video.
+> GitHub does not play repository `.mp4` files inline. Click the thumbnail or **Watch product walkthrough** above to open the video file.
+
+</details>
 
 ---
 

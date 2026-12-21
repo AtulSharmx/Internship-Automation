@@ -1,4 +1,4 @@
 """Startup Finder: one desktop app that finds small startups and their emails."""
 
 APP_NAME = "Startup Finder"
-__version__ = "1.2.0"
+__version__ = "1.3.0"

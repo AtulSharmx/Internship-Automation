@@ -80,7 +80,18 @@ class FakeStore:
                 discovered_at="2026-12-15T10:00:00",
                 wellfound_url="https://wellfound.com/company/alpha",
                 source_id="alpha",
-            )
+                source_name="",
+            ),
+            SimpleNamespace(
+                name="Beta",
+                website="https://beta.dev",
+                employee_count="",
+                website_status="verified",
+                discovered_at="2026-12-16T10:00:00",
+                wellfound_url="",
+                source_id="hn-beta.dev",
+                source_name="hacker news",
+            ),
         ]
 
 
@@ -209,6 +220,11 @@ def test_startups_limit_capped_at_200(client, ctx):
     assert ctx.store.calls[-1] == (200, 0, "alp")
     assert data["items"][0]["email_status"] == "processed"
     assert data["items"][0]["name"] == "Alpha"
+
+
+def test_startups_say_where_each_one_came_from(client):
+    items = client.get("/api/startups").json()["items"]
+    assert [i["source"] for i in items] == ["Wellfound", "Hacker News"]
 
 
 def test_open_outside_exports_is_400(client, ctx, tmp_path, monkeypatch):

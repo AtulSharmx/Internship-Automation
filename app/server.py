@@ -337,6 +337,11 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
                     "email_status": ledger_row["status"] if ledger_row else "",
                     "found": (c.discovered_at or "")[:10],
                     "wellfound_url": c.wellfound_url,
+                    "source": "Hacker News"
+                    if c.source_name == "hacker news"
+                    else "Wellfound"
+                    if c.wellfound_url
+                    else "Your list",
                 }
             )
         return {"items": items, "offset": offset, "limit": limit}

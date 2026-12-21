@@ -306,12 +306,43 @@ function renderMeter(s) {
     li.style.setProperty("--progress", String(stageProgress(name, s)));
     $(".stage-detail", li).replaceChildren(stageDetail(name, states[name], s));
   }
-  const now = new Date();
-  $("#pm-date").textContent = `${now.getDate()} ${now.toLocaleString("en-GB", { month: "short" })}`;
+  meter.hidden = mode === "idle";
+  const started = runStart(s.run_id);
+  $("#meter-title").textContent = s.running
+    ? (state.capCredits ? `Finding ${plural(state.capCredits, "email", "emails")}` : "Finding new startups")
+    : "Last run";
+  $("#pm-date").textContent = started ? `${started.getDate()} ${started.toLocaleString("en-GB", { month: "short" })}, ${started.toTimeString().slice(0, 5)}` : "";
+  $("#pm-elapsed").textContent = s.running && started ? `Running for ${duration(Date.now() - started)}` : "";
   setPill($("#pm-state"), s.needs_attention ? "needs" : mode);
-  const used = (s.emails || {}).credits || 0;
+  const scan = s.scan || {};
+  const em = s.emails || {};
+  $("#t-found").textContent = fmt(scan.discovered || 0);
+  $("#t-checked").textContent = fmt(scan.inspected || 0);
+  $("#t-emails").textContent = fmt(em.verified || 0);
+  const used = em.credits || 0;
   $("#reg-used").textContent = fmt(used);
   $("#reg-cap").textContent = fmt(Math.max(state.capCredits, used));
+}
+
+// run_id is the local start time, "YYYYMMDD-HHMMSS".
+function runStart(runId) {
+  const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(runId || "");
+  return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+}
+function duration(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  return h ? `${h}h ${m}m` : m ? `${m}m ${String(sec).padStart(2, "0")}s` : `${sec}s`;
+}
+
+function renderRail(s) {
+  const box = $("#rail-status");
+  const started = runStart(s.run_id);
+  box.dataset.state = s.needs_attention ? "needs" : s.running ? "running" : "idle";
+  $("#rail-status-title").textContent = s.needs_attention ? "Run needs you" : s.running ? "Run in progress" : "No active run";
+  $("#rail-status-sub").textContent = s.running && started ? duration(Date.now() - started) : "Ready to start";
 }
 
 function renderAttention(s) {
@@ -377,9 +408,12 @@ function renderResult(s) {
 
 function renderControls(s) {
   $("#run-controls").hidden = !s.running;
+  $("#run-stop").hidden = !s.running;
+  $("#run-form").hidden = s.running;
+  $("#flow").hidden = s.running || runMode(s) !== "idle";
   $("#run-start").disabled = s.running;
   $("#file-start").disabled = s.running;
-  $("#resume-banner").hidden = s.running || !s.resumable_scan_id;
+  $("#resume-banner").hidden = s.running || !s.resumable_scan_id || state.resumeDismissed === s.resumable_scan_id;
   if (!s.running) return;
   const em = s.emails || {};
   const scan = s.scan || {};
@@ -435,6 +469,7 @@ function render(s) {
   renderAttention(s);
   renderResult(s);
   renderControls(s);
+  renderRail(s);
   renderLog();
 }
 
@@ -526,6 +561,10 @@ $("#run-stop").addEventListener("click", (ev) => busy(ev.currentTarget, async ()
   } catch (err) { toast(err.message, "error"); }
 }));
 
+$("#resume-dismiss").addEventListener("click", () => {
+  state.resumeDismissed = state.status.resumable_scan_id;
+  $("#resume-banner").hidden = true;
+});
 $("#resume-btn").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try {
     await api("POST", "/api/resume");
@@ -602,6 +641,12 @@ function webUrl(value) {
   }
 }
 
+// Grey placeholder rows while a table loads for the first time.
+function skeleton(body, cols) {
+  body.replaceChildren(...Array.from({ length: 5 }, () =>
+    el("tr", { className: "skeleton", ariaHidden: "true" }, ...Array.from({ length: cols }, () => el("td", {}, el("span"))))));
+}
+
 const statusCell = (map, value) => {
   const [text, cls] = map[value] || [String(value).replace(/_/g, " "), ""];
   return el("td", {}, el("span", { className: `status ${cls}`, textContent: text }));
@@ -629,6 +674,7 @@ async function loadStartups(reset) {
   if (reset) state.startupOffset = 0;
   const q = $("#startup-search").value.trim();
   const body = $("#startup-table tbody");
+  if (reset && !body.children.length) skeleton(body, 7);
   try {
     const data = await api("GET", `/api/startups?q=${encodeURIComponent(q)}&offset=${state.startupOffset}&limit=50`);
     const rows = data.items.map((c) => {
@@ -639,6 +685,7 @@ async function loadStartups(reset) {
         el("td", { className: "name", textContent: c.name }),
         el("td", {}, site),
         el("td", { textContent: (c.team_size || "").replace(/\s*employees/i, "") }),
+        el("td", {}, el("span", { className: "tag", textContent: c.source || "" })),
         statusCell(WEBSITE_LABEL, c.website_status || ""),
         statusCell(EMAIL_LABEL, c.email_status || ""),
         el("td", { className: "num", textContent: c.found }));
@@ -675,6 +722,7 @@ const emailsText = (r) => (r.find_emails === false && !r.input_file ? "None" : f
 
 async function loadRuns() {
   try {
+    if (!$("#runs-table tbody").children.length) skeleton($("#runs-table tbody"), 6);
     const { items } = await api("GET", "/api/runs");
     $("#runs-empty").hidden = items.length > 0;
     $("#runs-table").closest(".table-wrap").hidden = !items.length;
@@ -833,6 +881,23 @@ function clientCheck(data) {
   return bad.length;
 }
 
+function setDirty(dirty) {
+  form.dataset.dirty = dirty ? "1" : "";
+  $("#settings-discard").hidden = !dirty;
+  if (dirty) setStatus($("#settings-status"), "Unsaved changes");
+}
+form.addEventListener("input", () => setDirty(true));
+form.addEventListener("change", () => setDirty(true));
+$("#settings-discard").addEventListener("click", () => { fillSettings(); setDirty(false); });
+for (const b of $$(".settings-nav button")) {
+  b.addEventListener("click", () => {
+    for (const other of $$(".settings-nav button")) other.removeAttribute("aria-current");
+    b.setAttribute("aria-current", "true");
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $(`#${b.dataset.section}`).scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+  });
+}
+
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const data = readSettings();
@@ -844,6 +909,7 @@ form.addEventListener("submit", (ev) => {
     try {
       state.settings = await api("PUT", "/api/settings", data);
       fillSettings();
+      setDirty(false);
       applyRunDefaults();
       setStatus($("#settings-status"), "Saved. The next run uses these settings.", "ok");
     } catch (err) {
@@ -1119,10 +1185,15 @@ function showDraft(d) {
 
 async function writeDraft(button) {
   await busy(button, async () => {
+    draftDialog.dataset.state = "writing";
+    $("#draft-writing-sub").textContent = state.settings.groq_api_key === "set"
+      ? `Reading your profile and what ${draftContact.startup || "this startup"} does` : "Filling in your profile";
+    if (!draftDialog.open) draftDialog.showModal();
     try {
       showDraft(await api("POST", "/api/emails/draft", { domain: draftContact.domain }));
-      if (!draftDialog.open) draftDialog.showModal();
+      draftDialog.dataset.state = "ready";
     } catch (err) {
+      draftDialog.close();
       toast(err.message, "error");
       if (/your name/i.test(err.message)) { $("#profile").open = true; $("#p-name").focus(); }
     }
@@ -1197,6 +1268,8 @@ $("#quit-confirm").addEventListener("click", (ev) => busy(ev.currentTarget, asyn
     toast(err.message, "error");
   }
 }));
+
+for (const x of $$(".dialog-x")) x.addEventListener("click", () => x.closest("dialog").close());
 
 /* ------------------------------------------------------------------ boot */
 function applyRunDefaults() {

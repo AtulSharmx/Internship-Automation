@@ -52,4 +52,4 @@ Each status colour has a `-soft` background. Teal is the only action colour. No 
 
 ## Icon
 
-Teal rounded tile with a white magnifier (`app/ui/icon.svg`, `app/ui/icon.ico`), the same mark as the sidebar brand.
+Indigo (#4F46E5) rounded tile with a white magnifier (`app/ui/icon.svg`, `app/ui/icon.ico`), the same mark as the sidebar brand.

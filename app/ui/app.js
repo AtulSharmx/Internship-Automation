@@ -401,6 +401,7 @@ function trackEvents(s) {
   state.logSeen = logs.length;
   if (s.stage !== state.lastStage && state.lastStage !== "" && STAGE_EVENT[s.stage]) {
     state.events.unshift({ time: clock(), text: STAGE_EVENT[s.stage] });
+    if (s.stage === "done" && s.exhausted) showExhausted();
   }
   state.lastStage = s.stage;
   state.events.length = Math.min(state.events.length, 80);
@@ -1017,6 +1018,23 @@ $("#setup-done").addEventListener("click", (ev) => busy(ev.currentTarget, async 
     go("home");
   } catch (err) { toast(err.message, "error"); }
 }));
+
+/* ------------------------------------------------------------ exhausted */
+const exhaustedDialog = $("#exhausted-dialog");
+function sizeRangeText() {
+  const s = state.settings || {};
+  const from = (SIZES.find(([v]) => v === s.size_from) || SIZES[0])[1];
+  return `${from} to ${SIZE_TOP[s.size_to] || "10"} people`;
+}
+function showExhausted() {
+  $("#exhausted-text").textContent = `Wellfound has no startup of ${sizeRangeText()} that Startup Finder has not already checked. Running again now will not find more.`;
+  if (!exhaustedDialog.open) exhaustedDialog.showModal();
+}
+$("#exhausted-close").addEventListener("click", () => exhaustedDialog.close());
+$("#exhausted-settings").addEventListener("click", () => {
+  exhaustedDialog.close();
+  go("settings");
+});
 
 /* ------------------------------------------------------------------ quit */
 const quitDialog = $("#quit-dialog");

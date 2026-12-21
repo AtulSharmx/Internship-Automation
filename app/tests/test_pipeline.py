@@ -20,12 +20,16 @@ from app.pipeline import Pipeline, write_email_input
 
 # --------------------------------------------------------------------- fakes
 class FakeScan:
-    """Each start (or resume) puts the next batch of new startups in the store."""
+    """Each start (or resume) puts the next batch of new startups in the store.
+
+    A batch that is an int n stands for a round that opened n profiles, all rejected.
+    """
 
     def __init__(self, store, batches=None, final="completed"):
         self.store = store
         self.batches = list(batches or [])
         self.batch = []
+        self.rejected = 0
         self.final = final
         self.status = ""
         self.started = []
@@ -35,7 +39,9 @@ class FakeScan:
         self.recovered = None
 
     def _next_batch(self):
-        self.batch = self.batches.pop(0) if self.batches else []
+        batch = self.batches.pop(0) if self.batches else []
+        self.rejected = batch if isinstance(batch, int) else 0
+        self.batch = [] if isinstance(batch, int) else batch
         self.store.companies.extend(self.batch)
 
     async def start(self, mode, settings=None, **_):
@@ -56,7 +62,8 @@ class FakeScan:
         return {
             "job_id": job_id,
             "status": self.status,
-            "discovered": len(self.batch) + 1,
+            # one profile per round is rejected; a round with nothing unseen opens none
+            "discovered": self.rejected or (len(self.batch) + 1 if self.batch else 0),
             "new_verified": len(self.batch),
         }
 
@@ -349,7 +356,7 @@ def test_stages_run_in_order(env):
     entry = env.runlog.recent()[0]
     assert entry["status"] == "done"
     # what the run details page shows without reading technical logs
-    assert entry["found"] == 4 and entry["new_startups"] == 2  # two rounds: 3 + 1 found
+    assert entry["found"] == 3 and entry["new_startups"] == 2  # round 2 had nothing unseen
     assert entry["emails_verified"] == 2 and entry["credits_used"] == 2
     assert entry["activity"] == ["[10:00:01] round 1"]
     assert entry["companies_failed"] == 0
@@ -379,9 +386,30 @@ def test_run_ends_when_wellfound_has_nothing_new(env):
     env.emails.has_email = set()
     status = run(env, n=3)
     assert status["stage"] == "done"
-    assert len(env.scan.started) == 2  # the second round found nothing and nothing was left
+    assert status["exhausted"] is True  # the app tells the user to widen the search
+    assert len(env.scan.started) == 2  # the second round had no profile it had not seen
     assert len(env.emails.calls) == 1
     assert sheet_rows(status["output_path"]) == []
+
+
+def test_a_round_of_only_wrong_size_startups_does_not_end_the_run(env):
+    # The 0-credit run: Wellfound showed 2 profiles, both too big. There may be more behind them.
+    env.scan.batches = [2, batch("Alpha")]
+    status = run(env, n=1)
+    assert status["exhausted"] is False
+    assert len(env.scan.started) == 2
+    assert [row[1] for row in sheet_rows(status["output_path"])] == ["alpha.io"]
+
+
+def test_a_run_that_gets_its_emails_is_not_called_exhausted(env):
+    status = run(env, n=2)
+    assert status["exhausted"] is False
+
+
+def test_a_run_without_emails_also_says_when_wellfound_ran_out(env):
+    env.scan.batches = []
+    status = run(env, find_emails=False)
+    assert status["exhausted"] is True
 
 
 def test_run_stops_after_the_last_round(env):

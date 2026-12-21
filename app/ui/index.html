@@ -437,6 +437,16 @@
     </div>
   </dialog>
 
+  <dialog id="exhausted-dialog" aria-labelledby="exhausted-title">
+    <h2 id="exhausted-title">No new startups left</h2>
+    <p id="exhausted-text">Wellfound has no startup of this size that Startup Finder has not already checked. Running again now will not find more.</p>
+    <p>Widen <strong>Team size</strong> in Settings to find more, or try again in a few days when new startups join Wellfound.</p>
+    <div class="dialog-actions">
+      <button class="btn" id="exhausted-close" autofocus>Close</button>
+      <button class="btn btn-primary" id="exhausted-settings">Open Settings</button>
+    </div>
+  </dialog>
+
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <script src="/ui/app.js"></script>
 </body>

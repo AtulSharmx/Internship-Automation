@@ -73,6 +73,8 @@ class DevScan:
     def __init__(self, store: DevStore, speed: float) -> None:
         self.store, self.speed = store, speed
         self.jobs: dict[str, dict] = {}
+        # Dev only: "exhausted" makes Wellfound run out after 4 startups, to check that message.
+        self.pool = 4 if os.environ.get("STARTUP_FINDER_FAKE_TROUBLE") == "exhausted" else 10**6
         self.cfg = SimpleNamespace()
 
     def recover(self):
@@ -113,8 +115,9 @@ class DevScan:
     async def _work(self, job_id: str) -> None:
         job = self.jobs[job_id]
         await asyncio.sleep(self.speed * 2)
-        job["discovered"] = job["max_profiles"]
-        for _ in range(job["max_profiles"]):
+        count = max(0, min(job["max_profiles"], self.pool - len(self.store.companies)))
+        job["discovered"] = count
+        for _ in range(count):
             if job["status"] != "running":
                 return
             company = _company(len(self.store.companies))

@@ -1,7 +1,7 @@
 """One run: discover startups, check their websites, find emails, write Excel.
 
 With emails on, the run goes round Wellfound and Apollo until it has the emails asked for,
-Wellfound has nothing new, or MAX_ROUNDS is reached.
+Wellfound shows no profile the app has not opened before (it ran out), or MAX_ROUNDS is reached.
 
 The two engines keep their own guarantees: the Wellfound scan checkpoints every
 profile, and the Apollo ledger records a company before any credit is spent.
@@ -53,7 +53,9 @@ EMAIL_COLUMNS = [
 DONE_IN_LEDGER = {"processed", "attempting", "unknown"}
 SHUTDOWN_WAIT_SECONDS = 10
 ACTIVITY_KEEP = 150  # activity lines kept per run for the run details page
-MAX_ROUNDS = 5  # Wellfound + Apollo rounds per run, so a run with few emails still ends
+MAX_ROUNDS = (
+    12  # Wellfound + Apollo rounds per run, so a run of only wrong-size startups still ends
+)
 MAX_PROFILES = 200  # the most startups one Wellfound round opens
 SCAN_TOTALS = ("discovered", "inspected", "max_profiles", "new_verified", "duplicates_skipped")
 EMAIL_TOTALS = ("credits", "verified", "errors")
@@ -141,6 +143,7 @@ class Pipeline:
             "needs_attention": None,
             "output_path": "",
             "error": "",
+            "exhausted": False,  # Wellfound had no startup left that the app has not opened
         }
 
     @property
@@ -366,10 +369,12 @@ class Pipeline:
                 await self._start_scan(wanted, retry=round_no == 1 and s.retry_incomplete)
             self._state["stage"] = "discover"
             await self._wait_scan()
-            new_found = (self.scan.snapshot(self._scan_job_id) or {}).get("new_verified") or 0
+            # Only profiles not opened before count; 0 means Wellfound has run out for this search.
+            opened = (self.scan.snapshot(self._scan_job_id) or {}).get("discovered") or 0
             self._fold_scan()
             self._check_stop()
             if not self._find_emails:
+                self._state["exhausted"] = opened == 0
                 break
             path = self.paths.imports / f"run_{self._state['run_id']}_{round_no}.csv"
             written = write_email_input(self.store.verified_companies(), self.ledger, path, sent)
@@ -379,8 +384,9 @@ class Pipeline:
                 await self._emails(path, missing)
             if self._totals.get("email_credits", 0) >= credits:
                 break
-            if not written and not new_found:
-                break  # Wellfound has nothing new and nothing is left to check
+            if opened == 0:
+                self._state["exhausted"] = True
+                break
         await self._excel()
 
     async def _start_scan(self, max_profiles: int, retry: bool) -> None:

@@ -97,6 +97,8 @@ def status_text(status: dict) -> str:
         lines.append(
             f"Emails: {emails.get('verified', 0)} found, {emails.get('credits', 0)} credits used"
         )
+    if status.get("exhausted"):
+        lines.append("No new startups left on Wellfound for your team size. Widen it in Settings.")
     attention = status.get("needs_attention")
     if attention:
         lines.append(f"Waiting for you: {attention.get('message', '')}")

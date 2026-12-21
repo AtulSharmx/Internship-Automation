@@ -15,17 +15,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from playwright.async_api import Error as PlaywrightError
-
-from .apollo import (
-    ApolloBrowser,
-    ApolloError,
-    ChallengeDetected,
-    LoginRequired,
+from .apollo_api import (
+    NO_KEY_MESSAGE,
+    ApiAccessError,
+    ApolloApi,
     PeoplePage,
     RevealCaptureError,
 )
-from .apollo_api import ApiAccessError, ApolloApi
 from .config import LEADERSHIP_TITLES, TALENT_TITLES, Settings
 from .db import Database, now_iso
 from .email_check import MXChecker
@@ -49,14 +45,6 @@ from .selection import (
 )
 
 log = logging.getLogger(__name__)
-
-
-# A company that keeps asking to verify is left for the next run instead of looping.
-MAX_CHECKS_PER_COMPANY = 3
-WINDOW_CLOSED_MESSAGE = (
-    "The Apollo window was closed, so the run stopped. "
-    "Companies not checked yet will be tried on the next run."
-)
 
 
 class StopRequested(Exception):
@@ -90,12 +78,7 @@ class RunState:
     errors: int = 0
     limit: int = 0
     dry_run: bool = False
-    hide_browser: bool = True
     stop_requested: bool = False
-    browser_open: bool = False
-    browser_hidden: bool = False
-    login_required: bool = False
-    challenge: str = ""
     started_at: str = ""
     finished_at: str = ""
     output_path: str = ""
@@ -112,7 +95,7 @@ class RunManager:
     def __init__(self, settings: Settings, db: Database) -> None:
         self.settings = settings
         self.db = db
-        self.browser = ApolloBrowser(settings)
+        self.api = ApolloApi(settings)
         self.state = RunState()
         self._task: asyncio.Task | None = None
         self._stop = asyncio.Event()
@@ -122,13 +105,6 @@ class RunManager:
         self._dry_results: dict[str, CompanyResult] = {}
 
     # ------------------------------------------------------------------ public
-    def use_engine_for_settings(self) -> None:
-        """Apollo's API when a key is saved, otherwise the browser. Checked at every run start."""
-        if self.settings.api_key and not isinstance(self.browser, ApolloApi):
-            self.browser = ApolloApi(self.settings)
-        elif not self.settings.api_key and isinstance(self.browser, ApolloApi):
-            self.browser = ApolloBrowser(self.settings)
-
     @property
     def running(self) -> bool:
         return bool(self._task and not self._task.done()) or self.state.running
@@ -138,13 +114,15 @@ class RunManager:
         input_path: Path,
         limit: int,
         dry_run: bool,
-        hide_browser: bool = True,
+        output_path: Path | None = None,
     ) -> dict[str, Any]:
         async with self._lock:
             if self.running:
                 raise RunAlreadyActive("A run is already in progress")
+            if not self.settings.api_key.strip():
+                raise ApiAccessError(NO_KEY_MESSAGE)
+            self.api.settings = self.settings
             workbook = await asyncio.to_thread(read_input, input_path)
-            self.use_engine_for_settings()
             run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4]
             self._stop = asyncio.Event()
             self._dry_results = {}
@@ -157,15 +135,14 @@ class RunManager:
                 unique_companies=len({row.domain for row in workbook.rows if row.domain}),
                 limit=limit,
                 dry_run=dry_run,
-                hide_browser=hide_browser,
                 started_at=now_iso(),
             )
             self._log(
                 f"Run {run_id} starting | input={input_path.name} | limit={limit} | "
-                f"dry_run={dry_run} | hide_chrome={hide_browser}"
+                f"dry_run={dry_run}"
             )
             self._task = asyncio.create_task(
-                self._run(workbook, input_path, limit, dry_run, run_id, hide_browser)
+                self._run(workbook, input_path, limit, dry_run, run_id, output_path)
             )
             return self.state.as_dict()
 
@@ -177,24 +154,8 @@ class RunManager:
         self._log("Stop requested - finishing the current company, then stopping")
         return self.state.as_dict()
 
-    async def close_browser(self) -> None:
-        await self.browser.close()
-        self.state.browser_open = False
-        self.state.browser_hidden = False
-        self._log("Chrome closed")
-
-    async def show_browser(self) -> bool:
-        if not self.browser.is_open:
-            return False
-        await self.browser.show_window()
-        self.state.browser_hidden = self.browser.window_hidden
-        self._log("Chrome window restored")
-        return True
-
     def status(self) -> dict[str, Any]:
         data = self.state.as_dict()
-        data["browser_open"] = self.browser.is_open
-        data["browser_hidden"] = self.browser.window_hidden
         data["ledger"] = self.db.ledger_summary()
         data["recent_runs"] = self.db.recent_runs(8)
         return data
@@ -225,7 +186,7 @@ class RunManager:
         limit: int,
         dry_run: bool,
         run_id: str,
-        hide_browser: bool = True,
+        output_path: Path | None = None,
     ) -> None:
         summary = RunSummary(
             run_id=run_id,
@@ -238,8 +199,9 @@ class RunManager:
         self._input = workbook
         selected: list[InputRow] = []
         stop_reason = ""
-        keep_browser = False
-        output_path = self.settings.exports_dir / f"{input_path.stem}_apollo_{run_id}.xlsx"
+        output_path = output_path or (
+            self.settings.exports_dir / f"{input_path.stem}_apollo_{run_id}.xlsx"
+        )
         self.state.output_path = str(output_path)
 
         try:
@@ -262,15 +224,8 @@ class RunManager:
                 summary.note = "No new companies selected; existing ledger results only."
                 return
 
-            self.state.phase = "browser"
-            using_api = isinstance(self.browser, ApolloApi)
-            self.state.status_text = "Using Apollo's API" if using_api else "Opening Chrome"
-            self.browser.hide_window_preference = hide_browser
-            await self.browser.start()
-            self.state.browser_open = not using_api
-            self.state.browser_hidden = self.browser.window_hidden
-            await self.browser.ensure_logged_in()
-            self.state.login_required = False
+            self.state.phase = "api"
+            self.state.status_text = "Using Apollo's API"
 
             for index, row in enumerate(selected, start=1):
                 self._check_stop()
@@ -285,53 +240,21 @@ class RunManager:
                     f"[{index}/{len(selected)}] {row.company_name or '(no name)'} <{row.domain}>"
                 )
                 try:
-                    for check in range(1, MAX_CHECKS_PER_COMPANY + 1):
-                        try:
-                            await self._process_company(row, run_id, dry_run)
-                            break
-                        except ChallengeDetected as exc:
-                            if not exc.solvable or check == MAX_CHECKS_PER_COMPANY:
-                                raise
-                            await self._wait_for_verification(exc)
+                    await self._process_company(row, run_id, dry_run)
                 except StopRequested:
-                    raise
-                except ChallengeDetected as exc:
-                    self.state.challenge = str(exc)
-                    self.state.login_required = False
-                    keep_browser = True
-                    stop_reason = "Apollo verification/challenge screen"
-                    await self._write_output(output_path)
-                    self._sync_summary(summary)
-                    raise
-                except LoginRequired as exc:
-                    self.state.login_required = True
-                    keep_browser = True
-                    stop_reason = str(exc)
-                    await self._write_output(output_path)
-                    self._sync_summary(summary)
                     raise
                 except ApiAccessError:
                     await self._write_output(output_path)
                     self._sync_summary(summary)
                     raise
                 except RevealCaptureError as exc:
-                    if using_api:
-                        # The ledger marked it for review; no page was left in a strange state.
-                        self.state.errors += 1
-                        self.state.last_error = str(exc)
-                        self._log(f"{row.domain}: {exc}")
-                        await self._write_output(output_path)
-                        continue
+                    # The ledger marked it for review; the next company can still be checked.
+                    self.state.errors += 1
                     self.state.last_error = str(exc)
-                    keep_browser = True
-                    stop_reason = str(exc)
+                    self._log(f"{row.domain}: {exc}")
                     await self._write_output(output_path)
-                    self._sync_summary(summary)
-                    raise
-                except Exception as exc:
-                    if not self.browser.is_open:
-                        # Every remaining company would fail the same way; they stay unchecked for the next run.
-                        raise ApolloError(WINDOW_CLOSED_MESSAGE) from exc
+                    continue
+                except Exception as exc:  # noqa: BLE001 - one company failing must not end the run
                     self.state.errors += 1
                     self.state.last_error = f"{type(exc).__name__}: {exc}"
                     self._log(f"ERROR on {row.domain}: {self.state.last_error}")
@@ -362,29 +285,11 @@ class RunManager:
             stop_reason = "Stopped by user"
             self._log("Run stopped by user")
             await self._write_output(output_path)
-        except ChallengeDetected as exc:
-            summary.status = "stopped"
-            keep_browser = True
-            self.state.challenge = str(exc)
-            stop_reason = "Apollo verification/challenge screen"
-            self._log("Run stopped: challenge")
-        except LoginRequired as exc:
-            summary.status = "stopped"
-            keep_browser = True
-            self.state.login_required = True
-            stop_reason = str(exc)
-            self._log("Run stopped: login required")
         except ApiAccessError as exc:
             summary.status = "error"
             self.state.last_error = str(exc)
             stop_reason = str(exc)
             self._log("Run stopped: " + str(exc))
-        except RevealCaptureError as exc:
-            summary.status = "error"
-            keep_browser = True
-            self.state.last_error = str(exc)
-            stop_reason = str(exc)
-            self._log("Run stopped: could not capture the revealed email")
         except Exception as exc:  # noqa: BLE001
             summary.status = "error"
             self.state.errors += 1
@@ -410,19 +315,6 @@ class RunManager:
                 self.db.record_run_finish(summary)
             except Exception as exc:  # noqa: BLE001
                 self._log(f"Could not record run history: {exc}")
-            if not keep_browser:
-                await self.browser.close()
-                if not isinstance(self.browser, ApolloApi):
-                    self._log("Chrome closed after the run")
-            else:
-                # Restore the window on challenge/login/capture failures so the
-                # user can review or solve the screen that stopped the run.
-                try:
-                    await self.browser.show_window()
-                except Exception as exc:  # noqa: BLE001
-                    self._log(f"Could not restore Chrome window: {exc}")
-            self.state.browser_open = self.browser.is_open
-            self.state.browser_hidden = self.browser.window_hidden
             self.state.running = False
             self.state.phase = "done" if summary.status == "finished" else summary.status
             if summary.status == "finished":
@@ -433,34 +325,6 @@ class RunManager:
                 self.state.status_text = f"Error: {stop_reason or summary.status}"
             self.state.finished_at = summary.finished_at
             self.state.stop_requested = False
-
-    async def _wait_for_verification(self, exc: ChallengeDetected) -> None:
-        """Keep the run alive while the user ticks "Verify you are human", then let it retry the company."""
-        self.state.challenge = str(exc)
-        self.state.status_text = "Waiting for you to verify in the Apollo window"
-        self._log("Apollo asked to verify you are human - tick the box in the Chrome window")
-        await self.browser.show_window()
-        self.state.browser_hidden = self.browser.window_hidden
-        deadline = time.monotonic() + self.settings.challenge_wait_seconds
-        while True:
-            self._check_stop()
-            if not self.browser.is_open:
-                raise ApolloError(WINDOW_CLOSED_MESSAGE)
-            try:
-                # Raises a not-solvable ChallengeDetected if Apollo's check fails meanwhile.
-                if not await self.browser.challenge_visible():
-                    break
-            except PlaywrightError as err:  # the page reloads as the check finishes; look again
-                log.debug("verification check: page busy: %r", err)
-            if time.monotonic() >= deadline:
-                raise exc
-            await asyncio.sleep(self.settings.challenge_poll_seconds)
-        self.state.challenge = ""
-        self.state.status_text = "Verified - carrying on"
-        # Going slower right after a check makes the next one less likely.
-        delay = 2 * random.uniform(self.settings.company_delay_min, self.settings.company_delay_max)
-        self._log(f"Verified - waiting {delay:.0f}s, then trying this company again")
-        await asyncio.sleep(delay)
 
     def _select_work(self, workbook: InputWorkbook, limit: int) -> list[InputRow]:
         if limit <= 0:
@@ -510,12 +374,9 @@ class RunManager:
 
         pages: list[PeoplePage] = []
         people: list[Person] = []
-        org_id = ""
         for page_num in range(1, self.settings.people_pages + 1):
-            page = await self.browser.search_people(domain, page_num)
+            page = await self.api.search_people(domain, page_num)
             pages.append(page)
-            if not org_id:
-                org_id = page.org_id
             people.extend(page.people)
             self._log(f"free people page {page_num}: {len(page.people)} rows ({page.total_text})")
             if len(page.people) < 30:
@@ -526,11 +387,7 @@ class RunManager:
 
         title_page = None
         if people:
-            title_page = await self.browser.search_titles(
-                domain, [*LEADERSHIP_TITLES, *TALENT_TITLES]
-            )
-            if not org_id:
-                org_id = title_page.org_id
+            title_page = await self.api.search_titles(domain, [*LEADERSHIP_TITLES, *TALENT_TITLES])
             people.extend(title_page.people)
             self._log(
                 f"title-priority search: {len(title_page.people)} rows ({title_page.total_text})"
@@ -545,9 +402,7 @@ class RunManager:
             f"collected {len(people)} unique people ({full_count} full names, {masked_count} masked)"
         )
 
-        candidate, candidate_note = select_candidate(
-            people, masked_ok=isinstance(self.browser, ApolloApi)
-        )
+        candidate, candidate_note = select_candidate(people, masked_ok=True)
         if candidate:
             self.state.current_person = f"{candidate.full_name} — {candidate.title}"
             self._log(f"candidate: {candidate.full_name} | {candidate.title} | {candidate.reason}")
@@ -557,20 +412,8 @@ class RunManager:
             self._log(f"no revealable candidate: {candidate_note}")
 
         facts = CompanyFacts()
-        if org_id:
-            try:
-                facts = await self.browser.org_facts(org_id)
-            except Exception as exc:  # noqa: BLE001
-                self._log(f"company page read failed (continuing): {exc}")
 
         if dry_run:
-            if candidate and candidate.href:
-                try:
-                    await self.browser.goto(self._absolute_person(candidate.href))
-                    await asyncio.sleep(3)
-                    facts = merge_facts(facts, await self.browser.person_facts())
-                except Exception as exc:  # noqa: BLE001
-                    self._log(f"profile read failed in dry run: {exc}")
             result = self._build_dry_result(row, people, candidate, candidate_note, facts)
             self._dry_results[domain] = result
             self.state.masked += result.masked_count
@@ -610,22 +453,12 @@ class RunManager:
             self._log("Credit attempt recorded before clicking Access email")
 
         try:
-            reveal = await self.browser.reveal_email(
+            reveal = await self.api.reveal_email(
                 candidate.href,
                 domain,
                 before_click_cb=before_click,
             )
-            facts = merge_facts(facts, await self.browser.person_facts())
-        except ChallengeDetected, LoginRequired:
-            if attempted:
-                self.db.mark_unknown(
-                    domain,
-                    company_name,
-                    wfid,
-                    "run stopped during/after the reveal click; a credit may have been spent",
-                    run_id,
-                )
-            raise
+            facts = merge_facts(facts, await self.api.person_facts())
         except RevealCaptureError:
             if attempted:
                 self.db.mark_unknown(
@@ -737,13 +570,6 @@ class RunManager:
             f"saved: verified={reveal.email} | guessed={guessed} (low={low}, "
             f"partial={partial}) | masked={masked}"
         )
-
-    def _absolute_person(self, href: str) -> str:
-        if href.startswith("http"):
-            return href
-        if href.startswith("#"):
-            return "https://app.apollo.io/" + href
-        return "https://app.apollo.io" + (href if href.startswith("/") else "/" + href)
 
     def _build_people(
         self,

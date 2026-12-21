@@ -44,9 +44,6 @@ def _path_from_env(name: str, default: str) -> Path:
 @dataclass(frozen=True)
 class Settings:
     root: Path = ROOT
-    profile_dir: Path = field(
-        default_factory=lambda: _path_from_env("APOLLO_PROFILE_DIR", "apollo_profile")
-    )
     db_path: Path = field(
         default_factory=lambda: _path_from_env("APOLLO_DB_PATH", "data/apollo.db")
     )
@@ -60,23 +57,16 @@ class Settings:
         default_factory=lambda: _path_from_env("APOLLO_EXPORTS_DIR", "exports")
     )
     logs_dir: Path = field(default_factory=lambda: _path_from_env("APOLLO_LOGS_DIR", "logs"))
-    headless: bool = field(default_factory=lambda: os.getenv("APOLLO_HEADLESS", "0").strip() == "1")
     people_pages: int = field(default_factory=lambda: int(os.getenv("APOLLO_PEOPLE_PAGES", "2")))
     retry_no_candidate_days: int = 7
-    page_delay_min: float = 3.0
-    page_delay_max: float = 6.0
-    company_delay_min: float = 8.0
-    company_delay_max: float = 15.0
-    reveal_timeout_seconds: int = 25
-    # How long a run waits for the user to tick Apollo's "Verify you are human" box before it stops.
-    challenge_wait_seconds: int = 900
-    challenge_poll_seconds: float = 2.0
-    # Apollo's official API key. Set: the email step uses the API, not the browser.
+    # A short pause between companies keeps well under Apollo's API rate limits.
+    company_delay_min: float = 1.0
+    company_delay_max: float = 3.0
+    # Apollo's official API key: the only way emails are found.
     api_key: str = field(default="", repr=False)
 
     def ensure_dirs(self) -> None:
         for folder in (
-            self.profile_dir,
             self.db_path.parent,
             self.imports_dir,
             self.uploads_dir,

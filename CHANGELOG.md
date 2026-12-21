@@ -6,6 +6,15 @@ All notable changes to Startup Finder. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A Mac app for Apple chip and Intel Macs (macOS 12 or later), as a `.dmg`. It drives Chrome or Edge for Wellfound, keeps API keys in the Mac Keychain and its data in `~/Library/Application Support/Startup Finder`.
+- GitHub builds and checks both Mac versions on every pull request, with screenshots of every screen in WebKit, the engine of the Mac window.
+
+### Changed
+
+- The copy hint in the email window says Command+C on a Mac.
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

@@ -1,0 +1,82 @@
+# Builds and checks the Mac app on GitHub's Macs (Apple chip and Intel).
+# Every run keeps the .dmg, .zip and screenshots of each screen as downloadable artifacts.
+# A pushed tag (v1.3.0, ...) also attaches the .dmg and .zip to that release.
+name: Mac app
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install
+        run: python -m pip install -r requirements.txt -r requirements-build.txt -c requirements-lock.txt pillow
+
+      - name: Engine tests
+        run: |
+          (cd Apollo && python -m pytest -q)
+          (cd wellfound && python -m pytest -q)
+
+      - name: Build the app (runs the app tests first)
+        run: bash packaging/build_mac.sh
+
+      - name: Start the built app
+        env:
+          STARTUP_FINDER_HOME: ${{ runner.temp }}/home
+          STARTUP_FINDER_FAKE_ENGINES: "1"
+        run: |
+          "dist/Startup Finder.app/Contents/MacOS/StartupFinder" --no-window --port 8765 > app.log 2>&1 &
+          for i in $(seq 1 30); do sleep 2; curl -fs http://127.0.0.1:8765/ > /dev/null && break; done
+          curl -fs -o /dev/null http://127.0.0.1:8765/
+          curl -fs -o /dev/null http://127.0.0.1:8765/ui/fonts/inter-latin.woff2
+          grep -o 'http://127.0.0.1:8765/#[^ ]*' app.log > url.txt
+
+      - name: Screenshot every screen in WebKit, the engine of the Mac window
+        run: |
+          python -m playwright install webkit
+          python scripts/ui_screens.py "$(cat url.txt)" screens webkit
+
+      - name: Open the real window for 20 seconds
+        env:
+          STARTUP_FINDER_HOME: ${{ runner.temp }}/home-window
+        run: |
+          "dist/Startup Finder.app/Contents/MacOS/StartupFinder" > window.log 2>&1 &
+          pid=$!
+          sleep 20
+          screencapture -x screens/99-real-window.png || echo "No screen capture on this runner"
+          kill -0 "$pid" || { cat window.log; echo "The app window closed by itself"; exit 1; }
+          kill "$pid"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-${{ matrix.runner }}
+          path: |
+            dist/StartupFinder-mac-*.dmg
+            dist/StartupFinder-mac-*.zip
+            screens/
+            app.log
+            window.log
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${GITHUB_REF_NAME}" dist/StartupFinder-mac-*.dmg dist/StartupFinder-mac-*.zip --clobber

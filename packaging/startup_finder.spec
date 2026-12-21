@@ -1,4 +1,5 @@
-# PyInstaller spec for the Startup Finder desktop app. Build with packaging/build.ps1.
+# PyInstaller spec for the Startup Finder desktop app.
+# Windows: packaging/build.ps1. Mac: packaging/build_mac.sh (makes Startup Finder.app).
 # -*- mode: python ; coding: utf-8 -*-
 import sys
 from pathlib import Path
@@ -16,8 +17,11 @@ hiddenimports = [
     "uvicorn.protocols.http.h11_impl",
     "uvicorn.protocols.websockets.auto",
     "uvicorn.lifespan.on",
-    "webview.platforms.edgechromium",
-    "webview.platforms.winforms",
+    *(
+        ["webview.platforms.cocoa", "keyring.backends.macOS"]
+        if sys.platform == "darwin"
+        else ["webview.platforms.edgechromium", "webview.platforms.winforms"]
+    ),
     *collect_submodules("apollo_tool"),
     *collect_submodules("startup_agent"),
     *collect_submodules("dns"),
@@ -47,3 +51,20 @@ exe = EXE(
     upx=False,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="StartupFinder", upx=False)
+
+if sys.platform == "darwin":
+    from app import __version__
+
+    app = BUNDLE(
+        coll,
+        name="Startup Finder.app",
+        icon=str(ROOT / "app" / "ui" / "icon.ico"),  # Pillow turns it into .icns
+        bundle_identifier="io.github.atulsharmx.startupfinder",
+        version=__version__,
+        info_plist={
+            "CFBundleDisplayName": "Startup Finder",
+            "CFBundleShortVersionString": __version__,
+            "LSMinimumSystemVersion": "12.0",
+            "NSHighResolutionCapable": True,
+        },
+    )

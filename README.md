@@ -4,10 +4,10 @@
 
 # Startup Finder
 
-**Find startups that are hiring, get one founder's work email for each, and write to them from Gmail. A free Windows app.**
+**Find startups that are hiring, get one founder's work email for each, and write to them from Gmail. A free app for Windows and Mac.**
 
 [![Latest release](https://img.shields.io/github/v/release/AtulSharmx/Internship-Automation?style=flat&color=4F46E5&label=release)](https://github.com/AtulSharmx/Internship-Automation/releases/latest)
-[![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-4F46E5?style=flat)](#download)
+[![Windows and macOS](https://img.shields.io/badge/Windows%20%7C%20macOS-4F46E5?style=flat)](#download)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4F46E5?style=flat)](LICENSE)
 
 [Download](#download) | [Set up](#first-time-setup) | [How to use](#how-to-use) | [Credits](#apollo-credits) | [Troubleshooting](#troubleshooting) | [FAQ](#faq)
@@ -48,7 +48,11 @@ flowchart LR
 
 ## Download
 
-**Needs:** Windows 10 or 11 (64-bit), and Microsoft Edge or Google Chrome. No Python, no Git, no coding.
+You only download the app. No Python, no Git, no coding, nothing to clone.
+
+### Windows
+
+**Needs:** Windows 10 or 11 (64-bit), and Microsoft Edge or Google Chrome.
 
 | | File | Use it when |
 |---|---|---|
@@ -66,7 +70,21 @@ $ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest "https://github.com/
 > [!NOTE]
 > **"Windows protected your PC"?** The app is not code-signed yet, so SmartScreen warns about it the first time. Click **More info**, then **Run anyway**. To check the file is the real one, compare `Get-FileHash .\StartupFinder-Setup.exe` with the SHA-256 on the [release page](https://github.com/AtulSharmx/Internship-Automation/releases/latest).
 
-**Mac:** not available yet.
+### Mac
+
+**Needs:** macOS 12 or later, and Google Chrome or Microsoft Edge (Safari cannot be driven by the app).
+
+| Your Mac | File |
+|---|---|
+| Apple chip (M1, M2, M3, M4) | [`StartupFinder-mac-arm64.dmg`](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-mac-arm64.dmg) |
+| Intel | [`StartupFinder-mac-x86_64.dmg`](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-mac-x86_64.dmg) |
+
+Not sure which? Apple menu > **About This Mac**: "Chip: Apple M..." means Apple chip, "Processor: Intel" means Intel.
+
+Open the `.dmg` and drag **Startup Finder** onto **Applications**. Then open it from Applications or Launchpad.
+
+> [!NOTE]
+> **"Apple could not verify Startup Finder"?** The app is not signed with a paid Apple developer account yet, so macOS blocks it the first time. Click **Done**, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Startup Finder, then confirm. You only do this once.
 
 ---
 
@@ -123,7 +141,7 @@ The run card shows four steps (**Find startups**, **Check websites**, **Find ema
 
 ### 3. When it finishes
 
-Click **Open Excel** or **Show in folder**. Files are saved in `Documents\Startup Finder` (change it in **Settings > Files**) as `Startup Finder.xlsx`. The next run never overwrites it: it saves `Startup Finder (1).xlsx`, then `(2)`, the way Windows names copies. The sheet has one row per verified email:
+Click **Open Excel** or **Show in folder**. Files are saved in `Documents\Startup Finder` on Windows and `Documents/Startup Finder` on a Mac (change it in **Settings > Files**) as `Startup Finder.xlsx`. The next run never overwrites it: it saves `Startup Finder (1).xlsx`, then `(2)`, the way Windows names copies. The sheet has one row per verified email:
 
 | Startup | Domain | Name | Role | Email |
 |---|---|---|---|---|
@@ -231,7 +249,7 @@ Before `/people/match` the ledger (`apollo.db`) marks the company `attempting` w
 
 ## Settings
 
-Open **Settings**, change what you need, and click **Save settings**. The bar at the bottom shows **Unsaved changes** until you do. Keys and tokens are stored encrypted on your laptop (Windows DPAPI) and are never shown again in clear text.
+Open **Settings**, change what you need, and click **Save settings**. The bar at the bottom shows **Unsaved changes** until you do. Keys and tokens are stored encrypted on your laptop (Windows DPAPI, or the Mac Keychain) and are never shown again in clear text.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -244,7 +262,7 @@ Open **Settings**, change what you need, and click **Save settings**. The bar at
 | Find emails after finding startups | On | The Apollo step |
 | People pages per company | 2 | More pages find more people but take longer (1 to 5) |
 | Apollo API key | | Needed for emails; **Test key** checks it for free |
-| Browser to use | Edge | Edge or Chrome, for Wellfound |
+| Browser to use | Edge (Windows), Chrome (Mac) | Edge or Chrome, for Wellfound |
 | Telegram bot token and chat id | | Optional run messages; **Find my chat** fills in the id |
 | Excel folder | `Documents\Startup Finder` | Where each run's file goes |
 
@@ -254,7 +272,8 @@ Open **Settings**, change what you need, and click **Save settings**. The bar at
 
 | Problem | What to do |
 |---|---|
-| SmartScreen blocks the app | Click **More info**, then **Run anyway**. See [Download](#download). |
+| SmartScreen blocks the app | Click **More info**, then **Run anyway**. See [Download](#windows). |
+| Mac says it cannot verify the app | **System Settings > Privacy & Security > Open Anyway**. See [Mac](#mac). |
 | App does not open | Only one copy can run at a time; check the taskbar. For the portable ZIP, keep `_internal` next to the exe. Make sure the Microsoft Edge WebView2 Runtime is installed. |
 | Apollo says `401` | The key is wrong. Copy it again with no spaces and press **Test key**. |
 | Apollo says `403` | The key is not a master key, or the free account was made with Gmail. See [Get your Apollo API key](#get-your-apollo-api-key). |
@@ -267,7 +286,7 @@ Open **Settings**, change what you need, and click **Save settings**. The bar at
 | Drafted email is plain | Add a free Groq key in **Emails > Your profile** to mention what each startup does. |
 | No Telegram message | The app must be open. Use **Test** in Settings and check **Message me when a run finishes or needs me** is on. |
 
-Logs are in `%LOCALAPPDATA%\Startup Finder\logs\app.log`. Keys are removed from them, but check for company names before you share one.
+Logs are in `%LOCALAPPDATA%\Startup Finder\logs\app.log` on Windows and `~/Library/Application Support/Startup Finder/logs/app.log` on a Mac. Keys are removed from them, but check for company names before you share one.
 
 ---
 
@@ -277,11 +296,13 @@ Logs are in `%LOCALAPPDATA%\Startup Finder\logs\app.log`. Keys are removed from 
 
 **Does it send emails for me?** No. It drafts each email and opens it in Gmail. You read it and press Send.
 
-**Where is my data?** Only on your laptop, in `%LOCALAPPDATA%\Startup Finder`. Uninstalling keeps it; delete that folder to remove everything.
+**Where is my data?** Only on your laptop: `%LOCALAPPDATA%\Startup Finder` on Windows, `~/Library/Application Support/Startup Finder` on a Mac. Uninstalling keeps it; delete that folder to remove everything.
 
 **Will it get my Wellfound account blocked?** It reads pages slowly in your own signed-in browser and stops for every security check. Still, automation is at your own risk under each site's terms.
 
-**Does it work on Mac?** Not yet.
+**Do I need to clone the code or install Python?** No. Download the installer (Windows) or the `.dmg` (Mac) and open it. The code is only for developers.
+
+**Does it work on Mac?** Yes, on macOS 12 or later. See [Mac](#mac).
 
 ---
 
@@ -303,6 +324,8 @@ git clone https://github.com/AtulSharmx/Internship-Automation.git; Set-Location 
 ```
 
 This runs the tests, builds `dist\StartupFinder\StartupFinder.exe` with PyInstaller and, when [Inno Setup 6](https://jrsoftware.org/isdl.php) is installed, `dist\StartupFinder-Setup.exe` (per-user install to `%LOCALAPPDATA%\Programs\Startup Finder`). Close the app before building.
+
+On a Mac, `bash packaging/build_mac.sh` makes `dist/Startup Finder.app` and a `.dmg`. GitHub builds both Mac versions on every pull request ([`.github/workflows/mac.yml`](.github/workflows/mac.yml)) and keeps screenshots of every screen in Safari's engine.
 
 ### Checks and demo mode
 
@@ -326,7 +349,7 @@ py -3.14 scripts\update_readme_media.py
 - **Pipeline:** [`app/pipeline.py`](app/pipeline.py) runs rounds of Hacker News + Wellfound discovery, website checks and Apollo lookups until the email target is met.
 - **Sources:** [`wellfound/startup_agent/`](wellfound/startup_agent/) (Playwright, checkpointed scans, SQLite store) and [`app/hn_hiring.py`](app/hn_hiring.py) (HN Algolia API).
 - **Emails:** [`Apollo/apollo_tool/`](Apollo/apollo_tool/) (Apollo API over `httpx`, SQLite credit ledger, `openpyxl` writer).
-- **Local data:** `settings.json` (DPAPI-encrypted secrets), `data\startups.db`, `data\apollo.db`, `data\runs.jsonl`, `profiles\wellfound`, `logs\app.log`.
+- **Local data:** `settings.json` (secrets DPAPI-encrypted on Windows, in the Keychain on a Mac), `data\startups.db`, `data\apollo.db`, `data\runs.jsonl`, `profiles\wellfound`, `logs\app.log`.
 
 </details>
 
@@ -334,7 +357,7 @@ py -3.14 scripts\update_readme_media.py
 
 ## Privacy and legal
 
-- **Local only.** Keys and tokens are encrypted with Windows DPAPI. People and company data never leave your laptop except in the calls to Apollo, Groq (when you add a key) and Telegram (when you set it up).
+- **Local only.** Keys and tokens are encrypted with Windows DPAPI or kept in the Mac Keychain. People and company data never leave your laptop except in the calls to Apollo, Groq (when you add a key) and Telegram (when you set it up).
 - **Not affiliated** with Wellfound, Apollo.io, Hacker News or Groq. Using automation on your accounts is at your own risk and subject to each site's terms. Follow privacy and anti-spam laws when you email anyone.
 - **Security issues:** report them privately, see [`SECURITY.md`](SECURITY.md). Contributions: [`CONTRIBUTING.md`](CONTRIBUTING.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -11,6 +11,7 @@ All notable changes to Startup Finder. The format follows
 - **Emails** screen: every email found, across all runs. **Write email** fills in a short email to that founder, signed with **Your profile**. **Copy** puts it on the clipboard and **Open in Gmail** opens Gmail's new-email window with To, Subject and Message filled in, so you only press Send. The app never sends mail itself.
 - With a free Groq key, each email mentions what that startup does (model `openai/gpt-oss-120b`). Without one, or when Groq fails, a plain email is used and the reason is shown.
 - **Whose email** on Home: Founder or CEO, Tech lead or CTO, or Hiring or HR. A startup with no one in that role gives its founder instead.
+- A second source of startups: companies hiring in Hacker News' monthly "Who is hiring?" posts, read through the free public HN API (no key, no browser). They go through the same website check, and Wellfound only opens for what is still missing. Turn it off in Settings under Search.
 - A **No new startups left** message when Wellfound has no startup of your team size that the app has not checked, with a shortcut to Settings to widen it.
 
 ### Fixed

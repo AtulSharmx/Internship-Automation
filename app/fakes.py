@@ -58,6 +58,9 @@ class DevStore:
     def __init__(self) -> None:
         self.companies: list = []
 
+    def upsert_company(self, company, **_) -> None:
+        self.companies.append(company)
+
     def verified_companies(self, run_id: str = "", limit: int = 0) -> list:
         return list(self.companies)
 
@@ -67,6 +70,23 @@ class DevStore:
 
     def close(self) -> None:
         return None
+
+
+class DevHN:
+    """Dev only: two hiring companies from "Hacker News", no network."""
+
+    def reset(self) -> None:
+        self.pool = [_company(1000), _company(1001)]
+        for company in self.pool:
+            company.source_name, company.employee_count = "hacker news", ""
+
+    async def next_batch(self, wanted: int, skip) -> list:
+        out = []
+        while self.pool and len(out) < wanted:
+            company = self.pool.pop(0)
+            if not skip(company.website.split("//")[1]):
+                out.append(company)
+        return out
 
 
 class DevScan:

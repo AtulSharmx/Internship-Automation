@@ -173,6 +173,33 @@ class FakeStore:
     def verified_companies(self, run_id="", limit=0):
         return list(self.companies)
 
+    def upsert_company(self, company, **kwargs):
+        self.added = [*getattr(self, "added", []), company]
+
+
+class FakeHN:
+    """Hacker News hiring posts: hands out its companies, skipping the ones the run says to."""
+
+    def __init__(self, companies=(), fail=False):
+        self.pool = list(companies)
+        self.fail = fail
+        self.asked = []
+        self.resets = 0
+
+    def reset(self):
+        self.resets += 1
+
+    async def next_batch(self, wanted, skip):
+        self.asked.append(wanted)
+        if self.fail:
+            raise OSError("Hacker News could not be reached")
+        out = []
+        while self.pool and len(out) < wanted:
+            c = self.pool.pop(0)
+            if not skip(c.website.split("//")[1]):
+                out.append(c)
+        return out
+
 
 class FakeDiscovery:
     def __init__(self, tmp):
@@ -239,6 +266,7 @@ def env(tmp_path):
         logins=FakeLogins(),
         runlog=RunLog(paths.runs_file),
         events=[],
+        hn=None,
     )
 
     def build():
@@ -252,6 +280,7 @@ def env(tmp_path):
             paths=paths,
             get_settings=lambda: ns.settings,
             logins=ns.logins,
+            hn=ns.hn,
             poll=0.01,
         )
 
@@ -686,3 +715,64 @@ def test_runlog_keeps_last_entries(tmp_path):
     log.update("4", status="done")
     assert [e["run_id"] for e in log.recent()] == ["4", "3", "2"]
     assert log.recent()[0]["status"] == "done"
+
+
+# ------------------------------------------------------------ hacker news
+def hn_batch(*names):
+    return [company(n, f"https://{n.lower()}.dev", slug=f"hn-{n.lower()}") for n in names]
+
+
+def test_hacker_news_companies_go_to_apollo_with_wellfounds(env):
+    env.hn = FakeHN(hn_batch("Kite"))
+    status = run(env, n=3)
+    assert [row[1] for row in sheet_rows(status["output_path"])] == [
+        "kite.dev",
+        "alpha.io",
+        "beta.io",
+    ]
+    assert env.hn.resets == 1  # a new run reads this month's posts again
+    assert [c.name for c in env.store.added] == ["Kite"]  # listed on the Startups screen too
+
+
+def test_when_hacker_news_has_enough_wellfound_is_not_opened(env):
+    env.hn = FakeHN(hn_batch("Kite", "Moss", "Reed", "Sage"))
+    status = run(env, n=2)
+    assert env.scan.started == []
+    assert len(sheet_rows(status["output_path"])) == 2
+    assert status["exhausted"] is False
+
+
+def test_hacker_news_is_not_used_when_turned_off(env):
+    env.hn = FakeHN(hn_batch("Kite"))
+    env.settings.use_hn_hiring = False
+    run(env, n=2)
+    assert env.hn.asked == []
+
+
+def test_hacker_news_being_down_does_not_stop_the_run(env):
+    env.hn = FakeHN(fail=True)
+    status = run(env, n=2)
+    assert status["stage"] == "done"
+    assert [row[1] for row in sheet_rows(status["output_path"])] == ["alpha.io", "beta.io"]
+
+
+def test_hacker_news_skips_domains_apollo_already_handled(env):
+    env.hn = FakeHN(hn_batch("Kite", "Moss"))
+    env.ledger.statuses["kite.dev"] = "processed"
+    status = run(env, n=1)
+    assert [row[1] for row in sheet_rows(status["output_path"])] == ["moss.dev"]
+
+
+def test_exhausted_only_when_both_sources_have_nothing(env):
+    env.scan.batches = []
+    env.hn = FakeHN(hn_batch("Kite"))
+    status = run(env, n=3)
+    assert status["exhausted"] is True
+    assert [row[1] for row in sheet_rows(status["output_path"])] == ["kite.dev"]
+
+
+def test_email_input_lists_a_domain_once(tmp_path):
+    # A Hacker News company Wellfound already found comes from both sources in one round.
+    path = tmp_path / "in.csv"
+    companies = [company("Kite", "https://kite.dev"), company("Kite", "https://www.kite.dev")]
+    assert write_email_input(companies, FakeLedger(), path) == 1

@@ -89,7 +89,7 @@
       <section class="view" id="view-home" hidden aria-labelledby="home-title">
         <header class="page-head">
           <h1 id="home-title">Find new startups</h1>
-          <p class="page-sub">Finds startups you have not seen on Wellfound, checks their websites, then gets one email per startup from Apollo. It keeps going until it has the emails you asked for.</p>
+          <p class="page-sub">Finds startups you have not seen on Wellfound and Hacker News, checks their websites, then gets one email per startup from Apollo. It keeps going until it has the emails you asked for.</p>
         </header>
 
         <form class="panel runbar" id="run-form" novalidate aria-label="New run">
@@ -383,6 +383,10 @@
             </div>
             <div class="setting setting-check">
               <label class="check"><input type="checkbox" name="retry_incomplete"><span>First retry startups whose website was missing last time</span></label>
+            </div>
+            <div class="setting setting-check">
+              <label class="check"><input type="checkbox" name="use_hn_hiring" aria-describedby="hn-help"><span>Also take companies hiring on Hacker News</span></label>
+              <p class="setting-help" id="hn-help">From this month's and last month's "Who is hiring?" posts, read with Hacker News' free public API. These companies are hiring now, but their team size is not listed, so the team size above does not apply to them. Used only when finding emails.</p>
             </div>
           </fieldset>
 

@@ -46,6 +46,7 @@ class AppSettings:
     retry_incomplete: bool = True
     find_emails: bool = True
     people_pages: int = 2
+    use_hn_hiring: bool = True  # also take companies from Hacker News 'Who is hiring?'
     contact_role: str = "founder"  # whose email: founder, tech or hiring
     browser: str = "msedge"
     telegram_token: str = ""

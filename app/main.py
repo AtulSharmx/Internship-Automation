@@ -139,6 +139,7 @@ def build_context(
         ledger, logins = fakes.DevLedger(), fakes.DevLogins()
         emails = fakes.DevEmails(Path(settings.exports_dir), fake_speed, ledger)
         discovery = fakes.DevDiscovery(store, Path(settings.exports_dir))
+        hn = fakes.DevHN()
 
         def reconfigure(new: AppSettings) -> None:
             emails.settings.exports_dir = discovery.exporter.cfg.export_dir = Path(new.exports_dir)
@@ -151,6 +152,7 @@ def build_context(
         from startup_agent.sources.wellfound_browser import WellfoundBrowserCollector
         from startup_agent.store import Store
 
+        from .hn_hiring import HackerNewsSource
         from .logins import LoginHelper
 
         cfg = wellfound_config(paths, settings)
@@ -160,6 +162,7 @@ def build_context(
         discovery = DiscoveryService(cfg, store)
         ledger = Database(paths.apollo_db)
         emails = RunManager(apollo_settings(paths, settings), ledger)
+        hn = HackerNewsSource(scan.verifier)
         logins = LoginHelper(
             lambda: WellfoundBrowserCollector(
                 scan.cfg, channel=scan.cfg.browser_channel, headless=False
@@ -184,6 +187,7 @@ def build_context(
         paths=paths,
         get_settings=lambda: holder["settings"],
         logins=logins,
+        hn=hn,
         poll=0.05 if fake else 0.5,
     )
     notifier = Notifier(lambda: holder["settings"], pipeline)

@@ -68,14 +68,16 @@ class _Halt(Exception):
 def write_email_input(companies: list, ledger, path: Path, skip: set[str] | None = None) -> int:
     """Write the companies Apollo has not handled yet (and not in skip); return how many."""
     rows = []
+    listed: set[str] = set()
     for company in companies:
         domain = normalize_domain(company.website)
-        if not domain or "." not in domain or domain in (skip or ()):
+        if not domain or "." not in domain or domain in (skip or ()) or domain in listed:
             continue
         wfid = company.source_id or ""
         existing = ledger.find_company(domain, wfid)
         if existing is not None and existing["status"] in DONE_IN_LEDGER:
             continue
+        listed.add(domain)
         rows.append(
             {
                 "company_name": company.name,
@@ -109,6 +111,7 @@ class Pipeline:
         paths: AppPaths,
         get_settings: Callable[[], AppSettings],
         logins=None,
+        hn=None,
         poll: float = 0.5,
     ) -> None:
         self.scan = scan
@@ -120,6 +123,7 @@ class Pipeline:
         self.paths = paths
         self.get_settings = get_settings
         self.logins = logins
+        self.hn = hn  # Hacker News hiring posts; None leaves Wellfound as the only source
         self.poll = poll
         self.notify: Callable[[str, dict], Awaitable[None]] | None = None
         self._task: asyncio.Task | None = None
@@ -357,27 +361,41 @@ class Pipeline:
         self._find_emails = find_emails and credits > 0
         self._totals["target"] = credits
         sent: set[str] = set()  # domains already given to Apollo in this run
+        hn = self.hn if self._find_emails and s.use_hn_hiring else None
+        if hn is not None:
+            hn.reset()
         for round_no in range(1, MAX_ROUNDS + 1):
             self._check_stop()
             missing = credits - self._totals.get("email_credits", 0)
+            hn_found: list = []
             if round_no == 1 and resume_id:
                 self._scan_job_id = resume_id
                 await self.scan.resume_job(resume_id)
             else:
                 # Many tiny startups have nobody in Apollo, so look at twice the emails still missing.
                 wanted = min(2 * missing, MAX_PROFILES) if self._find_emails else new_startups
-                await self._start_scan(wanted, retry=round_no == 1 and s.retry_incomplete)
-            self._state["stage"] = "discover"
-            await self._wait_scan()
-            # Only profiles not opened before count; 0 means Wellfound has run out for this search.
-            opened = (self.scan.snapshot(self._scan_job_id) or {}).get("discovered") or 0
-            self._fold_scan()
+                if hn is not None:
+                    hn_found = await self._hacker_news(hn, wanted, sent)
+                if wanted > len(
+                    hn_found
+                ):  # Wellfound's browser opens only for what is still needed
+                    await self._start_scan(
+                        wanted - len(hn_found), retry=round_no == 1 and s.retry_incomplete
+                    )
+            # Only startups not seen before count; 0 means both sources ran out for this search.
+            opened = len(hn_found)
+            if self._scan_job_id:
+                self._state["stage"] = "discover"
+                await self._wait_scan()
+                opened += (self.scan.snapshot(self._scan_job_id) or {}).get("discovered") or 0
+                self._fold_scan()
             self._check_stop()
             if not self._find_emails:
                 self._state["exhausted"] = opened == 0
                 break
             path = self.paths.imports / f"run_{self._state['run_id']}_{round_no}.csv"
-            written = write_email_input(self.store.verified_companies(), self.ledger, path, sent)
+            companies = [*hn_found, *self.store.verified_companies()]
+            written = write_email_input(companies, self.ledger, path, sent)
             if written:
                 sent.update(row.domain for row in read_input(path).rows)
                 self._state["stage"] = "emails"
@@ -388,6 +406,33 @@ class Pipeline:
                 self._state["exhausted"] = True
                 break
         await self._excel()
+
+    async def _hacker_news(self, hn, wanted: int, sent: set[str]) -> list:
+        """Hiring companies from Hacker News; if it cannot be read, the run goes on with Wellfound."""
+        self._state["stage"] = "discover"
+
+        def seen(domain: str) -> bool:
+            if domain in sent:
+                return True
+            row = self.ledger.find_company(domain, "")
+            return row is not None and row["status"] in DONE_IN_LEDGER
+
+        try:
+            found = await hn.next_batch(wanted, skip=seen)
+        except Exception as exc:  # noqa: BLE001 - an optional source must never end the run
+            log.warning("Hacker News hiring posts could not be read: %r", exc)
+            return []
+        for company in found:
+            try:
+                self.store.upsert_company(
+                    company, source_name="hacker news", source_url=company.source_url
+                )
+            except Exception:  # the Startups list is a nicety; Apollo still gets the company
+                log.exception("saving a Hacker News company to the startups list failed")
+        for key in ("discovered", "inspected", "new_verified"):
+            self._totals[key] = self._totals.get(key, 0) + len(found)
+        self._totals["scan_rounds"] = self._totals.get("scan_rounds", 0) + 1
+        return found
 
     async def _start_scan(self, max_profiles: int, retry: bool) -> None:
         s = self.get_settings()

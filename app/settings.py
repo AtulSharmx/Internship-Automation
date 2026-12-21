@@ -52,6 +52,12 @@ class AppSettings:
     telegram_chat_id: str = ""
     telegram_notify: bool = True
     apollo_api_key: str = ""
+    # Used to write emails to founders; the app never sends them.
+    profile_name: str = ""
+    profile_want: str = ""
+    profile_about: str = ""
+    profile_link: str = ""
+    groq_api_key: str = ""
     exports_dir: str = field(default_factory=_default_exports)
 
     def _buckets(self) -> list[tuple[str, str, int, int]]:
@@ -82,6 +88,17 @@ class AppSettings:
             raise ValueError("Browser must be Edge or Chrome.")
         if not str(self.exports_dir).strip():
             raise ValueError("Choose a folder for the Excel files.")
+        for label, value, most in (
+            ("Your name", self.profile_name, 80),
+            ("The job you want", self.profile_want, 80),
+            ("About you", self.profile_about, 400),
+            ("Your link", self.profile_link, 300),
+        ):
+            if len(value) > most:
+                raise ValueError(f"{label} must be at most {most} characters.")
+        link = self.profile_link.strip()
+        if link and not link.lower().startswith(("https://", "http://")):
+            raise ValueError("Your link must start with https://")
         chat = self.telegram_chat_id.strip()
         if chat and not chat.lstrip("-").isdigit():
             raise ValueError("Telegram chat id must be a number.")
@@ -91,6 +108,7 @@ class AppSettings:
         data = asdict(self)
         data["telegram_token"] = "set" if self.telegram_token else ""
         data["apollo_api_key"] = "set" if self.apollo_api_key else ""
+        data["groq_api_key"] = "set" if self.groq_api_key else ""
         return data
 
 
@@ -141,8 +159,10 @@ def load_settings(paths: AppPaths) -> AppSettings:
         return AppSettings()
     secret = data.pop("telegram_token_protected", "")
     apollo_secret = data.pop("apollo_api_key_protected", "")
+    groq_secret = data.pop("groq_api_key_protected", "")
     data.pop("telegram_token", None)
     data.pop("apollo_api_key", None)
+    data.pop("groq_api_key", None)
     settings = coerce(data)
     try:
         settings.telegram_token = unprotect(secret)
@@ -152,6 +172,10 @@ def load_settings(paths: AppPaths) -> AppSettings:
         settings.apollo_api_key = unprotect(apollo_secret)
     except OSError, ValueError:
         log.warning("stored Apollo API key could not be decrypted; it was cleared")
+    try:
+        settings.groq_api_key = unprotect(groq_secret)
+    except OSError, ValueError:
+        log.warning("stored Groq key could not be decrypted; it was cleared")
     return settings
 
 
@@ -160,6 +184,7 @@ def save_settings(paths: AppPaths, settings: AppSettings) -> None:
     data = asdict(settings)
     data["telegram_token_protected"] = protect(data.pop("telegram_token"))
     data["apollo_api_key_protected"] = protect(data.pop("apollo_api_key"))
+    data["groq_api_key_protected"] = protect(data.pop("groq_api_key"))
     paths.settings_file.parent.mkdir(parents=True, exist_ok=True)
     tmp = paths.settings_file.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")

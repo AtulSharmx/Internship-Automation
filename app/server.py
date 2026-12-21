@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import time
+import webbrowser
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -20,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import outreach
 from .logins import SITES
 from .paths import AppPaths
 from .runlog import RunLog
@@ -70,6 +72,21 @@ class KeyRequest(BaseModel):
     key: str = Field(default="", max_length=200)
 
 
+class DraftRequest(BaseModel):
+    domain: str = Field(min_length=1, max_length=253)
+
+
+class GmailRequest(BaseModel):
+    to: str = Field(min_length=3, max_length=254)
+    subject: str = Field(default="", max_length=300)
+    body: str = Field(default="", max_length=6000)
+
+
+SECRETS = {"telegram_token", "apollo_api_key", "groq_api_key"}
+# Saved while a run goes on: they only shape the emails the user writes, not the run.
+OUTREACH_FIELDS = {"profile_name", "profile_want", "profile_about", "profile_link", "groq_api_key"}
+
+
 class TokenRequest(BaseModel):
     token: str = Field(default="", max_length=200)
     wait_seconds: int = Field(default=60, ge=1, le=120)
@@ -112,7 +129,7 @@ def _typed_update(current: AppSettings, body: dict) -> AppSettings:
         if f.name not in body:
             continue
         raw = body[f.name]
-        if f.name in {"telegram_token", "apollo_api_key"} and raw == "set":
+        if f.name in SECRETS and raw == "set":
             continue  # the UI never sees the real secret; "set" means keep it
         default = data[f.name]
         try:
@@ -337,10 +354,11 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
 
     @app.put("/api/settings")
     async def put_settings(request: Request) -> dict:
-        not_running()
         body = await request.json()
         if not isinstance(body, dict):
             raise HTTPException(status_code=400, detail="Send the settings as an object.")
+        if not set(body) <= OUTREACH_FIELDS:
+            not_running()
         try:
             updated = _typed_update(ctx.settings, body)
             save_settings(ctx.paths, updated)
@@ -349,6 +367,54 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         ctx.settings = updated
         ctx.on_settings_saved(updated)
         return updated.public_dict()
+
+    # ------------------------------------------------------------ outreach
+    def opened_file() -> Path:
+        return ctx.paths.data / "opened.json"
+
+    def contacts() -> list[outreach.Contact]:
+        return outreach.list_contacts(ctx.paths.apollo_db, ctx.paths.wellfound_db)
+
+    @app.get("/api/emails")
+    async def emails() -> dict:
+        opened = outreach.read_opened(opened_file())
+        items = await asyncio.to_thread(contacts)
+        return {
+            "items": [{**asdict(c), "opened_at": opened.get(c.email.lower(), "")} for c in items]
+        }
+
+    @app.post("/api/emails/draft")
+    async def draft_email(request: DraftRequest) -> dict:
+        s = ctx.settings
+        if not s.profile_name.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Add your name in Your profile first, so the email can be signed.",
+            )
+        found = await asyncio.to_thread(contacts)
+        contact = next((c for c in found if c.domain == request.domain), None)
+        if contact is None:
+            raise HTTPException(status_code=404, detail="That startup has no email yet.")
+        profile = outreach.Profile(s.profile_name, s.profile_want, s.profile_about, s.profile_link)
+        note = ""
+        draft = outreach.template_draft(contact, profile)
+        if s.groq_api_key.strip():
+            try:
+                draft = await outreach.ai_draft(contact, profile, s.groq_api_key)
+            except outreach.DraftError as exc:
+                note = f"{exc} This is the plain version instead."
+        return {**asdict(draft), "to": contact.email, "note": note}
+
+    @app.post("/api/emails/gmail")
+    async def open_gmail(request: GmailRequest) -> dict:
+        try:
+            url = outreach.gmail_url(request.to.strip(), request.subject, request.body)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not webbrowser.open(url):
+            raise HTTPException(status_code=500, detail="No web browser could be opened.")
+        outreach.mark_opened(opened_file(), request.to.strip())
+        return {"ok": True}
 
     @app.post("/api/setup/dismiss")
     async def dismiss_setup() -> dict:

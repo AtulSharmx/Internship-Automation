@@ -206,6 +206,7 @@ function go(view) {
   window.scrollTo(0, 0);
   if (view === "startups") loadStartups(true);
   if (view === "runs") loadRuns();
+  if (view === "emails") loadEmails();
   if (view === "settings") fillSettings();
 }
 
@@ -1023,6 +1024,139 @@ $("#setup-done").addEventListener("click", (ev) => busy(ev.currentTarget, async 
     go("home");
   } catch (err) { toast(err.message, "error"); }
 }));
+
+/* --------------------------------------------------------------- emails */
+const PROFILE_FIELDS = ["profile_name", "profile_want", "profile_about", "profile_link"];
+const dayText = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+};
+const draftDialog = $("#draft-dialog");
+let draftContact = null;
+
+function fillProfile() {
+  const s = state.settings || {};
+  for (const key of PROFILE_FIELDS) $(`#profile-form [name=${key}]`).value = s[key] || "";
+  const groq = $("#p-groq");
+  groq.value = "";
+  groq.placeholder = s.groq_api_key === "set" ? "Saved. Paste a new key to replace it" : "gsk_...";
+  const ready = Boolean((s.profile_name || "").trim());
+  $("#profile-sum").textContent = ready
+    ? `${s.profile_name}${s.profile_want ? `, looking for ${s.profile_want}` : ""}`
+    : "Add your name and the job you want before writing emails";
+  return ready;
+}
+
+async function loadEmails() {
+  const ready = fillProfile();
+  if (!ready) $("#profile").open = true;
+  try {
+    const { items } = await api("GET", "/api/emails");
+    const none = !items.length;
+    $("#emails-empty").hidden = !none;
+    $("#emails-table").closest(".table-wrap").hidden = none;
+    const opened = items.filter((c) => c.opened_at).length;
+    $("#emails-count").textContent = none
+      ? "Write to each founder. Startup Finder fills in a new email in Gmail; you read it and press Send."
+      : `${plural(items.length, "email", "emails")} found, ${fmt(opened)} opened in Gmail. Startup Finder fills in each email; you read it and press Send.`;
+    $("#emails-table tbody").replaceChildren(...items.map((c) => {
+      const write = el("button", { type: "button", className: "btn btn-sm" }, icon("mail"), c.opened_at ? "Write again" : "Write email");
+      write.addEventListener("click", () => openDraft(c, write));
+      return el("tr", {},
+        el("td", { className: "name" }, c.startup, el("span", { className: "cell-sub", textContent: c.domain })),
+        el("td", {}, c.name || "Unknown", el("span", { className: "cell-sub", textContent: c.role })),
+        el("td", { className: "mono-ish", textContent: c.email }),
+        el("td", { className: "num", textContent: dayText(c.found_at) }),
+        el("td", { textContent: c.opened_at ? `Opened ${dayText(c.opened_at)}` : "Not yet" }),
+        el("td", { className: "cell-action" }, write));
+    }));
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+$("#profile-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const data = {};
+  for (const key of PROFILE_FIELDS) data[key] = $(`#profile-form [name=${key}]`).value.trim();
+  const groq = $("#p-groq").value.trim();
+  if (groq) data.groq_api_key = groq;
+  if (!data.profile_name) {
+    setStatus($("#profile-status"), "Your name is needed to sign the emails.", "bad");
+    $("#p-name").focus();
+    return;
+  }
+  if (data.profile_link && !/^https?:\/\//i.test(data.profile_link)) {
+    setStatus($("#profile-status"), "The link must start with https://", "bad");
+    $("#p-link").focus();
+    return;
+  }
+  busy($("#profile-save"), async () => {
+    try {
+      state.settings = await api("PUT", "/api/settings", data);
+      fillProfile();
+      setStatus($("#profile-status"), "Saved.", "ok");
+    } catch (err) {
+      setStatus($("#profile-status"), err.message, "bad");
+    }
+  });
+});
+
+function showDraft(d) {
+  $("#draft-to").textContent = d.to;
+  $("#draft-subject").value = d.subject;
+  $("#draft-body").value = d.body;
+  $("#draft-note").textContent = d.note
+    || (d.source === "ai" ? "Written for this startup. Read it once and change anything that is not true."
+      : "A plain email. Add a free Groq key in Your profile to mention what each startup does.");
+}
+
+async function writeDraft(button) {
+  await busy(button, async () => {
+    try {
+      showDraft(await api("POST", "/api/emails/draft", { domain: draftContact.domain }));
+      if (!draftDialog.open) draftDialog.showModal();
+    } catch (err) {
+      toast(err.message, "error");
+      if (/your name/i.test(err.message)) { $("#profile").open = true; $("#p-name").focus(); }
+    }
+  });
+}
+
+function openDraft(contact, button) {
+  draftContact = contact;
+  $("#draft-title").textContent = `Email to ${contact.name || contact.startup}${contact.name ? `, ${contact.startup}` : ""}`;
+  writeDraft(button);
+}
+
+$("#draft-again").addEventListener("click", (ev) => writeDraft(ev.currentTarget));
+$("#draft-close").addEventListener("click", () => draftDialog.close());
+$("#draft-copy").addEventListener("click", async () => {
+  const box = $("#draft-body");
+  box.select();
+  // execCommand works inside the app's window, where the clipboard API may be blocked.
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch { /* try the newer API below */ }
+  if (!copied) {
+    try { await navigator.clipboard.writeText(box.value); copied = true; } catch { /* say how below */ }
+  }
+  toast(copied ? "Copied the message." : "Press Ctrl+C to copy the selected message.", copied ? "success" : "info");
+});
+$("#draft-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  busy($("#draft-gmail"), async () => {
+    try {
+      await api("POST", "/api/emails/gmail", {
+        to: $("#draft-to").textContent, subject: $("#draft-subject").value, body: $("#draft-body").value,
+      });
+      draftDialog.close();
+      toast("Gmail opened in your browser. Check the email and press Send.", "success");
+      loadEmails();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+});
 
 /* ------------------------------------------------------------ exhausted */
 const exhaustedDialog = $("#exhausted-dialog");

@@ -26,6 +26,8 @@
     <symbol id="i-back" viewBox="0 0 20 20"><path d="M11.75 5 6.75 10l5 5"/></symbol>
     <symbol id="i-retry" viewBox="0 0 20 20"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M15.5 3.75v3h-3"/></symbol>
     <symbol id="i-close" viewBox="0 0 20 20"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 20 20"><rect x="2.75" y="4.5" width="14.5" height="11" rx="1.25"/><path d="m3.25 5.25 6.75 5.5 6.75-5.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 20 20"><rect x="6.75" y="6.75" width="10" height="10" rx="1.25"/><path d="M13.25 4.25v-.5a1 1 0 0 0-1-1h-8.5a1 1 0 0 0-1 1v8.5a1 1 0 0 0 1 1h.5"/></symbol>
     <symbol id="i-play" viewBox="0 0 20 20"><path d="M6.5 4.75v10.5L15 10 6.5 4.75Z"/></symbol>
   </svg>
 
@@ -37,6 +39,7 @@
       </div>
       <button class="nav-item" data-view="home" aria-current="page"><svg><use href="#i-home"/></svg><span>Home</span></button>
       <button class="nav-item" data-view="startups"><svg><use href="#i-list"/></svg><span>Startups</span></button>
+      <button class="nav-item" data-view="emails"><svg><use href="#i-mail"/></svg><span>Emails</span></button>
       <button class="nav-item" data-view="runs"><svg><use href="#i-clock"/></svg><span>Runs</span></button>
       <div class="rail-spacer"></div>
       <button class="nav-item" data-view="settings"><svg><use href="#i-gear"/></svg><span>Settings</span></button>
@@ -235,6 +238,59 @@
           <button class="btn" id="startups-empty-action" type="button"></button>
         </div>
         <div class="row-center"><button class="btn btn-quiet" id="startup-more" hidden>Show more</button></div>
+      </section>
+
+      <!-- Emails -->
+      <section class="view" id="view-emails" hidden aria-labelledby="emails-title">
+        <header class="page-head">
+          <h1 id="emails-title">Emails</h1>
+          <p class="page-sub" id="emails-count">Write to each founder. Startup Finder fills in a new email in Gmail; you read it and press Send.</p>
+        </header>
+
+        <details class="panel profile" id="profile">
+          <summary><span class="profile-title">Your profile</span><span class="profile-sum" id="profile-sum">Used to write and sign your emails</span></summary>
+          <form id="profile-form" class="profile-form" novalidate>
+            <div class="field">
+              <label class="field-label" for="p-name">Your name</label>
+              <input id="p-name" type="text" name="profile_name" maxlength="80" autocomplete="name" placeholder="Riya Sharma">
+            </div>
+            <div class="field">
+              <label class="field-label" for="p-want">The job you want</label>
+              <input id="p-want" type="text" name="profile_want" maxlength="80" placeholder="backend developer intern">
+            </div>
+            <div class="field field-wide">
+              <label class="field-label" for="p-about">About you, in one or two lines</label>
+              <textarea id="p-about" name="profile_about" maxlength="400" rows="2" placeholder="Final-year CS student. I built a job tracker that 300 students at my college use."></textarea>
+              <p class="field-help">Something real you did beats a list of skills.</p>
+            </div>
+            <div class="field">
+              <label class="field-label" for="p-link">Link to your work</label>
+              <input id="p-link" type="url" name="profile_link" maxlength="300" placeholder="https://github.com/you">
+            </div>
+            <div class="field">
+              <label class="field-label" for="p-groq">Groq key <span class="muted">(optional, free)</span></label>
+              <input id="p-groq" type="password" name="groq_api_key" autocomplete="off" spellcheck="false">
+              <p class="field-help">With it, each email mentions what that startup does. Get one free at console.groq.com &gt; API Keys. Without it, a plain email is used.</p>
+            </div>
+            <div class="profile-actions">
+              <p class="inline-status" id="profile-status" role="status"></p>
+              <button class="btn btn-primary" type="submit" id="profile-save">Save profile</button>
+            </div>
+          </form>
+        </details>
+
+        <div class="table-wrap">
+          <table class="table" id="emails-table">
+            <thead><tr><th scope="col">Startup</th><th scope="col">Person</th><th scope="col">Email</th><th scope="col" class="num">Found</th><th scope="col">Gmail</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="empty" id="emails-empty" hidden>
+          <svg aria-hidden="true"><use href="#i-mail"/></svg>
+          <p class="empty-title">No emails yet</p>
+          <p class="empty-text">Start a run with Find emails turned on. Every email Apollo finds shows up here, ready to write to.</p>
+          <button class="btn" type="button" data-go="home">Go to Home</button>
+        </div>
       </section>
 
       <!-- Runs -->
@@ -444,6 +500,25 @@
       <button class="btn" id="quit-cancel" autofocus>Keep running</button>
       <button class="btn btn-danger" id="quit-confirm">Stop and quit</button>
     </div>
+  </dialog>
+
+  <dialog id="draft-dialog" class="dialog-wide" aria-labelledby="draft-title">
+    <h2 id="draft-title">Email</h2>
+    <form id="draft-form" class="draft-form" novalidate>
+      <p class="draft-to">To <strong id="draft-to"></strong></p>
+      <label class="field-label" for="draft-subject">Subject</label>
+      <input id="draft-subject" type="text" maxlength="300">
+      <label class="field-label" for="draft-body">Message</label>
+      <textarea id="draft-body" rows="12" maxlength="6000"></textarea>
+      <p class="draft-note" id="draft-note" role="status"></p>
+      <div class="dialog-actions draft-actions">
+        <button class="btn btn-quiet" type="button" id="draft-close">Close</button>
+        <span class="spacer"></span>
+        <button class="btn" type="button" id="draft-again"><svg><use href="#i-retry"/></svg>Write again</button>
+        <button class="btn" type="button" id="draft-copy"><svg><use href="#i-copy"/></svg>Copy</button>
+        <button class="btn btn-primary" type="submit" id="draft-gmail"><svg><use href="#i-external"/></svg>Open in Gmail</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="exhausted-dialog" aria-labelledby="exhausted-title">

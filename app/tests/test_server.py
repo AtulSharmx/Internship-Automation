@@ -470,3 +470,99 @@ def test_settings_put_keeps_apollo_key_when_placeholder_sent(client, ctx):
     assert client.get("/api/settings").json()["apollo_api_key"] == "set"
     client.put("/api/settings", json={"apollo_api_key": "set", "new_per_run": 30})
     assert ctx.settings.apollo_api_key == "secret"
+
+
+# ------------------------------------------------------------------ outreach
+def _contact(domain="quill.io", email="asha@quill.io"):
+    from app.outreach import Contact
+
+    return Contact(
+        domain, "Quill", "Asha Rao", "Founder", email, "2026-12-20T10:00:00", "Notes app"
+    )
+
+
+@pytest.fixture
+def contacts(monkeypatch):
+    from app import outreach
+
+    found = [_contact()]
+    monkeypatch.setattr(outreach, "list_contacts", lambda apollo_db, wellfound_db: list(found))
+    return found
+
+
+@pytest.fixture
+def browser(monkeypatch):
+    from app import server
+
+    opened: list[str] = []
+    monkeypatch.setattr(server.webbrowser, "open", lambda url: opened.append(url) or True)
+    return opened
+
+
+def test_emails_lists_every_contact_found(client, contacts):
+    items = client.get("/api/emails").json()["items"]
+    assert [i["email"] for i in items] == ["asha@quill.io"]
+    assert items[0]["opened_at"] == ""
+
+
+def test_a_draft_needs_the_users_name_first(client, contacts):
+    response = client.post("/api/emails/draft", json={"domain": "quill.io"})
+    assert response.status_code == 400
+    assert "your name" in response.json()["detail"]
+
+
+def test_without_a_groq_key_the_draft_is_the_template(client, ctx, contacts):
+    ctx.settings.profile_name = "Riya"
+    ctx.settings.profile_want = "backend intern"
+    draft = client.post("/api/emails/draft", json={"domain": "quill.io"}).json()
+    assert draft["source"] == "template"
+    assert draft["to"] == "asha@quill.io"
+    assert draft["body"].startswith("Hi Asha,")
+
+
+def test_a_failed_ai_draft_falls_back_to_the_template_and_says_why(
+    client, ctx, contacts, monkeypatch
+):
+    from app import outreach
+
+    async def broken(*args, **kwargs):
+        raise outreach.DraftError("Groq's free limit is used up for now.")
+
+    monkeypatch.setattr(outreach, "ai_draft", broken)
+    ctx.settings.profile_name, ctx.settings.groq_api_key = "Riya", "gsk_x"
+    draft = client.post("/api/emails/draft", json={"domain": "quill.io"}).json()
+    assert draft["source"] == "template"
+    assert "free limit" in draft["note"]
+
+
+def test_drafting_an_unknown_startup_is_404(client, ctx, contacts):
+    ctx.settings.profile_name = "Riya"
+    assert client.post("/api/emails/draft", json={"domain": "nope.io"}).status_code == 404
+
+
+def test_open_in_gmail_opens_the_compose_window_and_remembers_it(client, contacts, browser):
+    body = {"to": "asha@quill.io", "subject": "Hi", "body": "Hello"}
+    assert client.post("/api/emails/gmail", json=body).json()["ok"] is True
+    assert browser[0].startswith("https://mail.google.com/mail/?view=cm")
+    assert client.get("/api/emails").json()["items"][0]["opened_at"] != ""
+
+
+def test_open_in_gmail_refuses_a_bad_address(client, contacts, browser):
+    body = {"to": "a@b.io&bcc=me@x.io", "subject": "Hi", "body": "Hello"}
+    assert client.post("/api/emails/gmail", json=body).status_code == 400
+    assert browser == []
+
+
+def test_profile_and_groq_key_can_be_saved_during_a_run(client, ctx):
+    ctx.pipeline.running = True
+    response = client.put("/api/settings", json={"profile_name": "Riya", "groq_api_key": "gsk_1"})
+    assert response.status_code == 200
+    assert response.json()["groq_api_key"] == "set"
+    assert ctx.settings.groq_api_key == "gsk_1"
+    assert client.put("/api/settings", json={"new_per_run": 5}).status_code == 409
+
+
+def test_settings_put_keeps_groq_key_when_placeholder_sent(client, ctx):
+    ctx.settings.groq_api_key = "gsk_real"
+    client.put("/api/settings", json={"groq_api_key": "set"})
+    assert ctx.settings.groq_api_key == "gsk_real"

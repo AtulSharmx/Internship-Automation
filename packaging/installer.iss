@@ -2,7 +2,7 @@
 ; Per-user install: no admin prompt, nothing added to Windows startup.
 
 #define AppName "Startup Finder"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define AppExe "StartupFinder.exe"
 
 [Setup]

@@ -6,10 +6,26 @@ All notable changes to Startup Finder. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-21
+
 ### Changed
 
+- Apollo works through your API key only. The Apollo browser window, its sign-in step and the "Verify you are human" wait are gone.
+- With emails on, the Home number means emails to find. The run keeps finding new startups until it has that many emails, Wellfound has nothing new, or 5 rounds have run. It never spends more credits than the number asked for.
+- The Excel file is one sheet, `Emails`, with Startup, Domain, Name, Role and Email, listing only emails Apollo verified in that run.
+- README leads with the download; the Apollo key steps (master key, work-email account) are spelled out.
 - Refreshed `README.md` with a prominent demo walkthrough link, verified screenshots, A-to-Z PowerShell installation and build instructions, complete user and developer guides, troubleshooting, and accurate Apollo credit reservation documentation.
 - Updated `scripts/update_readme_media.py` so synced video blocks render a clickable poster thumbnail and a clear "Watch product walkthrough" link.
+
+### Added
+
+- **Test key** in Settings and **Test and save** in setup: a free one-person search that says at once whether Apollo accepts the key, with Apollo's own error text.
+- A run with emails on and no Apollo key is refused before anything starts.
+
+### Removed
+
+- The "Show the Apollo window while a run works" setting and the Apollo sign-in button.
+- Guessed teammate emails from the Excel file.
 
 ## [1.0.0] - 2026-12-16
 

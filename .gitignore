@@ -86,3 +86,8 @@ htmlcov/
 # Large files
 *.whl
 *.tgz
+# Local design and planning notes (kept on this laptop, not published)
+docs/superpowers/
+.impeccable/
+PRODUCT.md
+DESIGN.md

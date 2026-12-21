@@ -9,6 +9,8 @@ import logging
 import os
 import re
 import secrets
+import subprocess
+import sys
 import time
 import webbrowser
 from collections.abc import Callable
@@ -93,7 +95,11 @@ class TokenRequest(BaseModel):
 
 
 def open_path(path: Path) -> None:
-    os.startfile(str(path))
+    """Open a file or folder the way a double-click would."""
+    if sys.platform == "darwin":
+        subprocess.run(["open", str(path)], check=False)
+    else:
+        os.startfile(str(path))
 
 
 def _safe_filename(name: str) -> str:

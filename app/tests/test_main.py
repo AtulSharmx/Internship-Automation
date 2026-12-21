@@ -1,12 +1,16 @@
 import asyncio
+import os
 import socket
 from pathlib import Path
+
+import pytest
 
 from app.main import build_context, free_port, prune_diagnostics, release_instance, single_instance
 from app.paths import AppPaths
 from app.settings import AppSettings
 
 
+@pytest.mark.skipif(os.name != "nt", reason="macOS itself opens only one copy of an app")
 def test_second_instance_gets_none():
     first = single_instance("Local\\StartupFinderTest")
     assert first is not None

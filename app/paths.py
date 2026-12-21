@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,6 +43,8 @@ class AppPaths:
         override = os.getenv("STARTUP_FINDER_HOME", "").strip()
         if override:
             return cls(Path(override))
+        if sys.platform == "darwin":
+            return cls(Path.home() / "Library" / "Application Support" / APP_NAME)
         base = os.getenv("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
         return cls(Path(base) / APP_NAME)
 

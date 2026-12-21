@@ -1,8 +1,7 @@
 from apollo_tool.email_check import MXResult
-from apollo_tool.models import CompanyFacts, CompanyResult, Person
+from apollo_tool.models import Person
 from apollo_tool.selection import (
     guess_from_pattern,
-    reenrich_result,
     rendered_email_counts,
     select_candidate,
     title_tier,
@@ -149,45 +148,6 @@ def test_masked_name_needing_full_last_name_is_explained():
     assert person_row.email == ""
     assert person_row.reason == "masked_name"
     assert "needs the full last name" in person_row.validation
-
-
-def test_reenrich_saved_result_uses_stored_reveal_without_credits():
-    result = CompanyResult(
-        domain="albaraka.bh",
-        company_name="Al Baraka",
-        wellfound_company_id="",
-        status="processed",
-        email="hmohammed@albaraka.bh",
-        email_source="verified",
-        revealed_name="Mohammed Halabi",
-        pattern="",
-        credit_spent=1,
-        facts=CompanyFacts(employees="70"),
-        people=[
-            Person(
-                person_key="verified",
-                name_raw="Mohammed Halabi",
-                full_name="Mohammed Halabi",
-                masked=False,
-                title="Manager",
-                email="hmohammed@albaraka.bh",
-                source="verified",
-                validation="real email revealed via Apollo",
-                confidence="high",
-                reason="revealed",
-            ),
-            masked_person("Ahmed A", key="ahmed"),
-            masked_person("Sara B", key="sara"),
-        ],
-    )
-    filled = reenrich_result(result, _GoodMX())
-    assert filled == 2
-    assert result.people[1].email == "aahmed@albaraka.bh"
-    assert result.people[2].email == "bsara@albaraka.bh"
-    assert result.people[1].confidence == "low"
-    assert result.pattern == "lfirst"
-    assert "re-enriched 2" in result.notes
-    assert result.credit_spent == 1
 
 
 def test_api_people_are_masked_but_can_still_be_chosen():

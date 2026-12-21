@@ -5,14 +5,11 @@ from __future__ import annotations
 import re
 
 from .email_check import MXChecker, validate_email
-from .models import CompanyFacts, CompanyResult, Person
+from .models import CompanyFacts, Person
 from .names import split_full_name
 from .patterns import (
-    TEMPLATE_BY_DESCRIPTION,
     can_render_partial_name,
-    email_domain,
     guess_email,
-    infer_pattern,
 )
 
 
@@ -204,45 +201,3 @@ def guess_from_pattern(
         )
     person.reason = "pattern_guess"
     return True
-
-
-def reenrich_result(result: CompanyResult, mx: MXChecker) -> int:
-    """Re-fill teammates on a saved result after the pattern engine improves.
-
-    Older database rows already contain the revealed name/email but may have
-    been written before a format was understood. This runs when output is
-    rebuilt, so no new Apollo credit is spent.
-    """
-    if result.dry_run or not result.email or not result.revealed_name:
-        return 0
-
-    match = infer_pattern(result.email, result.revealed_name)
-    if match is not None:
-        template = match.template
-        pattern_confidence = match.confidence
-        result.pattern = match.description
-        result.pattern_note = match.note
-    else:
-        template = TEMPLATE_BY_DESCRIPTION.get(result.pattern or "", "")
-        pattern_confidence = "low"
-    if not template:
-        return 0
-
-    domain = email_domain(result.email) or result.domain
-    counts = rendered_email_counts(result.people, template, domain)
-    # Reserve the verified address too: a masked teammate must never be given
-    # the same address as the person Apollo already revealed.
-    if result.email:
-        counts[result.email.lower()] = counts.get(result.email.lower(), 0) + 1
-    filled = 0
-    for person in result.people:
-        if person.email:
-            continue
-        if guess_from_pattern(person, template, pattern_confidence, domain, mx, counts):
-            filled += 1
-    if filled:
-        note = (
-            f"re-enriched {filled} teammate(s) with the stored {result.pattern or template} pattern"
-        )
-        result.notes = f"{result.notes}; {note}" if result.notes else note
-    return filled

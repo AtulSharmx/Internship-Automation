@@ -21,8 +21,6 @@ REQUIRED_COLUMNS = [
     "date_scraped",
     "wellfound_company_id",
 ]
-ADDED_COLUMNS = ["email", "email_source", "notes"]
-
 LEADERSHIP_TITLES = ["Founder", "Co-Founder", "CEO", "CTO"]
 TALENT_TITLES = [
     "Head of Talent",

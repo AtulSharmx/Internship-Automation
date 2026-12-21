@@ -26,7 +26,7 @@ from .config import LEADERSHIP_TITLES, TALENT_TITLES, Settings
 from .db import Database, now_iso
 from .email_check import MXChecker
 from .excel_input import read_input
-from .excel_output import write_output
+from .excel_output import rows_from_results, write_emails_sheet
 from .models import CompanyFacts, CompanyResult, InputRow, InputWorkbook, Person, RunSummary
 from .names import split_full_name
 from .patterns import (
@@ -38,7 +38,6 @@ from .selection import (
     dedupe_people,
     guess_from_pattern,
     merge_facts,
-    reenrich_result,
     rendered_email_counts,
     select_candidate,
     title_tier,
@@ -777,25 +776,7 @@ class RunManager:
                 seen.add(result.domain)
                 results.append(result)
 
-        # Older ledger rows may predate a newly recognised pattern format.
-        # Re-running the local matcher costs no Apollo credit and makes old
-        # companies benefit from the improved inference.
-        for result in results:
-            filled = reenrich_result(result, self._mx)
-            if filled:
-                self._log(
-                    f"re-enriched {filled} teammate(s) for {result.company_name or result.domain} "
-                    "using the stored reveal (0 credits)"
-                )
-
-        statuses = self.db.domain_statuses()
-        path = await asyncio.to_thread(
-            write_output,
-            self._input,
-            results,
-            output_path,
-            statuses,
-        )
+        path = await asyncio.to_thread(write_emails_sheet, output_path, rows_from_results(results))
         if str(path) != self.state.output_path:
             self.state.output_path = str(path)
         self._log(f"workbook written: {path.name}")

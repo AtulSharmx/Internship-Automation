@@ -6,6 +6,8 @@ All notable changes to Startup Finder. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-21
+
 ### Added
 
 - A Mac app for Apple chip and Intel Macs (macOS 12 or later), as a `.dmg`. It drives Chrome or Edge for Wellfound, keeps API keys in the Mac Keychain and its data in `~/Library/Application Support/Startup Finder`.
@@ -14,6 +16,7 @@ All notable changes to Startup Finder. The format follows
 ### Changed
 
 - The copy hint in the email window says Command+C on a Mac.
+- The app icon is indigo, the same as the sidebar, in the window, the taskbar, the installer and the README.
 
 ## [1.2.0] - 2026-12-21
 
@@ -79,7 +82,8 @@ tools.
 - Clear stops: closing the Wellfound window ends the scan and keeps what it found, and a
   failed Apollo security check stops the run with a message instead of retrying.
 
-[Unreleased]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AtulSharmx/Internship-Automation/releases/tag/v1.0.0

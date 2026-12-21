@@ -333,6 +333,7 @@ class Pipeline:
             self._state["stage"] = "done"
             await self._notify("finished")
         except _Halt:
+            await self._keep_paid_emails()
             await self._notify("error" if self._state["stage"] == "error" else "stopped")
         except asyncio.CancelledError:
             self._state["stage"] = "stopped"
@@ -341,6 +342,7 @@ class Pipeline:
             log.exception("run failed")
             self._state["stage"] = "error"
             self._state["error"] = f"{type(exc).__name__}: {exc}"
+            await self._keep_paid_emails()
             await self._notify("error")
         finally:
             self._finish_log()
@@ -448,6 +450,19 @@ class Pipeline:
             result = await self.discovery.export_sheet("xlsx", platform="wellfound")
             self._state["output_path"] = str(result.path)
             return
+        await self._write_sheet()
+
+    async def _keep_paid_emails(self) -> None:
+        """A run that ends early still gets its sheet: the credits for its emails are spent."""
+        if not (self._find_emails and self._inputs and not self._state["output_path"]):
+            return
+        try:
+            await self._write_sheet()
+        except Exception:  # the stop or error the user sees matters more than this file
+            log.exception("writing the emails sheet of an unfinished run failed")
+
+    async def _write_sheet(self) -> None:
+        """The user's Excel: this run's verified emails, read from the ledger."""
         results, seen = [], set()
         for path in self._inputs:
             for row in read_input(path).rows:

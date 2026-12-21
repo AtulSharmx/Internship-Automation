@@ -99,6 +99,8 @@ class FakeEmails:
         self.has_email = None  # None: every company
         self.calls = []
         self.hold = False
+        self.hold_from = 0  # hold from this round on (1-based); 0 means never
+        self.fail_from = 0  # fail_with from this round on; 0 means from the first
         self.stopped = False
         self.errors = 0
         self.fail_with = None
@@ -110,7 +112,7 @@ class FakeEmails:
         return self._running
 
     async def start(self, path, limit, dry_run, output_path=None):
-        if self.fail_with is not None:
+        if self.fail_with is not None and len(self.calls) + 1 >= self.fail_from:
             raise self.fail_with
         self.calls.append((Path(path), limit, dry_run, output_path))
         credits = 0
@@ -132,7 +134,7 @@ class FakeEmails:
             errors=self.errors,
             logs=[f"[10:00:0{len(self.calls)}] round {len(self.calls)}"],
         )
-        self._running = self.hold
+        self._running = self.hold or (0 < self.hold_from <= len(self.calls))
         return {}
 
     async def stop(self):
@@ -447,6 +449,47 @@ def test_excel_lists_only_this_runs_verified_emails(env):
     assert sheet_rows(status["output_path"]) == [
         ("Beta", "beta.io", "Asha Rao", None, "founder@beta.io")
     ]
+
+
+def test_a_stopped_run_still_writes_the_emails_it_paid_for(env):
+    env.scan.batches = [batch("Alpha"), batch("Beta")]
+    env.emails.has_email = {"alpha.io", "beta.io"}
+    env.emails.hold_from = 2
+
+    async def go():
+        p = env.build()
+        await p.start(new_startups=2, find_emails=True)
+        while len(env.emails.calls) < 2:
+            await asyncio.sleep(0.01)
+        await p.stop()
+        return await finish(p)
+
+    status = asyncio.run(go())
+    assert status["stage"] == "stopped"
+    assert [row[4] for row in sheet_rows(status["output_path"])] == [
+        "founder@alpha.io",
+        "founder@beta.io",
+    ]
+    assert env.runlog.recent()[0]["output_path"] == status["output_path"]
+
+
+def test_a_failed_round_still_writes_the_earlier_rounds_emails(env):
+    from apollo_tool.apollo_api import ApolloError
+
+    env.scan.batches = [batch("Alpha"), batch("Beta")]
+    env.emails.has_email = {"alpha.io"}
+    env.emails.fail_with = ApolloError("Apollo's rate limit")
+    env.emails.fail_from = 2
+    status = run(env, n=2)
+    assert status["stage"] == "error"
+    assert [row[1] for row in sheet_rows(status["output_path"])] == ["alpha.io"]
+
+
+def test_a_run_stopped_before_apollo_writes_no_sheet(env):
+    env.scan.final = "stopped"
+    status = run(env, n=2)
+    assert status["stage"] == "stopped"
+    assert status["output_path"] == ""
 
 
 def test_status_adds_up_credits_over_rounds(env):

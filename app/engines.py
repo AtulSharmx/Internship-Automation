@@ -31,15 +31,12 @@ def add_engine_paths() -> None:
 
 def set_apollo_env(paths: AppPaths, s: AppSettings) -> None:
     values = {
-        "APOLLO_PROFILE_DIR": paths.apollo_profile,
         "APOLLO_DB_PATH": paths.apollo_db,
         "APOLLO_IMPORTS_DIR": paths.imports,
         "APOLLO_UPLOADS_DIR": paths.imports / "uploads",
         "APOLLO_EXPORTS_DIR": Path(s.exports_dir),
         "APOLLO_LOGS_DIR": paths.logs,
         "APOLLO_PEOPLE_PAGES": s.people_pages,
-        "APOLLO_BROWSER": s.browser,
-        "APOLLO_HEADLESS": "0",
     }
     for key, value in values.items():
         os.environ[key] = str(value)
@@ -50,13 +47,11 @@ def apollo_settings(paths: AppPaths, s: AppSettings):
 
     return Settings(
         root=paths.home,
-        profile_dir=paths.apollo_profile,
         db_path=paths.apollo_db,
         imports_dir=paths.imports,
         uploads_dir=paths.imports / "uploads",
         exports_dir=Path(s.exports_dir),
         logs_dir=paths.logs,
-        headless=False,
         people_pages=s.people_pages,
         api_key=s.apollo_api_key.strip(),
     )

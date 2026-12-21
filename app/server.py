@@ -66,6 +66,10 @@ class ResetRequest(BaseModel):
     confirm: str = ""
 
 
+class KeyRequest(BaseModel):
+    key: str = Field(default="", max_length=200)
+
+
 class TokenRequest(BaseModel):
     token: str = Field(default="", max_length=200)
     wait_seconds: int = Field(default=60, ge=1, le=120)
@@ -363,10 +367,6 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             attention = ctx.pipeline.status().get("needs_attention")
             if not attention or attention.get("site") != site:
                 raise HTTPException(status_code=409, detail="Stop the current run first.")
-            if site == "apollo" and await ctx.emails.show_browser():
-                # The run kept Apollo's own window open; show it instead of a second one.
-                return {"ok": True}
-            # Its window was closed by hand: open Apollo on the same profile instead.
         try:
             await ctx.logins.open(site)
         except Exception as exc:  # e.g. no browser installed, profile locked
@@ -394,6 +394,23 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     async def login_close(site: str) -> dict:
         await ctx.logins.close(known_site(site))
         return {"ok": True}
+
+    # -------------------------------------------------------------- apollo
+    @app.post("/api/apollo/test-key")
+    async def apollo_test_key(request: KeyRequest) -> dict:
+        """Check a pasted key, or the saved one, with a free one-person search."""
+        from apollo_tool.apollo_api import NO_KEY_MESSAGE, ApolloApi, ApolloError
+        from apollo_tool.config import Settings
+
+        key = request.key.strip() or ctx.settings.apollo_api_key.strip()
+        if not key:
+            return {"ok": False, "message": NO_KEY_MESSAGE}
+        try:
+            await ApolloApi(Settings(api_key=key)).check_key()
+        except ApolloError as exc:
+            return {"ok": False, "message": str(exc)}
+        write_setup(ctx.paths, apollo=True)
+        return {"ok": True, "message": "The key works. Apollo lets it search people."}
 
     # ------------------------------------------------------------ telegram
     def bot_token(request: TokenRequest) -> str:

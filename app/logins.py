@@ -1,5 +1,7 @@
-"""Sign-in windows: open a site in its own browser profile so the user can
-log in (or clear a verification page) by hand, then check the result."""
+"""The Wellfound sign-in window: open it on the app's browser profile so the user can
+log in (or clear a verification page) by hand, then check the result.
+
+Apollo needs no window: it works through the API key."""
 
 from __future__ import annotations
 
@@ -10,7 +12,7 @@ from urllib.parse import urlparse
 
 log = logging.getLogger(__name__)
 
-SITES = ("wellfound", "apollo")
+SITES = ("wellfound",)
 WELLFOUND_LOGIN_URL = "https://wellfound.com/login"
 WELLFOUND_HOME_URL = "https://wellfound.com/jobs"
 # Signed-out visitors always see these in Wellfound's nav (cookies are not a reliable signal).
@@ -22,10 +24,8 @@ WELLFOUND_SIGNED_OUT = (
 
 
 class LoginHelper:
-    def __init__(
-        self, wellfound_factory: Callable[[], Any], apollo_factory: Callable[[], Any]
-    ) -> None:
-        self._factories = {"wellfound": wellfound_factory, "apollo": apollo_factory}
+    def __init__(self, wellfound_factory: Callable[[], Any]) -> None:
+        self._factories = {"wellfound": wellfound_factory}
         self._open: dict[str, Any] = {}
 
     @property
@@ -51,8 +51,6 @@ class LoginHelper:
     @staticmethod
     def _alive(site: str, browser: Any) -> bool:
         """False once the user has closed the window by hand."""
-        if site == "apollo":
-            return bool(browser.is_open)
         context = browser._context
         return bool(context and any(not page.is_closed() for page in context.pages))
 
@@ -70,14 +68,11 @@ class LoginHelper:
     async def open(self, site: str) -> None:
         site = self._site(site)
         browser, fresh = await self._window(site)
-        if site == "wellfound":
-            page = await self._wellfound_page(browser)
-            if fresh:
-                await page.goto(WELLFOUND_LOGIN_URL, wait_until="domcontentloaded", timeout=60_000)
-            else:
-                await page.bring_to_front()
-        elif not fresh:
-            await browser.show_window()
+        page = await self._wellfound_page(browser)
+        if fresh:
+            await page.goto(WELLFOUND_LOGIN_URL, wait_until="domcontentloaded", timeout=60_000)
+        else:
+            await page.bring_to_front()
 
     @staticmethod
     async def _wellfound_page(collector):
@@ -88,14 +83,6 @@ class LoginHelper:
         """Is the site signed in? Works after the user closed the window: the profile keeps the login."""
         site = self._site(site)
         browser, fresh = await self._window(site)
-        if site == "apollo":
-            from apollo_tool.apollo import LoginRequired
-
-            try:
-                await browser.ensure_logged_in()
-            except LoginRequired:
-                return False
-            return True
         page = await self._wellfound_page(browser)
         if fresh:
             await page.goto(WELLFOUND_HOME_URL, wait_until="domcontentloaded", timeout=60_000)

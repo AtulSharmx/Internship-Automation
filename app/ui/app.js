@@ -128,18 +128,18 @@ function explainError(raw) {
     [/api rate limit/i,
       "Apollo's API is busy",
       "Wait a while, then start the run again. Companies not checked yet stay for the next run."],
-    [/api key|api access/i,
-      "Apollo's API did not accept the key",
-      "Check the Apollo API key in Settings, or remove it to use the browser. No credit was spent."],
-    [/security check could not complete/i,
-      "Apollo's security check did not work in the app's browser",
-      "Nothing was bypassed. Look the emails up in Apollo yourself, or try again later. Companies not checked yet stay for the next run."],
+    [/add your apollo api key/i,
+      "No Apollo API key yet",
+      "Open Settings, paste your Apollo API key and press Test key."],
+    [/api key|cannot search people/i,
+      "Apollo did not accept the API key",
+      "Open Settings, paste the key again and press Test key. No credit was spent."],
     [/browser closed right after starting|another edge or chrome window/i,
-      "Apollo's browser could not start",
+      "The browser could not start",
       "Close any browser window that Startup Finder opened, then start the run again."],
     [/window was closed|has been closed|target closed/i,
-      "A browser window was closed during the run",
-      "Leave the Wellfound and Apollo windows open until the run finishes, then start the run again. Companies not checked yet are tried then."],
+      "The Wellfound window was closed during the run",
+      "Leave the Wellfound window open until the run finishes, then start the run again."],
     [/debugging port did not become ready|could not open the browser/i,
       "The browser took too long to start",
       "Close other browser windows to free up memory, then start the run again."],
@@ -152,9 +152,6 @@ function explainError(raw) {
     [/permission denied|being used by another process|winerror 32|errno 13/i,
       "The Excel file could not be saved",
       "Close the Excel file if it is open, or choose another folder in Settings, then start the run again."],
-    [/trial has ended|choose a plan/i,
-      "Apollo is asking you to choose a plan",
-      "Open the Apollo window, pick the free plan, then start the run again."],
   ];
   for (const [pattern, title, action] of rules) {
     if (pattern.test(text)) return { title, action, detail: text };
@@ -236,7 +233,7 @@ function stageStates(s) {
   });
   if (s.stage !== "idle" && !hasScan && hasEmails) states.discover = states.websites = "skipped";
   if ((s.stage === "excel" || s.stage === "done") && !hasEmails) states.emails = "skipped";
-  if (s.needs_attention) states[s.needs_attention.site === "apollo" ? "emails" : "discover"] = "attention";
+  if (s.needs_attention) states.discover = "attention";
   return states;
 }
 
@@ -259,7 +256,7 @@ function stageDetail(name, st, s) {
       return line(num(scan.new_verified), " new startups");
     case "emails":
       if (active) return line(num(em.handled), ` of ${plural(em.planned, "company", "companies")}`);
-      return line(num(em.verified), " verified, ", num(em.guessed), " guessed");
+      return line(num(em.verified), " emails found");
     default:
       return line(active ? "Writing the file" : "Ready");
   }
@@ -345,7 +342,7 @@ function renderResult(s) {
   if (s.stage === "done") {
     const parts = [];
     if (Object.keys(scan).length) parts.push(plural(scan.new_verified || 0, "new startup", "new startups"));
-    if (Object.keys(em).length) parts.push(`${plural((em.verified || 0) + (em.guessed || 0), "email", "emails")} (${fmt(em.verified)} verified)`);
+    if (Object.keys(em).length) parts.push(plural(em.verified || 0, "email", "emails"));
     title.textContent = "Run finished";
     line.textContent = parts.length ? `Found ${parts.join(" and ")}.` : "Nothing new this time. Every startup found was already in your list.";
     if (em.errors) {
@@ -468,7 +465,7 @@ $("#run-form").addEventListener("submit", (ev) => {
     try {
       await api("POST", "/api/run", { new_startups: newN, find_emails: findEmails });
       state.lastRun = { new_startups: newN };
-      startedRun(findEmails ? newN : 0, `Started: up to ${plural(newN, "new startup", "new startups")}`);
+      startedRun(findEmails ? newN : 0, findEmails ? `Started: looking for ${plural(newN, "email", "emails")}` : `Started: up to ${plural(newN, "new startup", "new startups")}`);
     } catch (err) {
       showRunError(err.message);
     }
@@ -485,9 +482,28 @@ function startedRun(cap, text) {
 
 $("#apollo-key-remove").addEventListener("click", (ev) => {
   state.removeApolloKey = true;
-  fields("apollo_api_key").placeholder = "Removed when you save. Emails then use the browser.";
+  fields("apollo_api_key").placeholder = "Removed when you save. Runs then only find startups.";
   ev.currentTarget.hidden = true;
 });
+
+// A free one-person search: tells the user now, not mid-run, whether Apollo takes the key.
+async function testApolloKey(key) {
+  return api("POST", "/api/apollo/test-key", { key });
+}
+
+$("#apollo-key-test").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
+  const out = $("#apollo-key-status");
+  setStatus(out, "Checking with Apollo...");
+  try {
+    const { ok, message } = await testApolloKey(fields("apollo_api_key").value.trim());
+    setStatus(out, ok ? `${message} Press Save to keep it.` : message, ok ? "ok" : "bad");
+  } catch (err) { setStatus(out, err.message, "bad"); }
+}));
+
+const syncRunLabel = () => {
+  $("label[for=run-new]").textContent = $("#run-emails").checked ? "Emails to find" : "New startups";
+};
+$("#run-emails").addEventListener("change", syncRunLabel);
 
 $("#run-stop").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try {
@@ -642,7 +658,7 @@ $("#startup-export").addEventListener("click", (ev) => busy(ev.currentTarget, as
 /* ------------------------------------------------------------------ runs */
 const RUN_STATUS = { done: ["Finished", "is-good"], running: ["Running", "is-live"], stopped: ["Stopped", "is-warn"], error: ["Failed", "is-bad"] };
 const RUN_PILL = { done: "done", running: "running", stopped: "stopped", error: "error" };
-const emailsText = (r) => (r.find_emails === false && !r.input_file ? "None" : fmt((r.emails_verified || 0) + (r.emails_guessed || 0)));
+const emailsText = (r) => (r.find_emails === false && !r.input_file ? "None" : fmt(r.emails_verified || 0));
 
 async function loadRuns() {
   try {
@@ -694,7 +710,7 @@ async function showRun(runId) {
     stats.push(stat("New startups", fmt(r.new_startups)));
     stats.push(stat("Startups seen", fmt(r.found), r.already_seen ? `${fmt(r.already_seen)} known` : ""));
   }
-  stats.push(stat("Emails", emailsText(r), r.emails_verified ? `${fmt(r.emails_verified)} verified` : ""));
+  stats.push(stat("Emails", emailsText(r)));
   stats.push(stat("Credits used", fmt(r.credits_used), `of ${fmt(r.credits_cap)}`));
   $("#run-stats").replaceChildren(...stats);
 
@@ -758,7 +774,8 @@ function fillSettings() {
   const keyInput = fields("apollo_api_key");
   keyInput.value = "";
   state.removeApolloKey = false;
-  keyInput.placeholder = s.apollo_api_key === "set" ? "Saved. Paste a new key to replace it" : "Leave empty to use the browser";
+  keyInput.placeholder = s.apollo_api_key === "set" ? "Saved. Paste a new key to replace it" : "Paste your Apollo API key";
+  setStatus($("#apollo-key-status"), "");
   $("#apollo-key-remove").hidden = s.apollo_api_key !== "set";
   clearSettingErrors();
   showError($("#settings-error"), "");
@@ -949,6 +966,30 @@ function renderSetupStep(step, phase, message = "") {
   if (message) box.prepend(el("p", { className: "inline-status is-bad", textContent: message }));
 }
 
+function renderApolloStep(done, message = "") {
+  const box = $("#setup-apollo .setup-actions");
+  $("#setup-apollo").dataset.done = String(done);
+  if (done) {
+    box.replaceChildren(el("span", { className: "signed" }, icon("check"), "Key works"));
+    return;
+  }
+  const input = el("input", { type: "password", className: "wide", autocomplete: "off", spellcheck: false, placeholder: "Paste your Apollo API key" });
+  input.setAttribute("aria-label", "Apollo API key");
+  const save = el("button", { className: "btn btn-primary", type: "button", textContent: "Test and save" });
+  save.addEventListener("click", () => busy(save, async () => {
+    const key = input.value.trim();
+    if (!key) return renderApolloStep(false, "Paste the key first.");
+    try {
+      const { ok, message } = await testApolloKey(key);
+      if (!ok) return renderApolloStep(false, message);
+      state.settings = await api("PUT", "/api/settings", { apollo_api_key: key });
+      renderApolloStep(true);
+    } catch (err) { renderApolloStep(false, err.message); }
+  }));
+  box.replaceChildren(input, save);
+  if (message) box.prepend(el("p", { className: "inline-status is-bad", textContent: message }));
+}
+
 $$("[data-signin]").forEach((button) => {
   const site = button.dataset.signin;
   const label = button.textContent;
@@ -999,6 +1040,7 @@ function applyRunDefaults() {
   const s = state.settings;
   $("#run-new").value = s.new_per_run;
   $("#run-emails").checked = s.find_emails;
+  syncRunLabel();
 }
 
 async function boot() {
@@ -1015,6 +1057,7 @@ async function boot() {
     render(status);
     const setup = status.setup || {};
     for (const step of $$(".setup-step[data-site]")) renderSetupStep(step, setup[step.dataset.site] ? "done" : "idle");
+    renderApolloStep(Boolean(setup.apollo));
     go(setup.dismissed ? "home" : "setup");
   } catch (err) {
     go("home");

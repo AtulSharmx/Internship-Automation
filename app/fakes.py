@@ -146,122 +146,6 @@ class DevScan:
         await self.request_stop()
 
 
-class DevEmails:
-    def __init__(self, exports_dir: Path, speed: float) -> None:
-        self.settings = SimpleNamespace(exports_dir=exports_dir, people_pages=2)
-        self.browser = SimpleNamespace(settings=self.settings)
-        self.speed = speed
-        self._task: asyncio.Task | None = None
-        self._stop = False
-        self.state = self._fresh()
-        # Dev only: "challenge", "check_failed", "closed" or "errors" makes the first email run hit that problem once, to check the UI.
-        self.trouble = os.environ.get("STARTUP_FINDER_FAKE_TROUBLE", "")
-
-    @staticmethod
-    def _fresh():
-        return SimpleNamespace(
-            phase="idle",
-            running=False,
-            current_company="",
-            credits=0,
-            verified=0,
-            guessed=0,
-            planned=0,
-            handled=0,
-            output_path="",
-            challenge="",
-            login_required=False,
-            last_error="",
-            errors=0,
-            logs=[],
-        )
-
-    @property
-    def running(self) -> bool:
-        return self._task is not None and not self._task.done()
-
-    async def start(self, path, limit, dry_run, hide_browser=True):
-        text = await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
-        rows = list(csv.DictReader(text.splitlines()))[:limit]
-        self.state = self._fresh()
-        self.state.phase, self.state.running, self.state.planned = "running", True, len(rows)
-        self._stop = False
-        self._task = asyncio.get_running_loop().create_task(self._work(Path(path), rows))
-        return vars(self.state)
-
-    async def _work(self, path: Path, rows: list[dict]) -> None:
-        out = []
-        for row in rows:
-            if self._stop:
-                break
-            row.setdefault(
-                "domain", row.get("website", "").split("//")[-1].strip("/")
-            )  # own lists may lack it
-            self.state.current_company = row["company_name"]
-            self.state.logs.append(
-                f"[{time.strftime('%H:%M:%S')}] {row['company_name']} <{row['domain']}>"
-            )
-            await asyncio.sleep(self.speed)
-            trouble, self.trouble = self.trouble, ""
-            if trouble == "challenge":
-                # Like the real run: wait in place while the user ticks the box, then go on.
-                self.state.challenge = "Apollo showed a verification screen."
-                await asyncio.sleep(self.speed * 4)
-                self.state.challenge = ""
-            if trouble == "check_failed":
-                from apollo_tool.apollo import CHALLENGE_FAILED_MESSAGE
-
-                self.state.challenge = CHALLENGE_FAILED_MESSAGE
-                self.state.phase, self.state.running = "stopped", False
-                return
-            if trouble == "errors":
-                self.state.errors += 2  # two companies failed; the run carries on
-            if trouble == "closed":
-                self.state.last_error = (
-                    "ApolloError: The Apollo window was closed, so the run stopped. "
-                    "Companies not checked yet will be tried on the next run."
-                )
-                self.state.phase, self.state.running = "error", False
-                return
-            self.state.credits += 1
-            self.state.verified += 1
-            self.state.guessed += 3
-            self.state.handled += 1
-            out.append(
-                [
-                    f"Founder of {row['company_name']}",
-                    row["company_name"],
-                    row["website"],
-                    "Founder",
-                    f"founder@{row['domain']}",
-                ]
-            )
-        target = Path(self.settings.exports_dir) / f"{path.stem}_apollo_dev.xlsx"
-        self.state.output_path = str(
-            _write_xlsx(
-                target, [["Employee Name", "Company Name", "Website", "Job Title", "Email"], *out]
-            )
-        )
-        self.state.phase = "stopped" if self._stop else "done"
-        self.state.running = False
-
-    async def stop(self):
-        self._stop = True
-        self.state.phase = "stopping"
-        return vars(self.state)
-
-    def status(self) -> dict:
-        data = dict(vars(self.state))
-        data["logs"] = list(self.state.logs)
-        return data
-
-    async def show_browser(self) -> bool:
-        return True
-
-    async def close_browser(self) -> None:
-        return None
-
-
 class DevDiscovery:
     def __init__(self, store: DevStore, exports_dir: Path) -> None:
         self.store = store
@@ -276,11 +160,128 @@ class DevDiscovery:
 
 
 class DevLedger:
+    def __init__(self) -> None:
+        self.statuses: dict[str, str] = {}
+        self.results: dict[str, object] = {}
+
     def find_company(self, domain, wfid=""):
-        return None
+        status = self.statuses.get(domain)
+        return {"status": status} if status else None
+
+    def result_for(self, domain, wfid=""):
+        return self.results.get(domain)
+
+    def record(self, domain: str, name: str) -> None:
+        from apollo_tool.models import CompanyResult, Person
+
+        email = f"founder@{domain}"
+        self.statuses[domain] = "processed"
+        self.results[domain] = CompanyResult(
+            domain=domain,
+            company_name=name,
+            wellfound_company_id="",
+            status="processed",
+            email=email,
+            email_source="verified",
+            revealed_name=f"Founder of {name}",
+            people=[
+                Person(
+                    person_key="dev",
+                    name_raw=f"Founder of {name}",
+                    full_name=f"Founder of {name}",
+                    masked=False,
+                    title="Founder & CEO",
+                    email=email,
+                    source="verified",
+                )
+            ],
+        )
 
     def reset_domain(self, domain):
-        return False
+        return self.statuses.pop(domain, None) is not None
+
+
+class DevEmails:
+    """Every third startup has nobody in Apollo, so a run needs more than one round."""
+
+    def __init__(self, exports_dir: Path, speed: float, ledger: DevLedger) -> None:
+        self.settings = SimpleNamespace(exports_dir=exports_dir, people_pages=2)
+        self.speed = speed
+        self.ledger = ledger
+        self._task: asyncio.Task | None = None
+        self._stop = False
+        self.state = self._fresh()
+        # Dev only: "errors" or "badkey" makes the first email round hit that problem once.
+        self.trouble = os.environ.get("STARTUP_FINDER_FAKE_TROUBLE", "")
+
+    @staticmethod
+    def _fresh():
+        return SimpleNamespace(
+            phase="idle",
+            running=False,
+            current_company="",
+            credits=0,
+            verified=0,
+            planned=0,
+            handled=0,
+            output_path="",
+            last_error="",
+            errors=0,
+            logs=[],
+        )
+
+    @property
+    def running(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    async def start(self, path, limit, dry_run, output_path=None):
+        text = await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
+        rows = list(csv.DictReader(text.splitlines()))
+        self.state = self._fresh()
+        self.state.phase, self.state.running, self.state.planned = "running", True, len(rows)
+        self._stop = False
+        self._task = asyncio.get_running_loop().create_task(self._work(rows, limit))
+        return vars(self.state)
+
+    async def _work(self, rows: list[dict], limit: int) -> None:
+        from apollo_tool.apollo_api import BAD_KEY_MESSAGE
+
+        for row in rows:
+            if self._stop or self.state.credits >= limit:
+                break
+            domain = row.get("domain") or row.get("website", "").split("//")[-1].strip("/")
+            self.state.current_company = row["company_name"]
+            self.state.logs.append(
+                f"[{time.strftime('%H:%M:%S')}] {row['company_name']} <{domain}>"
+            )
+            await asyncio.sleep(self.speed)
+            trouble, self.trouble = self.trouble, ""
+            if trouble == "badkey":
+                self.state.last_error = BAD_KEY_MESSAGE
+                self.state.phase, self.state.running = "error", False
+                return
+            if trouble == "errors":
+                self.state.errors += 2  # two companies failed; the run carries on
+            self.state.handled += 1
+            if sum(map(ord, domain)) % 3 == 0:
+                self.ledger.statuses[domain] = "no_candidate"
+                self.state.logs.append("  nobody with an email in Apollo (0 credits)")
+                continue
+            self.ledger.record(domain, row["company_name"])
+            self.state.credits += 1
+            self.state.verified += 1
+        self.state.phase = "stopped" if self._stop else "done"
+        self.state.running = False
+
+    async def stop(self):
+        self._stop = True
+        self.state.phase = "stopping"
+        return vars(self.state)
+
+    def status(self) -> dict:
+        data = dict(vars(self.state))
+        data["logs"] = list(self.state.logs)
+        return data
 
 
 class DevLogins:

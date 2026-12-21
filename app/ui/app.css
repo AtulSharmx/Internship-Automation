@@ -370,6 +370,9 @@ input[type="file"]::file-selector-button {
 .setup-text p { color: var(--text-2); margin-top: 2px; max-width: 62ch; }
 .setup-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: 460px; }
 .setup-actions .inline-status { flex-basis: 100%; text-align: right; }
+/* The key field and Apollo's answer need room: put them under the step's text. */
+#setup-apollo .setup-actions { grid-column: 2 / -1; justify-content: flex-start; max-width: none; margin-top: 12px; }
+#setup-apollo .setup-actions .inline-status { text-align: left; max-width: 72ch; }
 .setup-actions .signed { display: inline-flex; align-items: center; gap: 6px; color: var(--success); font-weight: 600; }
 .setup-actions .signed svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
 .setup-notice { margin-top: 16px; }

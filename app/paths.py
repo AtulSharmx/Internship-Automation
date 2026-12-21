@@ -57,10 +57,6 @@ class AppPaths:
         return self.home / "profiles" / "wellfound"
 
     @property
-    def apollo_profile(self) -> Path:
-        return self.home / "profiles" / "apollo"
-
-    @property
     def imports(self) -> Path:
         return self.home / "imports"
 
@@ -72,7 +68,6 @@ class AppPaths:
         for folder in (
             self.data,
             self.wellfound_profile,
-            self.apollo_profile,
             self.imports,
             self.logs,
         ):

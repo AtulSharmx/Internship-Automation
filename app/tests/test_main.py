@@ -32,7 +32,7 @@ def _paths():
 
 
 def test_fake_engines_run_completes(tmp_path):
-    settings = AppSettings(exports_dir=str(tmp_path / "out"))
+    settings = AppSettings(exports_dir=str(tmp_path / "out"), apollo_api_key="dev-key")
 
     async def go():
         ctx, _notifier = build_context(_paths(), settings, fake=True, fake_speed=0.0)
@@ -48,7 +48,7 @@ def test_fake_engines_run_completes(tmp_path):
     assert status["stage"] == "done"
     assert Path(status["output_path"]).is_file()
     assert Path(status["output_path"]).is_relative_to(tmp_path / "out")
-    assert ctx.runlog.recent()[0]["credits_used"] == 3  # one per new startup at most
+    assert ctx.runlog.recent()[0]["credits_used"] <= 3  # one per email, never more than asked
 
 
 def test_settings_saved_reconfigures_engines(tmp_path):
@@ -62,7 +62,7 @@ def test_settings_saved_reconfigures_engines(tmp_path):
         assert ctx.pipeline.scan.cfg.target_size_max == 50
         assert ctx.discovery.exporter.cfg.export_dir == tmp_path / "b"
         assert ctx.emails.settings.people_pages == 4
-        assert ctx.emails.browser.settings.exports_dir == tmp_path / "b"
+        assert ctx.emails.settings.exports_dir == tmp_path / "b"
     finally:
         ctx.store.close()
 

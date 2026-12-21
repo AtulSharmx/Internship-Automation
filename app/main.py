@@ -136,15 +136,14 @@ def build_context(
 
         store = fakes.DevStore()
         scan = fakes.DevScan(store, fake_speed)
-        emails = fakes.DevEmails(Path(settings.exports_dir), fake_speed)
-        discovery = fakes.DevDiscovery(store, Path(settings.exports_dir))
         ledger, logins = fakes.DevLedger(), fakes.DevLogins()
+        emails = fakes.DevEmails(Path(settings.exports_dir), fake_speed, ledger)
+        discovery = fakes.DevDiscovery(store, Path(settings.exports_dir))
 
         def reconfigure(new: AppSettings) -> None:
             emails.settings.exports_dir = discovery.exporter.cfg.export_dir = Path(new.exports_dir)
 
     else:
-        from apollo_tool.apollo import ApolloBrowser
         from apollo_tool.db import Database
         from apollo_tool.runner import RunManager
         from startup_agent.discovery import DiscoveryService
@@ -164,15 +163,14 @@ def build_context(
         logins = LoginHelper(
             lambda: WellfoundBrowserCollector(
                 scan.cfg, channel=scan.cfg.browser_channel, headless=False
-            ),
-            lambda: ApolloBrowser(emails.settings, hide_window_preference=False),
+            )
         )
 
         def reconfigure(new: AppSettings) -> None:
             cfg = wellfound_config(paths, new)
             cfg.ensure_dirs()
             scan.cfg = discovery.cfg = discovery.exporter.cfg = cfg
-            emails.settings = emails.browser.settings = apollo_settings(paths, new)
+            emails.settings = apollo_settings(paths, new)
 
     runlog = RunLog(paths.runs_file)
     runlog.close_stale()  # only one copy runs, so nothing is running yet

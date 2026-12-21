@@ -95,8 +95,7 @@ def status_text(status: dict) -> str:
         lines.append(f"New startups: {scan.get('new_verified', 0)}")
     if emails:
         lines.append(
-            f"Emails: {emails.get('verified', 0)} verified, {emails.get('guessed', 0)} guessed, "
-            f"{emails.get('credits', 0)} credits used"
+            f"Emails: {emails.get('verified', 0)} found, {emails.get('credits', 0)} credits used"
         )
     attention = status.get("needs_attention")
     if attention:
@@ -177,8 +176,10 @@ class Notifier:
             s = self.get_settings()
             try:
                 await self.pipeline.start(s.new_per_run, s.find_emails)
-                reply = f"Started: {s.new_per_run} new startups" + (
-                    f", up to {s.new_per_run} credits." if s.find_emails else "."
+                reply = (
+                    f"Started: looking for {s.new_per_run} emails, up to {s.new_per_run} credits."
+                    if s.find_emails
+                    else f"Started: {s.new_per_run} new startups."
                 )
             except ValueError as exc:
                 reply = str(exc)

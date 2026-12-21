@@ -47,7 +47,7 @@
       <section class="view" id="view-setup" hidden aria-labelledby="setup-title">
         <header class="page-head">
           <h1 id="setup-title">Set up Startup Finder</h1>
-          <p class="page-sub">Sign in once to each site in its own browser window. The app keeps these sign-ins on this laptop and reuses them for every run.</p>
+          <p class="page-sub">Sign in to Wellfound once and add your Apollo API key. Both stay on this laptop and are reused for every run.</p>
         </header>
         <ol class="setup-steps panel">
           <li class="setup-step" data-site="wellfound">
@@ -58,11 +58,11 @@
             </div>
             <div class="setup-actions" data-state="idle"></div>
           </li>
-          <li class="setup-step" data-site="apollo">
+          <li class="setup-step" id="setup-apollo">
             <span class="step-mark" aria-hidden="true">2</span>
             <div class="setup-text">
-              <h2>Sign in to Apollo</h2>
-              <p>Used to find one email per company. No API key needed; a credit is spent at most once per company.</p>
+              <h2>Add your Apollo API key</h2>
+              <p>Used to find one founder email per startup, 1 credit per email. In Apollo open Settings &gt; Integrations &gt; API Keys, create a key with <strong>Set as master key</strong> turned on, and paste it here. On Apollo's free plan this works only for accounts made with a work email, not Gmail.</p>
             </div>
             <div class="setup-actions" data-state="idle"></div>
           </li>
@@ -77,7 +77,7 @@
         </ol>
         <div class="callout callout-info setup-notice">
           <svg class="callout-icon"><use href="#i-info"/></svg>
-          <div class="callout-body"><p>Startup Finder uses your own Wellfound and Apollo accounts in a normal browser window. It never gets past a security check for you: when a site asks you to verify, the run waits until you do. You are responsible for following each site's terms.</p></div>
+          <div class="callout-body"><p>Startup Finder uses your own Wellfound account in a normal browser window and your own Apollo API key. It never gets past a security check for you: when Wellfound asks you to verify, the run waits until you do. You are responsible for following each site's terms.</p></div>
         </div>
         <div class="row-end"><button class="btn btn-primary" id="setup-done">Continue to Startup Finder</button></div>
       </section>
@@ -86,12 +86,12 @@
       <section class="view" id="view-home" hidden aria-labelledby="home-title">
         <header class="page-head">
           <h1 id="home-title">Find new startups</h1>
-          <p class="page-sub">Finds startups you have not seen on Wellfound, checks their websites, then looks up one email per company in Apollo.</p>
+          <p class="page-sub">Finds startups you have not seen on Wellfound, checks their websites, then gets one founder email per startup from Apollo. It keeps going until it has the emails you asked for.</p>
         </header>
 
         <form class="panel runbar" id="run-form" novalidate aria-label="New run">
           <div class="field">
-            <label class="field-label" for="run-new">New startups</label>
+            <label class="field-label" for="run-new">Emails to find</label>
             <input type="number" id="run-new" min="1" max="200" step="1" inputmode="numeric" required aria-describedby="run-new-help run-new-error">
             <p class="field-help" id="run-new-help">1 to 200 per run</p>
             <p class="field-error" id="run-new-error" hidden></p>
@@ -102,7 +102,7 @@
               <input type="checkbox" id="run-emails" aria-describedby="run-emails-help">
               <span>Find emails in Apollo</span>
             </label>
-            <p class="field-help" id="run-emails-help">At most 1 credit per startup, only when an email is found</p>
+            <p class="field-help" id="run-emails-help">1 credit per email found, never more than the number asked for</p>
           </div>
           <div class="runbar-action">
             <button class="btn btn-primary btn-start" id="run-start" type="submit"><svg><use href="#i-play"/></svg>Start run</button>
@@ -305,8 +305,8 @@
               </div>
             </div>
             <div class="setting">
-              <div class="setting-text"><label class="setting-label" for="s-new">New startups per run</label><span class="setting-help">The Home screen starts with this number. 1 to 200.</span></div>
-              <div class="setting-control"><input id="s-new" type="number" name="new_per_run" min="1" max="200" step="1" data-label="New startups per run"><p class="field-error" hidden></p></div>
+              <div class="setting-text"><label class="setting-label" for="s-new">Number per run</label><span class="setting-help">Emails to find, or new startups when emails are off. The Home screen starts with this number. 1 to 200.</span></div>
+              <div class="setting-control"><input id="s-new" type="number" name="new_per_run" min="1" max="200" step="1" data-label="Number per run"><p class="field-error" hidden></p></div>
             </div>
             <div class="setting">
               <div class="setting-text"><label class="setting-label" for="s-delay">Pause between pages</label><span class="setting-help">Seconds. Longer is gentler on the site. 0.5 to 60.</span></div>
@@ -323,7 +323,7 @@
 
           <fieldset class="panel group">
             <legend class="group-title">Email discovery</legend>
-            <p class="group-sub">Apollo looks up one person per company and spends a credit only when it reveals an email.</p>
+            <p class="group-sub">Apollo looks up the founder of each startup and spends a credit only when it gives a work email.</p>
             <div class="setting setting-check">
               <label class="check"><input type="checkbox" name="find_emails"><span>Find emails after finding startups</span></label>
             </div>
@@ -332,31 +332,29 @@
               <div class="setting-control"><input id="s-pages" type="number" name="people_pages" min="1" max="5" step="1" data-label="People pages per company"><p class="field-error" hidden></p></div>
             </div>
             <div class="setting">
-              <div class="setting-text"><label class="setting-label" for="s-apollo-key">Apollo API key <span class="muted">(optional)</span></label><span class="setting-help">With a key, emails come from Apollo's API and no browser opens. Work email only, 1 credit each. Stored on this laptop only.</span></div>
+              <div class="setting-text"><label class="setting-label" for="s-apollo-key">Apollo API key</label><span class="setting-help">Needed to find emails. In Apollo open Settings &gt; Integrations &gt; API Keys, create a key with <strong>Set as master key</strong> turned on, and paste it here. On Apollo's free plan this works only for accounts made with a work email, not Gmail. Stored on this laptop only.</span></div>
               <div class="setting-control">
                 <div class="inline-pair">
                   <input id="s-apollo-key" class="wide" type="password" name="apollo_api_key" autocomplete="off" spellcheck="false">
+                  <button id="apollo-key-test" class="btn" type="button">Test key</button>
                   <button id="apollo-key-remove" class="btn" type="button" hidden>Remove key</button>
                 </div>
+                <p class="inline-status" id="apollo-key-status" role="status"></p>
               </div>
             </div>
           </fieldset>
 
           <fieldset class="panel group">
-            <legend class="group-title">Browser and sign-ins</legend>
-            <p class="group-sub">The app opens its own browser window, separate from your everyday browser, and keeps your sign-ins there.</p>
+            <legend class="group-title">Browser and sign-in</legend>
+            <p class="group-sub">Wellfound opens in the app's own browser window, separate from your everyday browser, and keeps your sign-in there.</p>
             <div class="setting">
               <div class="setting-text"><label class="setting-label" for="s-browser">Browser to use</label><span class="setting-help">Must be installed on this laptop</span></div>
               <div class="setting-control"><select id="s-browser" name="browser"><option value="msedge">Microsoft Edge</option><option value="chrome">Google Chrome</option></select></div>
             </div>
-            <div class="setting setting-check">
-              <label class="check"><input type="checkbox" name="show_browser"><span>Show the Apollo window while a run works</span></label>
-            </div>
             <div class="setting">
-              <div class="setting-text"><span class="setting-label">Sign-ins</span><span class="setting-help">Open a site to sign in again or to check your account</span></div>
+              <div class="setting-text"><span class="setting-label">Sign-in</span><span class="setting-help">Open Wellfound to sign in again or to check your account</span></div>
               <div class="setting-control signins">
                 <button class="btn" type="button" data-signin="wellfound">Sign in to Wellfound</button>
-                <button class="btn" type="button" data-signin="apollo">Sign in to Apollo</button>
               </div>
             </div>
           </fieldset>

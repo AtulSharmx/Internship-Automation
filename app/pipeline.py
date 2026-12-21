@@ -55,7 +55,7 @@ SHUTDOWN_WAIT_SECONDS = 10
 ACTIVITY_KEEP = 150  # activity lines kept per run for the run details page
 MAX_ROUNDS = 5  # Wellfound + Apollo rounds per run, so a run with few emails still ends
 MAX_PROFILES = 200  # the most startups one Wellfound round opens
-SCAN_TOTALS = ("discovered", "new_verified", "duplicates_skipped")
+SCAN_TOTALS = ("discovered", "inspected", "max_profiles", "new_verified", "duplicates_skipped")
 EMAIL_TOTALS = ("credits", "verified", "errors")
 
 

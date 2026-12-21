@@ -47,7 +47,6 @@ class AppSettings:
     find_emails: bool = True
     people_pages: int = 2
     browser: str = "msedge"
-    show_browser: bool = False
     telegram_token: str = ""
     telegram_chat_id: str = ""
     telegram_notify: bool = True

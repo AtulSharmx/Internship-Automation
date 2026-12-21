@@ -10,11 +10,13 @@
 [![Windows and macOS](https://img.shields.io/badge/Windows%20%7C%20macOS-4F46E5?style=flat)](#download)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4F46E5?style=flat)](LICENSE)
 
-[Download](#download) | [Set up](#first-time-setup) | [How to use](#how-to-use) | [Credits](#apollo-credits) | [Troubleshooting](#troubleshooting) | [FAQ](#faq)
+[Video guide](https://youtu.be/CzZgp8IPOKw) | [Download](#download) | [Set up](#first-time-setup) | [How to use](#how-to-use) | [Credits](#apollo-credits) | [Troubleshooting](#troubleshooting) | [FAQ](#faq)
 
 <br>
 
-<img src="docs/media/screenshots/home.png" width="860" alt="Startup Finder's Home screen while a run is finding startups and emails">
+<a href="https://youtu.be/CzZgp8IPOKw"><img src="docs/media/video-guide.png" width="860" alt="Watch the Startup Finder video guide on YouTube: from download to your first email, 12 minutes"></a>
+
+**[Watch the full video guide on YouTube](https://youtu.be/CzZgp8IPOKw)** (12 min): install, add your Apollo key, connect Telegram, run a search and get the emails in Excel.
 
 </div>
 
@@ -218,35 +220,6 @@ Before `/people/match` the ledger (`apollo.db`) marks the company `attempting` w
 
 ---
 
-## Video guide
-
-<div align="center">
-
-[![Watch the full setup guide on YouTube](https://i.ytimg.com/vi/0XhoUK0yf1I/maxresdefault.jpg)](https://youtu.be/0XhoUK0yf1I)
-
-**[Watch the full setup guide on YouTube](https://youtu.be/0XhoUK0yf1I)**
-
-</div>
-
-> The video was recorded with version 1.0. Since 1.1, Apollo works through your API key only, so the Apollo sign-in step in the video is gone; follow [Get your Apollo API key](#get-your-apollo-api-key) instead. The screens also look different now.
-
-<details>
-<summary>Short demo clip in this repository (MP4, 2.5 MB)</summary>
-
-<div align="center">
-
-<!-- media:videos:start -->
-[![Watch product walkthrough — Startup Finder Demo](docs/media/videos/poster.jpg)](docs/media/videos/startup-finder-demo.mp4)
-
-[Watch product walkthrough](docs/media/videos/startup-finder-demo.mp4) — Startup Finder Demo (MP4, 2.5 MB)
-<!-- media:videos:end -->
-
-</div>
-
-</details>
-
----
-
 ## Settings
 
 Open **Settings**, change what you need, and click **Save settings**. The bar at the bottom shows **Unsaved changes** until you do. Keys and tokens are stored encrypted on your laptop (Windows DPAPI, or the Mac Keychain) and are never shown again in clear text.
@@ -336,7 +309,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 # the full UI with made-up data, no Wellfound or Apollo, in a scratch folder
 $env:STARTUP_FINDER_HOME = "$env:TEMP\startup-finder-dev"; $env:STARTUP_FINDER_FAKE_ENGINES = "1"; .\.venv\Scripts\python.exe -m app
 
-# refresh the screenshot and video blocks in this README
+# refresh the screenshot block in this README
 py -3.14 scripts\update_readme_media.py
 ```
 

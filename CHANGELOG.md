@@ -6,6 +6,10 @@ All notable changes to Startup Finder. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The README opens with the new 12-minute video guide on YouTube (https://youtu.be/CzZgp8IPOKw), from download to the first email. The old version 1.0 video and the short demo clip in the repository are gone.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added

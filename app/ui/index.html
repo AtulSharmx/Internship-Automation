@@ -86,7 +86,7 @@
       <section class="view" id="view-home" hidden aria-labelledby="home-title">
         <header class="page-head">
           <h1 id="home-title">Find new startups</h1>
-          <p class="page-sub">Finds startups you have not seen on Wellfound, checks their websites, then gets one founder email per startup from Apollo. It keeps going until it has the emails you asked for.</p>
+          <p class="page-sub">Finds startups you have not seen on Wellfound, checks their websites, then gets one email per startup from Apollo. It keeps going until it has the emails you asked for.</p>
         </header>
 
         <form class="panel runbar" id="run-form" novalidate aria-label="New run">
@@ -95,6 +95,15 @@
             <input type="number" id="run-new" min="1" max="200" step="1" inputmode="numeric" required aria-describedby="run-new-help run-new-error">
             <p class="field-help" id="run-new-help">1 to 200 per run</p>
             <p class="field-error" id="run-new-error" hidden></p>
+          </div>
+          <div class="field" id="run-role-field">
+            <label class="field-label" for="run-role">Whose email</label>
+            <select id="run-role" aria-describedby="run-role-help">
+              <option value="founder">Founder or CEO</option>
+              <option value="tech">Tech lead or CTO</option>
+              <option value="hiring">Hiring or HR</option>
+            </select>
+            <p class="field-help" id="run-role-help">No one in this role? Then the founder</p>
           </div>
           <div class="field field-toggle">
             <span class="field-label" id="run-emails-label">Emails</span>

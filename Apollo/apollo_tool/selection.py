@@ -12,22 +12,39 @@ from .patterns import (
     guess_email,
 )
 
+# Lower tier is asked first. A role missing at a startup falls back to the next one.
+_ORDER = {
+    "founder": ("founder", "ceo", "cto", "hiring"),
+    "tech": ("cto", "engineering", "founder", "ceo"),
+    "hiring": ("hiring", "founder", "ceo", "cto"),
+}
 
-def title_tier(title: str) -> int:
+
+def _kind(title: str) -> str:
     value = (title or "").lower()
     if re.search(r"\bco[- ]?founder\b", value) or re.search(r"\bfounder\b", value):
-        return 0
+        return "founder"
     if re.search(r"\b(ceo|chief executive officer)\b", value) and "assistant" not in value:
-        return 1
+        return "ceo"
     if re.search(r"\b(cto|chief technology officer)\b", value):
-        return 2
+        return "cto"
     if re.search(
         r"(head of (talent|people|hr|recruiting)|talent acquisition|people operations|"
         r"people ops|recruit|human resources|\bhr\b|chief people|talent)",
         value,
     ):
-        return 3
-    return 4
+        return "hiring"
+    if re.search(
+        r"(vp|vice president|head|director) (of )?engineering|engineering manager|tech lead", value
+    ):
+        return "engineering"
+    return ""
+
+
+def title_tier(title: str, role: str = "founder") -> int:
+    order = _ORDER.get(role, _ORDER["founder"])
+    kind = _kind(title)
+    return order.index(kind) if kind in order else 4
 
 
 def merge_facts(base: CompanyFacts, extra: CompanyFacts) -> CompanyFacts:
@@ -45,19 +62,21 @@ def merge_facts(base: CompanyFacts, extra: CompanyFacts) -> CompanyFacts:
     return merged
 
 
-def dedupe_people(people: list[Person]) -> list[Person]:
+def dedupe_people(people: list[Person], role: str = "founder") -> list[Person]:
     result: list[Person] = []
     seen: set[str] = set()
     for person in people:
         if not person.person_key or person.person_key in seen:
             continue
         seen.add(person.person_key)
-        person.tier = title_tier(person.title)
+        person.tier = title_tier(person.title, role)
         result.append(person)
     return result
 
 
-def select_candidate(people: list[Person], masked_ok: bool = False) -> tuple[Person | None, str]:
+def select_candidate(
+    people: list[Person], masked_ok: bool = False, role: str = "founder"
+) -> tuple[Person | None, str]:
     """Choose the best available candidate, preferring verified + full name.
 
     masked_ok: the API search hides every last name but its reveal returns the full one.
@@ -72,7 +91,7 @@ def select_candidate(people: list[Person], masked_ok: bool = False) -> tuple[Per
         return None, "Apollo showed no people with an available email"
 
     for person in available:
-        person.tier = title_tier(person.title)
+        person.tier = title_tier(person.title, role)
     tiers = sorted({p.tier for p in available})
     notes: list[str] = []
     for tier in tiers:

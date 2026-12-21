@@ -22,7 +22,7 @@ from .apollo_api import (
     PeoplePage,
     RevealCaptureError,
 )
-from .config import LEADERSHIP_TITLES, TALENT_TITLES, Settings
+from .config import Settings, titles_for
 from .db import Database, now_iso
 from .email_check import MXChecker
 from .excel_input import read_input
@@ -386,7 +386,9 @@ class RunManager:
 
         title_page = None
         if people:
-            title_page = await self.api.search_titles(domain, [*LEADERSHIP_TITLES, *TALENT_TITLES])
+            title_page = await self.api.search_titles(
+                domain, titles_for(self.settings.contact_role)
+            )
             people.extend(title_page.people)
             self._log(
                 f"title-priority search: {len(title_page.people)} rows ({title_page.total_text})"
@@ -394,14 +396,16 @@ class RunManager:
         else:
             self._log("no people found in the domain search; skipping the title search")
 
-        people = dedupe_people(people)
+        people = dedupe_people(people, self.settings.contact_role)
         full_count = sum(1 for p in people if not p.masked and split_full_name(p.full_name).usable)
         masked_count = sum(1 for p in people if p.masked)
         self._log(
             f"collected {len(people)} unique people ({full_count} full names, {masked_count} masked)"
         )
 
-        candidate, candidate_note = select_candidate(people, masked_ok=True)
+        candidate, candidate_note = select_candidate(
+            people, masked_ok=True, role=self.settings.contact_role
+        )
         if candidate:
             self.state.current_person = f"{candidate.full_name} — {candidate.title}"
             self._log(f"candidate: {candidate.full_name} | {candidate.title} | {candidate.reason}")
@@ -666,7 +670,7 @@ class RunManager:
                     full_name=reveal_name,
                     masked=False,
                     title=reveal_title or candidate.title,
-                    tier=title_tier(reveal_title or candidate.title),
+                    tier=title_tier(reveal_title or candidate.title, self.settings.contact_role),
                     href=candidate.href,
                     location=candidate.location,
                     email=reveal.email,

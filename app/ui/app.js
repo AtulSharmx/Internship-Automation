@@ -461,9 +461,13 @@ $("#run-form").addEventListener("submit", (ev) => {
     return;
   }
   const newN = Number(newInput.value);
+  const role = $("#run-role").value;
   showRunError("");
   busy($("#run-start"), async () => {
     try {
+      if (findEmails && role !== state.settings.contact_role) {
+        state.settings = await api("PUT", "/api/settings", { contact_role: role });
+      }
       await api("POST", "/api/run", { new_startups: newN, find_emails: findEmails });
       state.lastRun = { new_startups: newN };
       startedRun(findEmails ? newN : 0, findEmails ? `Started: looking for ${plural(newN, "email", "emails")}` : `Started: up to ${plural(newN, "new startup", "new startups")}`);
@@ -503,6 +507,7 @@ $("#apollo-key-test").addEventListener("click", (ev) => busy(ev.currentTarget, a
 
 const syncRunLabel = () => {
   $("label[for=run-new]").textContent = $("#run-emails").checked ? "Emails to find" : "New startups";
+  $("#run-role-field").hidden = !$("#run-emails").checked;
 };
 $("#run-emails").addEventListener("change", syncRunLabel);
 
@@ -1058,6 +1063,7 @@ function applyRunDefaults() {
   const s = state.settings;
   $("#run-new").value = s.new_per_run;
   $("#run-emails").checked = s.find_emails;
+  $("#run-role").value = s.contact_role || "founder";
   syncRunLabel();
 }
 

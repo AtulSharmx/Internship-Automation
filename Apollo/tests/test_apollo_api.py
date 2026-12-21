@@ -231,3 +231,12 @@ def test_an_unexpected_apollo_error_shows_its_text(tmp_path):
     api = _api(tmp_path, lambda request: httpx.Response(422, json=reply))
     with pytest.raises(Exception, match="Something odd"):
         asyncio.run(api.search_people("acme.test"))
+
+
+def test_titles_searched_put_the_chosen_role_first():
+    from apollo_tool.config import titles_for
+
+    assert titles_for("founder")[:2] == ["Founder", "Co-Founder"]
+    assert titles_for("tech")[0] == "CTO" and "Head of Engineering" in titles_for("tech")
+    assert titles_for("hiring")[0] == "Head of Talent"
+    assert len(titles_for("tech")) == len(set(titles_for("tech")))  # no title sent twice

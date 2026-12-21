@@ -53,6 +53,7 @@ def apollo_settings(paths: AppPaths, s: AppSettings):
         exports_dir=Path(s.exports_dir),
         logs_dir=paths.logs,
         people_pages=s.people_pages,
+        contact_role=s.contact_role,
         api_key=s.apollo_api_key.strip(),
     )
 

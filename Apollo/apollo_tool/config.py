@@ -31,6 +31,15 @@ TALENT_TITLES = [
     "People Operations",
     "Recruiter",
 ]
+TECH_TITLES = ["CTO", "VP Engineering", "Head of Engineering", "Engineering Manager", "Tech Lead"]
+# Whose email the user wants: the founder, the tech lead, or the person who hires.
+CONTACT_ROLES = ("founder", "tech", "hiring")
+
+
+def titles_for(role: str) -> list[str]:
+    """The titles one people search asks for: the chosen role first, the other leaders after."""
+    first = {"tech": TECH_TITLES, "hiring": TALENT_TITLES}.get(role, LEADERSHIP_TITLES)
+    return list(dict.fromkeys([*first, *LEADERSHIP_TITLES, *TALENT_TITLES]))
 
 
 def _path_from_env(name: str, default: str) -> Path:
@@ -62,6 +71,7 @@ class Settings:
     company_delay_max: float = 3.0
     # Apollo's official API key: the only way emails are found.
     api_key: str = field(default="", repr=False)
+    contact_role: str = "founder"  # one of CONTACT_ROLES
 
     def ensure_dirs(self) -> None:
         for folder in (

@@ -121,3 +121,14 @@ def test_a_settings_file_from_before_the_credit_setting_was_removed_still_loads(
     s = load_settings(paths)
     assert s.new_per_run == 12
     assert "credits_per_run" not in s.public_dict()
+
+
+def test_contact_role_must_be_one_of_the_choices():
+    import pytest
+
+    from app.settings import AppSettings
+
+    assert AppSettings().contact_role == "founder"
+    AppSettings(contact_role="tech").validate()
+    with pytest.raises(ValueError, match="Whose email"):
+        AppSettings(contact_role="intern").validate()

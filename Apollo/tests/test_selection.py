@@ -160,3 +160,29 @@ def test_api_people_are_masked_but_can_still_be_chosen():
     assert select_candidate(people)[0] is None  # the browser rule is unchanged
     chosen, _note = select_candidate(people, masked_ok=True)
     assert chosen is not None and chosen.person_key == "p2"
+
+
+def test_the_chosen_role_comes_first():
+    # A user who wants to reach the tech lead gets the CTO, not the founder.
+    people = [person("Fay Founder", "Founder & CEO"), person("Tom Tech", "CTO")]
+    chosen, _ = select_candidate(people, role="tech")
+    assert chosen is not None and chosen.full_name == "Tom Tech"
+    people = [person("Fay Founder", "Founder"), person("Hana Hire", "Talent Acquisition Lead")]
+    chosen, _ = select_candidate(people, role="hiring")
+    assert chosen is not None and chosen.full_name == "Hana Hire"
+
+
+def test_a_missing_role_falls_back_to_the_founder():
+    # A 3-person startup with no recruiter still gives an email, not a wasted run.
+    people = [person("Fay Founder", "Co-Founder"), person("Dev One", "Software Engineer")]
+    chosen, _ = select_candidate(people, role="hiring")
+    assert chosen is not None and chosen.full_name == "Fay Founder"
+
+
+def test_role_tiers():
+    assert title_tier("VP Engineering", "tech") == 1
+    assert title_tier("Head of Engineering", "tech") == 1
+    assert title_tier("Founder", "tech") == 2
+    assert title_tier("Head of People", "hiring") == 0
+    assert title_tier("Founder", "hiring") == 1
+    assert title_tier("Software Engineer", "tech") == 4

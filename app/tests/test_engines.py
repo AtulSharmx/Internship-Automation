@@ -38,10 +38,13 @@ def test_apollo_env_points_into_home(app_home):
 def test_apollo_settings_follow_app_settings(app_home):
     add_engine_paths()
     paths = AppPaths.default()
-    s = apollo_settings(paths, AppSettings(people_pages=4, exports_dir=str(app_home / "x")))
+    s = apollo_settings(
+        paths, AppSettings(people_pages=4, contact_role="hiring", exports_dir=str(app_home / "x"))
+    )
     assert s.db_path == paths.apollo_db
     assert s.exports_dir == app_home / "x"
     assert s.people_pages == 4
+    assert s.contact_role == "hiring"
 
 
 def test_wellfound_config_follows_settings(app_home):

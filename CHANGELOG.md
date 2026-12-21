@@ -12,6 +12,7 @@ All notable changes to Startup Finder. The format follows
 - With a free Groq key, each email mentions what that startup does (model `openai/gpt-oss-120b`). Without one, or when Groq fails, a plain email is used and the reason is shown.
 - **Whose email** on Home: Founder or CEO, Tech lead or CTO, or Hiring or HR. A startup with no one in that role gives its founder instead.
 - A second source of startups: companies hiring in Hacker News' monthly "Who is hiring?" posts, read through the free public HN API (no key, no browser). They go through the same website check, and Wellfound only opens for what is still missing. Turn it off in Settings under Search.
+- A new look: slate and indigo colours with a dark sidebar that shows whether a run is going, a run card with steps and live numbers, a Source column on Startups, a section list in Settings, and the Inter font (SIL Open Font License, bundled in `app/ui/fonts`).
 - A **No new startups left** message when Wellfound has no startup of your team size that the app has not checked, with a shortcut to Settings to widen it.
 
 ### Fixed

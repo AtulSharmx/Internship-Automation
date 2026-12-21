@@ -1,5 +1,8 @@
 """One run: discover startups, check their websites, find emails, write Excel.
 
+With emails on, the run goes round Wellfound and Apollo until it has the emails asked for,
+Wellfound has nothing new, or MAX_ROUNDS is reached.
+
 The two engines keep their own guarantees: the Wellfound scan checkpoints every
 profile, and the Apollo ledger records a company before any credit is spent.
 This module only decides what runs next and what the user needs to know.
@@ -16,7 +19,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from apollo_tool.excel_input import normalize_domain
+from apollo_tool.apollo_api import NO_KEY_MESSAGE, ApolloError
+from apollo_tool.excel_input import normalize_domain, read_input
+from apollo_tool.excel_output import rows_from_results, write_emails_sheet
 from startup_agent.jobs import (
     JOB_COMPLETED,
     JOB_FAILED,
@@ -47,20 +52,23 @@ EMAIL_COLUMNS = [
 # Ledger states that must never be sent to Apollo again (one credit per company).
 DONE_IN_LEDGER = {"processed", "attempting", "unknown"}
 SHUTDOWN_WAIT_SECONDS = 10
-VERIFY_MESSAGE = 'Apollo wants to check you are human. Show the Apollo window and tick the "Verify you are human" box. The run carries on by itself once you do.'
 ACTIVITY_KEEP = 150  # activity lines kept per run for the run details page
+MAX_ROUNDS = 5  # Wellfound + Apollo rounds per run, so a run with few emails still ends
+MAX_PROFILES = 200  # the most startups one Wellfound round opens
+SCAN_TOTALS = ("discovered", "new_verified", "duplicates_skipped")
+EMAIL_TOTALS = ("credits", "verified", "errors")
 
 
 class _Halt(Exception):
     """The run ended early; the stage and message are already set."""
 
 
-def write_email_input(companies: list, ledger, path: Path) -> int:
-    """Write the companies Apollo has not handled yet; return how many."""
+def write_email_input(companies: list, ledger, path: Path, skip: set[str] | None = None) -> int:
+    """Write the companies Apollo has not handled yet (and not in skip); return how many."""
     rows = []
     for company in companies:
         domain = normalize_domain(company.website)
-        if not domain or "." not in domain:
+        if not domain or "." not in domain or domain in (skip or ()):
             continue
         wfid = company.source_id or ""
         existing = ledger.find_company(domain, wfid)
@@ -116,7 +124,10 @@ class Pipeline:
         self._wake = asyncio.Event()
         self._stop_requested = False
         self._scan_job_id = ""
-        self._email_input: Path | None = None
+        self._inputs: list[Path] = []
+        self._find_emails = False
+        self._totals: dict[str, Any] = {}
+        self._round_open = False
         self._state: dict[str, Any] = self._blank_state()
         recovered = scan.recover()
         self._resumable = recovered.job_id if recovered is not None else ""
@@ -140,10 +151,47 @@ class Pipeline:
         data = dict(self._state)
         data["running"] = self.running
         data["resumable_scan_id"] = self._resumable
-        data["scan"] = self.scan.snapshot(self._scan_job_id) if self._scan_job_id else {}
-        data["emails"] = self.emails.status() if self._state.get("emails_started") else {}
+        data["scan"] = self._scan_totals()
+        data["emails"] = self._email_totals() if self._state.get("emails_started") else {}
         data.pop("emails_started", None)
         return data
+
+    def _scan_totals(self) -> dict[str, Any]:
+        """The current Wellfound round's snapshot, with counts summed over the run's rounds."""
+        current = self.scan.snapshot(self._scan_job_id) if self._scan_job_id else {}
+        if not current and not self._totals.get("scan_rounds"):
+            return {}
+        return {
+            **current,
+            **{k: self._totals.get(k, 0) + (current.get(k) or 0) for k in SCAN_TOTALS},
+        }
+
+    def _email_totals(self) -> dict[str, Any]:
+        """The Apollo status, with credits, emails and errors summed over the run's rounds."""
+        data = dict(self.emails.status())
+        state = self.emails.state
+        for key in EMAIL_TOTALS:
+            live = getattr(state, key, 0) if self._round_open else 0
+            data[key] = self._totals.get("email_" + key, 0) + live
+        data["limit"] = self._totals.get("target", 0)
+        return data
+
+    def _fold_scan(self) -> None:
+        snap = self.scan.snapshot(self._scan_job_id) if self._scan_job_id else {}
+        for key in SCAN_TOTALS:
+            self._totals[key] = self._totals.get(key, 0) + (snap.get(key) or 0)
+        self._totals["scan_rounds"] = self._totals.get("scan_rounds", 0) + 1
+        self._scan_job_id = ""
+
+    def _fold_emails(self) -> None:
+        state = self.emails.state
+        for key in EMAIL_TOTALS:
+            self._totals["email_" + key] = self._totals.get("email_" + key, 0) + (
+                getattr(state, key, 0) or 0
+            )
+        logs = self._totals.setdefault("logs", [])
+        logs.extend(getattr(state, "logs", []) or [])
+        self._round_open = False
 
     async def _notify(self, kind: str) -> None:
         if self.notify is None:
@@ -154,7 +202,9 @@ class Pipeline:
             log.warning("notification %r failed", kind, exc_info=True)
 
     # ---------------------------------------------------------- commands
-    async def _guard(self) -> None:
+    async def _guard(self, find_emails: bool = False) -> None:
+        if find_emails and not self.get_settings().apollo_api_key.strip():
+            raise ValueError(NO_KEY_MESSAGE)
         if self.running:
             raise ValueError("A run is already active.")
         if self.logins is not None:
@@ -169,7 +219,9 @@ class Pipeline:
         self._stop_requested = False
         self._wake = asyncio.Event()
         self._scan_job_id = ""
-        self._email_input = None
+        self._inputs = []
+        self._totals = {}
+        self._round_open = False
         self._state = {**self._blank_state(), "run_id": run_id, "stage": "discover"}
         self.runlog.add(
             {
@@ -182,8 +234,8 @@ class Pipeline:
         return run_id
 
     async def start(self, new_startups: int, find_emails: bool) -> dict:
-        await self._guard()
-        # At most one credit per company, so the startups asked for also cap the credits.
+        await self._guard(find_emails)
+        # With emails on, the number is the emails wanted; at most one credit per email.
         self._begin(new_startups=new_startups, find_emails=find_emails, credits_cap=new_startups)
         self._task = asyncio.create_task(
             self._run(new_startups, find_emails, new_startups, resume_id="")
@@ -191,7 +243,7 @@ class Pipeline:
         return self.status()
 
     async def resume_last(self) -> dict:
-        await self._guard()
+        await self._guard(self.get_settings().find_emails)
         if not self._resumable:
             raise ValueError("There is no unfinished run to resume.")
         s = self.get_settings()
@@ -203,7 +255,7 @@ class Pipeline:
         return self.status()
 
     async def start_from_file(self, path: Path, credits: int) -> dict:
-        await self._guard()
+        await self._guard(find_emails=True)
         self._begin(input_file=path.name, credits_cap=credits)
         self._task = asyncio.create_task(self._run_file(path, credits))
         return self.status()
@@ -231,8 +283,7 @@ class Pipeline:
             raise ValueError("Nothing is waiting to continue.")
         if self.logins is not None and attention["site"] in getattr(self.logins, "open_sites", ()):
             await self.logins.close(attention["site"])
-        if attention["site"] == "wellfound":
-            await self.scan.resume_job(self._scan_job_id)
+        await self.scan.resume_job(self._scan_job_id)
         self._state["needs_attention"] = None
         self._wake.set()
 
@@ -251,7 +302,6 @@ class Pipeline:
             # The ledger row is written before any credit is spent, so cancelling is safe.
             email_task.cancel()
             await asyncio.gather(email_task, return_exceptions=True)
-        await self.emails.close_browser()
         if self.logins is not None:
             await self.logins.close_all()
 
@@ -268,9 +318,11 @@ class Pipeline:
 
     async def _run_file(self, path: Path, credits: int) -> None:
         async def body() -> None:
+            self._find_emails = True
+            self._totals["target"] = credits
             self._state["stage"] = "emails"
-            output = await self._emails(path, credits)
-            await self._excel(output)
+            await self._emails(path, credits)
+            await self._excel()
 
         await self._guarded(body())
 
@@ -297,30 +349,48 @@ class Pipeline:
         self, new_startups: int, find_emails: bool, credits: int, resume_id: str
     ) -> None:
         s = self.get_settings()
-        if resume_id:
-            self._scan_job_id = resume_id
-            await self.scan.resume_job(resume_id)
-        else:
-            scan_settings = ScanSettings(
-                max_profiles=new_startups,
-                delay_seconds=s.delay_seconds,
-                max_retries=s.retries,
-                retry_incomplete=s.retry_incomplete,
-            )
-            job = await self.scan.start(
-                MODE_NEW_RETRY if s.retry_incomplete else MODE_NEW, scan_settings
-            )
-            self._scan_job_id = job.job_id
-        await self._wait_scan()
-        self._check_stop()
-
-        output = ""
-        if find_emails and credits > 0:
-            path = self.paths.imports / f"run_{self._state['run_id']}.csv"
-            if write_email_input(self.store.verified_companies(), self.ledger, path):
+        self._find_emails = find_emails and credits > 0
+        self._totals["target"] = credits
+        sent: set[str] = set()  # domains already given to Apollo in this run
+        for round_no in range(1, MAX_ROUNDS + 1):
+            self._check_stop()
+            missing = credits - self._totals.get("email_credits", 0)
+            if round_no == 1 and resume_id:
+                self._scan_job_id = resume_id
+                await self.scan.resume_job(resume_id)
+            else:
+                # Many tiny startups have nobody in Apollo, so look at twice the emails still missing.
+                wanted = min(2 * missing, MAX_PROFILES) if self._find_emails else new_startups
+                await self._start_scan(wanted, retry=round_no == 1 and s.retry_incomplete)
+            self._state["stage"] = "discover"
+            await self._wait_scan()
+            new_found = (self.scan.snapshot(self._scan_job_id) or {}).get("new_verified") or 0
+            self._fold_scan()
+            self._check_stop()
+            if not self._find_emails:
+                break
+            path = self.paths.imports / f"run_{self._state['run_id']}_{round_no}.csv"
+            written = write_email_input(self.store.verified_companies(), self.ledger, path, sent)
+            if written:
+                sent.update(row.domain for row in read_input(path).rows)
                 self._state["stage"] = "emails"
-                output = await self._emails(path, credits)
-        await self._excel(output)
+                await self._emails(path, missing)
+            if self._totals.get("email_credits", 0) >= credits:
+                break
+            if not written and not new_found:
+                break  # Wellfound has nothing new and nothing is left to check
+        await self._excel()
+
+    async def _start_scan(self, max_profiles: int, retry: bool) -> None:
+        s = self.get_settings()
+        scan_settings = ScanSettings(
+            max_profiles=max_profiles,
+            delay_seconds=s.delay_seconds,
+            max_retries=s.retries,
+            retry_incomplete=retry,
+        )
+        job = await self.scan.start(MODE_NEW_RETRY if retry else MODE_NEW, scan_settings)
+        self._scan_job_id = job.job_id
 
     async def _wait_scan(self) -> None:
         while True:
@@ -347,90 +417,68 @@ class Pipeline:
                 self._state["stage"] = "websites"
             await asyncio.sleep(self.poll)
 
-    async def _emails(self, path: Path, credits: int) -> str:
-        s = self.get_settings()
+    async def _emails(self, path: Path, credits: int) -> None:
+        """One Apollo round over the companies in path; its workbook stays in the imports folder."""
+        self._check_stop()
         self._state["emails_started"] = True
-        hide = not s.show_browser
-        while True:
-            self._check_stop()
-            await self.emails.start(path, credits, False, hide)
-            while self.emails.running:
-                if self._stop_requested and self.emails.state.phase != "stopping":
-                    await self.emails.stop()
-                await self._track_verification(self.emails.state.challenge)
-                await asyncio.sleep(self.poll)
-            state = self.emails.state
-            if self._stop_requested:
-                raise self._halt("stopped")
-            from apollo_tool.apollo import CHALLENGE_FAILED_MESSAGE, PLAN_WALL_MESSAGE
-
-            if state.challenge == CHALLENGE_FAILED_MESSAGE:
-                # Nothing for the user to do in the window, so stop instead of asking.
-                raise self._halt("error", CHALLENGE_FAILED_MESSAGE)
-            if state.challenge or state.login_required:
-                if state.login_required:
-                    message = "Sign in to Apollo in the browser window, then press Continue."
-                elif state.challenge == PLAN_WALL_MESSAGE:
-                    message = PLAN_WALL_MESSAGE
-                else:
-                    message = (
-                        "Apollo wants you to verify in the browser window, then press Continue."
-                    )
-                self._state["needs_attention"] = {"site": "apollo", "message": message}
-                hide = False  # the user is working in that window; don't move it away on Continue
-                await self._notify("needs_attention")
-                self._wake.clear()
-                await self._wake.wait()
-                if self._stop_requested:
-                    raise self._halt("stopped")
-                continue
-            if state.phase == "error":
-                raise self._halt("error", state.last_error or "Finding emails failed.")
-            return state.output_path
-
-    async def _track_verification(self, challenge: str) -> None:
-        """While the email run waits for "Verify you are human", ask the user; clear it once they tick it."""
-        from apollo_tool.apollo import CHALLENGE_FAILED_MESSAGE
-
-        if challenge == CHALLENGE_FAILED_MESSAGE:
-            return  # the run is stopping; there is nothing to tick
-        attention = self._state["needs_attention"]
-        if challenge and not attention:
-            self._state["needs_attention"] = {
-                "site": "apollo",
-                "message": VERIFY_MESSAGE,
-                "auto": True,  # nothing to press afterwards
-            }
-            await self._notify("needs_attention")
-        elif not challenge and attention and attention.get("auto"):
-            self._state["needs_attention"] = None
+        self._inputs.append(path)
+        try:
+            await self.emails.start(path, credits, False, output_path=path.with_suffix(".xlsx"))
+        except ApolloError as exc:
+            raise self._halt("error", str(exc)) from exc
+        self._round_open = True
+        while self.emails.running:
+            if self._stop_requested and self.emails.state.phase != "stopping":
+                await self.emails.stop()
+            await asyncio.sleep(self.poll)
+        self._fold_emails()
+        state = self.emails.state
+        if self._stop_requested:
+            raise self._halt("stopped")
+        if state.phase == "error":
+            raise self._halt("error", state.last_error or "Finding emails failed.")
 
     def _check_stop(self) -> None:
         if self._stop_requested:
             raise self._halt("stopped")
 
-    async def _excel(self, output: str) -> None:
+    async def _excel(self) -> None:
         self._state["stage"] = "excel"
-        if not output or not Path(output).exists():
+        if not self._find_emails:
             result = await self.discovery.export_sheet("xlsx", platform="wellfound")
-            output = str(result.path)
-        self._state["output_path"] = output
+            self._state["output_path"] = str(result.path)
+            return
+        results, seen = [], set()
+        for path in self._inputs:
+            for row in read_input(path).rows:
+                if row.domain and row.domain not in seen:
+                    seen.add(row.domain)
+                    result = self.ledger.result_for(row.domain, row.wellfound_company_id)
+                    if result is not None:
+                        results.append(result)
+        target = (
+            Path(self.get_settings().exports_dir) / f"startup_emails_{self._state['run_id']}.xlsx"
+        )
+        output = await asyncio.to_thread(write_emails_sheet, target, rows_from_results(results))
+        self._state["output_path"] = str(output)
 
     def _finish_log(self) -> None:
-        scan = self.scan.snapshot(self._scan_job_id) if self._scan_job_id else {}
-        emails = self.emails.state if self._state.get("emails_started") else None
+        if self._round_open:  # the run ended while Apollo was still working
+            self._fold_emails()
+        if self._scan_job_id:
+            self._fold_scan()
+        totals = self._totals
         self.runlog.update(
             self._state["run_id"],
             status=self._state["stage"],
             finished_at=time.strftime("%Y-%m-%d %H:%M"),
             output_path=self._state["output_path"],
             error=self._state["error"],
-            new_startups=scan.get("new_verified", 0),
-            found=scan.get("discovered", 0),
-            already_seen=scan.get("duplicates_skipped", 0),
-            activity=list(getattr(emails, "logs", []))[-ACTIVITY_KEEP:],
-            emails_verified=getattr(emails, "verified", 0),
-            emails_guessed=getattr(emails, "guessed", 0),
-            credits_used=getattr(emails, "credits", 0),
-            companies_failed=getattr(emails, "errors", 0),
+            new_startups=totals.get("new_verified", 0),
+            found=totals.get("discovered", 0),
+            already_seen=totals.get("duplicates_skipped", 0),
+            activity=list(totals.get("logs", []))[-ACTIVITY_KEEP:],
+            emails_verified=totals.get("email_verified", 0),
+            credits_used=totals.get("email_credits", 0),
+            companies_failed=totals.get("email_errors", 0),
         )

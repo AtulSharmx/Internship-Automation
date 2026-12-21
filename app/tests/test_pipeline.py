@@ -12,6 +12,7 @@ from app.settings import AppSettings
 
 add_engine_paths()
 
+from apollo_tool.models import CompanyResult
 from startup_agent.models import Company
 
 from app.pipeline import Pipeline, write_email_input
@@ -19,7 +20,12 @@ from app.pipeline import Pipeline, write_email_input
 
 # --------------------------------------------------------------------- fakes
 class FakeScan:
-    def __init__(self, final="completed"):
+    """Each start (or resume) puts the next batch of new startups in the store."""
+
+    def __init__(self, store, batches=None, final="completed"):
+        self.store = store
+        self.batches = list(batches or [])
+        self.batch = []
         self.final = final
         self.status = ""
         self.started = []
@@ -28,10 +34,15 @@ class FakeScan:
         self.closed = False
         self.recovered = None
 
+    def _next_batch(self):
+        self.batch = self.batches.pop(0) if self.batches else []
+        self.store.companies.extend(self.batch)
+
     async def start(self, mode, settings=None, **_):
         self.started.append((mode, settings))
+        self._next_batch()
         self.status = self.final
-        return SimpleNamespace(job_id="S-1")
+        return SimpleNamespace(job_id=f"S-{len(self.started)}")
 
     def get_job(self, job_id):
         return SimpleNamespace(
@@ -42,10 +53,17 @@ class FakeScan:
         )
 
     def snapshot(self, job_id):
-        return {"job_id": job_id, "status": self.status, "discovered": 3, "new_verified": 2}
+        return {
+            "job_id": job_id,
+            "status": self.status,
+            "discovered": len(self.batch) + 1,
+            "new_verified": len(self.batch),
+        }
 
     async def resume_job(self, job_id):
         self.resumed.append(job_id)
+        if self.status != "paused":
+            self._next_batch()
         self.status = "completed"
         return self.get_job(job_id)
 
@@ -60,48 +78,59 @@ class FakeScan:
         self.closed = True
 
 
+def verified_result(domain, name):
+    return CompanyResult(
+        domain=domain,
+        company_name=name,
+        wellfound_company_id="",
+        status="processed",
+        email=f"founder@{domain}",
+        email_source="verified",
+        revealed_name="Asha Rao",
+    )
+
+
 class FakeEmails:
-    def __init__(self, tmp: Path):
+    """Apollo: a company in has_email gets a verified email for one credit, the rest have nobody."""
+
+    def __init__(self, tmp: Path, ledger):
         self.tmp = tmp
+        self.ledger = ledger
+        self.has_email = None  # None: every company
         self.calls = []
-        self.challenge_once = False
-        self.challenge_text = "Apollo verification"
         self.hold = False
         self.stopped = False
-        self.browser_closed = False
         self.errors = 0
+        self.fail_with = None
         self._running = False
-        self.state = SimpleNamespace(
-            output_path="",
-            challenge="",
-            login_required=False,
-            phase="idle",
-            last_error="",
-            verified=0,
-            guessed=0,
-            credits=0,
-        )
+        self.state = SimpleNamespace(phase="idle", last_error="", verified=0, credits=0, errors=0)
 
     @property
     def running(self):
         return self._running
 
-    async def start(self, path, limit, dry_run, hide_browser=True):
-        self.calls.append((Path(path), limit, dry_run, hide_browser))
-        out = self.tmp / f"emails_{len(self.calls)}.xlsx"
-        out.write_text("x")
-        challenge = self.challenge_text if self.challenge_once and len(self.calls) == 1 else ""
+    async def start(self, path, limit, dry_run, output_path=None):
+        if self.fail_with is not None:
+            raise self.fail_with
+        self.calls.append((Path(path), limit, dry_run, output_path))
+        credits = 0
+        for row in csv.DictReader(Path(path).read_text(encoding="utf-8").splitlines()):
+            domain = row["domain"]
+            if credits >= limit:
+                break
+            if self.has_email is None or domain in self.has_email:
+                self.ledger.statuses[domain] = "processed"
+                self.ledger.results[domain] = verified_result(domain, row["company_name"])
+                credits += 1
+            else:
+                self.ledger.statuses[domain] = "no_candidate"
         self.state = SimpleNamespace(
-            output_path=str(out),
-            challenge=challenge,
-            login_required=False,
-            phase="stopped" if challenge else "done",
+            phase="done",
             last_error="",
-            verified=1,
-            guessed=2,
-            credits=1,
+            verified=credits,
+            credits=credits,
             errors=self.errors,
-            logs=["[10:00:01] [1/1] Acme <acme.io>", "[10:00:09] Run finished"],
+            logs=[f"[10:00:0{len(self.calls)}] round {len(self.calls)}"],
         )
         self._running = self.hold
         return {}
@@ -114,25 +143,26 @@ class FakeEmails:
     def status(self):
         return {"phase": self.state.phase}
 
-    async def close_browser(self):
-        self.browser_closed = True
-
 
 class FakeLedger:
     def __init__(self, statuses=None):
         self.statuses = statuses or {}
+        self.results = {}
 
     def find_company(self, domain, wfid=""):
         status = self.statuses.get(domain)
         return {"status": status} if status else None
 
+    def result_for(self, domain, wfid=""):
+        return self.results.get(domain)
+
 
 class FakeStore:
-    def __init__(self, companies):
-        self.companies = companies
+    def __init__(self, companies=None):
+        self.companies = list(companies or [])
 
     def verified_companies(self, run_id="", limit=0):
-        return self.companies
+        return list(self.companies)
 
 
 class FakeDiscovery:
@@ -178,20 +208,23 @@ def company(name, website, slug=""):
     )
 
 
+def batch(*names):
+    return [company(n, f"https://{n.lower()}.io") for n in names]
+
+
 @pytest.fixture
 def env(tmp_path):
     paths = AppPaths.default()
     paths.ensure()
-    settings = AppSettings(exports_dir=str(tmp_path / "out"))
-    store = FakeStore(
-        [company("Alpha", "https://alpha.io"), company("Beta", "https://www.beta.dev/x")]
-    )
+    settings = AppSettings(exports_dir=str(tmp_path / "out"), apollo_api_key="test-key")
+    store = FakeStore()
+    ledger = FakeLedger()
     ns = SimpleNamespace(
         paths=paths,
         settings=settings,
-        scan=FakeScan(),
-        emails=FakeEmails(tmp_path),
-        ledger=FakeLedger(),
+        scan=FakeScan(store, [batch("Alpha", "Beta")]),
+        emails=FakeEmails(tmp_path, ledger),
+        ledger=ledger,
         store=store,
         discovery=FakeDiscovery(tmp_path),
         logins=FakeLogins(),
@@ -240,6 +273,21 @@ async def wait_attention(pipeline):
     raise AssertionError("no attention request")
 
 
+def run(env, n=5, find_emails=True):
+    async def go():
+        p = env.build()
+        await p.start(new_startups=n, find_emails=find_emails)
+        return await finish(p)
+
+    return asyncio.run(go())
+
+
+def sheet_rows(path):
+    from openpyxl import load_workbook
+
+    return list(load_workbook(path)["Emails"].iter_rows(values_only=True))[1:]
+
+
 # --------------------------------------------------------------------- tests
 def test_email_input_skips_ledger_companies(tmp_path):
     companies = [
@@ -265,6 +313,16 @@ def test_email_input_retries_no_candidate_companies(tmp_path):
     assert written == 1
 
 
+def test_email_input_skips_domains_already_sent_in_this_run(tmp_path):
+    written = write_email_input(
+        [company("Alpha", "https://alpha.io"), company("Beta", "https://beta.dev")],
+        FakeLedger(),
+        tmp_path / "in.csv",
+        skip={"alpha.io"},
+    )
+    assert written == 1
+
+
 def test_email_input_skips_missing_domain(tmp_path):
     written = write_email_input(
         [company("Alpha", ""), company("Beta", "https://beta.dev")],
@@ -275,64 +333,152 @@ def test_email_input_skips_missing_domain(tmp_path):
 
 
 def test_stages_run_in_order(env):
-    async def go():
-        p = env.build()
-        await p.start(new_startups=5, find_emails=True)
-        return await finish(p)
-
-    status = asyncio.run(go())
+    status = run(env, n=5)
     assert status["stage"] == "done"
     _mode, scan_settings = env.scan.started[0]
-    assert scan_settings.max_profiles == 5
-    path, limit, dry_run, hide = env.emails.calls[0]
-    assert limit == 5 and dry_run is False and hide is True
+    assert scan_settings.max_profiles == 10  # twice the emails wanted
+    path, limit, dry_run, output = env.emails.calls[0]
+    assert limit == 5 and dry_run is False
+    assert output == path.with_suffix(".xlsx")  # Apollo's own workbook stays internal
     assert path.read_text(encoding="utf-8").count("\n") == 3  # header + 2 companies
-    assert status["output_path"] == str(env.emails.tmp / "emails_1.xlsx")
+    assert Path(status["output_path"]).name.startswith("startup_emails_")
+    assert [row[1] for row in sheet_rows(status["output_path"])] == ["alpha.io", "beta.io"]
     assert env.events == ["started", "finished"]
     entry = env.runlog.recent()[0]
     assert entry["status"] == "done"
     # what the run details page shows without reading technical logs
-    assert entry["found"] == 3 and entry["new_startups"] == 2
-    assert entry["activity"] == ["[10:00:01] [1/1] Acme <acme.io>", "[10:00:09] Run finished"]
+    assert entry["found"] == 4 and entry["new_startups"] == 2  # two rounds: 3 + 1 found
+    assert entry["emails_verified"] == 2 and entry["credits_used"] == 2
+    assert entry["activity"] == ["[10:00:01] round 1"]
     assert entry["companies_failed"] == 0
 
 
-def test_companies_that_failed_are_kept_in_the_run_entry(env):
-    # A run where Apollo could not check some companies must not read as a clean success later.
-    env.emails.errors = 2
+def test_run_keeps_finding_startups_until_it_has_the_emails(env):
+    env.scan.batches = [batch("Alpha", "Beta"), batch("Gamma", "Delta", "Echo")]
+    env.emails.has_email = {"gamma.io", "delta.io"}
+    status = run(env, n=2)
+    assert len(env.scan.started) == 2
+    assert env.scan.started[1][1].max_profiles == 4  # still 2 missing after round 1
+    assert [call[1] for call in env.emails.calls] == [2, 2]
+    assert [row[1] for row in sheet_rows(status["output_path"])] == ["gamma.io", "delta.io"]
+    assert env.ledger.find_company("echo.io") is None  # left for the next run
+
+
+def test_a_later_round_only_gets_the_credits_still_missing(env):
+    env.scan.batches = [batch("Alpha", "Beta"), batch("Gamma", "Delta")]
+    env.emails.has_email = {"alpha.io", "gamma.io", "delta.io"}
+    run(env, n=2)
+    assert [call[1] for call in env.emails.calls] == [2, 1]
+    assert env.runlog.recent()[0]["credits_used"] == 2
+
+
+def test_run_ends_when_wellfound_has_nothing_new(env):
+    env.scan.batches = [batch("Alpha")]
+    env.emails.has_email = set()
+    status = run(env, n=3)
+    assert status["stage"] == "done"
+    assert len(env.scan.started) == 2  # the second round found nothing and nothing was left
+    assert len(env.emails.calls) == 1
+    assert sheet_rows(status["output_path"]) == []
+
+
+def test_run_stops_after_the_last_round(env):
+    from app.pipeline import MAX_ROUNDS
+
+    env.scan.batches = [batch(f"Co{i}") for i in range(20)]
+    env.emails.has_email = set()
+    assert run(env, n=3)["stage"] == "done"
+    assert len(env.scan.started) == MAX_ROUNDS
+
+
+def test_start_without_a_key_is_refused(env):
+    env.settings.apollo_api_key = "  "
 
     async def go():
-        p = env.build()
-        await p.start(new_startups=5, find_emails=True)
-        return await finish(p)
+        with pytest.raises(ValueError, match="Apollo API key"):
+            await env.build().start(new_startups=5, find_emails=True)
 
     asyncio.run(go())
-    assert env.runlog.recent()[0]["companies_failed"] == 2
+    assert env.scan.started == []
 
 
-def test_no_emails_uses_wellfound_export(env):
-    async def go():
-        p = env.build()
-        await p.start(new_startups=5, find_emails=False)
-        return await finish(p)
-
-    status = asyncio.run(go())
+def test_a_run_without_emails_needs_no_key(env):
+    env.settings.apollo_api_key = ""
+    status = run(env, find_emails=False)
+    assert status["stage"] == "done"
     assert env.emails.calls == []
     assert env.discovery.calls == 1
     assert status["output_path"].endswith("startups.xlsx")
 
 
-def test_nothing_new_for_emails_uses_wellfound_export(env):
-    env.ledger.statuses = {"alpha.io": "processed", "beta.dev": "processed"}
+def test_own_list_without_a_key_is_refused(env, tmp_path):
+    env.settings.apollo_api_key = ""
+
+    async def go():
+        with pytest.raises(ValueError, match="Apollo API key"):
+            await env.build().start_from_file(tmp_path / "list.csv", 3)
+
+    asyncio.run(go())
+
+
+def test_stop_between_rounds_starts_no_new_round(env):
+    env.scan.batches = [batch("Alpha"), batch("Beta")]
+    env.emails.has_email = set()
+    env.emails.hold = True
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True)
+        await p.start(new_startups=2, find_emails=True)
+        while not env.emails.calls:
+            await asyncio.sleep(0.01)
+        await p.stop()
         return await finish(p)
 
     status = asyncio.run(go())
-    assert env.emails.calls == []
-    assert status["output_path"].endswith("startups.xlsx")
+    assert status["stage"] == "stopped"
+    assert len(env.scan.started) == 1
+
+
+def test_excel_lists_only_this_runs_verified_emails(env):
+    env.ledger.statuses["old.io"] = "processed"
+    env.ledger.results["old.io"] = verified_result("old.io", "Old")
+    env.emails.has_email = {"beta.io"}
+    status = run(env, n=1)
+    assert sheet_rows(status["output_path"]) == [
+        ("Beta", "beta.io", "Asha Rao", None, "founder@beta.io")
+    ]
+
+
+def test_status_adds_up_credits_over_rounds(env):
+    env.scan.batches = [batch("Alpha"), batch("Beta")]
+    env.emails.has_email = {"alpha.io", "beta.io"}
+
+    async def go():
+        p = env.build()
+        await p.start(new_startups=2, find_emails=True)
+        status = await finish(p)
+        return status
+
+    status = asyncio.run(go())
+    assert status["emails"]["credits"] == 2 and status["emails"]["verified"] == 2
+    assert status["emails"]["limit"] == 2
+    assert status["scan"]["new_verified"] == 2
+
+
+def test_an_apollo_key_problem_ends_the_run_with_its_message(env):
+    from apollo_tool.apollo_api import BAD_KEY_MESSAGE, ApiAccessError
+
+    env.emails.fail_with = ApiAccessError(BAD_KEY_MESSAGE)
+    status = run(env)
+    assert status["stage"] == "error"
+    assert status["error"] == BAD_KEY_MESSAGE
+
+
+def test_companies_that_failed_are_kept_in_the_run_entry(env):
+    # A run where Apollo could not check some companies must not read as a clean success later.
+    env.emails.errors = 2
+    run(env, n=2)
+    assert env.runlog.recent()[0]["companies_failed"] == 2
 
 
 def test_paused_scan_sets_needs_attention_and_continue_resumes(env):
@@ -354,88 +500,6 @@ def test_paused_scan_sets_needs_attention_and_continue_resumes(env):
     assert "needs_attention" in env.events
 
 
-def test_apollo_challenge_sets_needs_attention(env):
-    env.emails.challenge_once = True
-
-    async def go():
-        p = env.build()
-        await p.start(new_startups=5, find_emails=True)
-        attention = await wait_attention(p)
-        assert attention["needs_attention"]["site"] == "apollo"
-        await p.continue_run()
-        return await finish(p)
-
-    status = asyncio.run(go())
-    assert len(env.emails.calls) == 2
-    assert env.emails.calls[0][0] == env.emails.calls[1][0]  # same input file again
-    hidden = [call[3] for call in env.emails.calls]
-    assert hidden == [True, False]  # after the user verified, the window stays on screen
-    assert status["stage"] == "done"
-
-
-def test_apollo_verification_mid_run_clears_itself_once_the_user_ticks_the_box(env):
-    # The user ticks "Verify you are human" in Chrome; the run must carry on without a Continue press.
-    env.emails.hold = True
-
-    async def go():
-        p = env.build()
-        await p.start(new_startups=5, find_emails=True)
-        while not env.emails.calls:
-            await asyncio.sleep(0.01)
-        env.emails.state.challenge = "Apollo verification"  # the email run waits in place
-        attention = (await wait_attention(p))["needs_attention"]
-        assert attention["site"] == "apollo"
-        assert attention["auto"] is True
-        assert "by itself" in attention["message"]
-        env.emails.state.challenge = ""  # ticked
-        for _ in range(500):
-            if p.status()["needs_attention"] is None:
-                break
-            await asyncio.sleep(0.01)
-        assert p.status()["needs_attention"] is None
-        env.emails._running = False
-        return await finish(p)
-
-    status = asyncio.run(go())
-    assert len(env.emails.calls) == 1  # the same run went on; nothing was restarted
-    assert status["stage"] == "done"
-
-
-def test_apollo_plan_page_tells_user_to_pick_a_plan(env):
-    from apollo_tool.apollo import PLAN_WALL_MESSAGE
-
-    env.emails.challenge_once = True
-    env.emails.challenge_text = PLAN_WALL_MESSAGE
-
-    async def go():
-        p = env.build()
-        await p.start(new_startups=5, find_emails=True)
-        attention = await wait_attention(p)
-        await p.stop()
-        return attention
-
-    attention = asyncio.run(go())
-    assert attention["needs_attention"]["message"] == PLAN_WALL_MESSAGE
-
-
-def test_apollo_check_that_cannot_complete_stops_the_run_with_a_clear_message(env):
-    from apollo_tool.apollo import CHALLENGE_FAILED_MESSAGE
-
-    env.emails.challenge_once = True
-    env.emails.challenge_text = CHALLENGE_FAILED_MESSAGE
-
-    async def go():
-        p = env.build()
-        await p.start(new_startups=5, find_emails=True)
-        return await finish(p)
-
-    status = asyncio.run(go())
-    assert status["stage"] == "error"
-    assert status["error"] == CHALLENGE_FAILED_MESSAGE
-    assert status["needs_attention"] is None  # no Continue and no 15-minute wait
-    assert len(env.emails.calls) == 1
-
-
 def test_start_refused_while_running(env):
     env.emails.hold = True
 
@@ -451,7 +515,7 @@ def test_start_refused_while_running(env):
 
 
 def test_start_refused_while_login_open(env):
-    env.logins.open_sites.add("apollo")
+    env.logins.open_sites.add("wellfound")
 
     async def go():
         with pytest.raises(ValueError, match="sign-in window is still open"):
@@ -476,7 +540,7 @@ def test_shutdown_stops_both_engines_and_closes_browsers(env):
         return p.status()
 
     status = asyncio.run(go())
-    assert env.emails.stopped and env.emails.browser_closed
+    assert env.emails.stopped
     assert env.scan.closed
     assert env.logins.closed == ["wellfound"]
     assert status["running"] is False
@@ -507,20 +571,26 @@ def test_interrupted_scan_reported_and_resumable(env):
 
     status = asyncio.run(go())
     assert env.scan.resumed == ["S-old"]
-    assert env.scan.started == []
     assert status["stage"] == "done"
     assert status["resumable_scan_id"] == ""
 
 
-def test_scan_failure_is_error_stage(env):
-    env.scan.final = "failed"
+def test_a_resumed_run_takes_its_email_target_from_the_settings(env):
+    env.settings.new_per_run = 7
+    env.scan.recovered = SimpleNamespace(job_id="S-old")
 
     async def go():
         p = env.build()
-        await p.start(new_startups=5, find_emails=True)
+        await p.resume_last()
         return await finish(p)
 
-    status = asyncio.run(go())
+    asyncio.run(go())
+    assert env.emails.calls[0][1] == 7
+
+
+def test_scan_failure_is_error_stage(env):
+    env.scan.final = "failed"
+    status = run(env)
     assert status["stage"] == "error"
     assert status["error"]
     assert env.emails.calls == []
@@ -545,28 +615,3 @@ def test_runlog_keeps_last_entries(tmp_path):
     log.update("4", status="done")
     assert [e["run_id"] for e in log.recent()] == ["4", "3", "2"]
     assert log.recent()[0]["status"] == "done"
-
-
-def test_the_credit_limit_is_the_number_of_new_startups(env):
-    async def go():
-        p = env.build()
-        await p.start(new_startups=4, find_emails=True)
-        return await finish(p)
-
-    asyncio.run(go())
-    _path, limit, _dry_run, _hide = env.emails.calls[0]
-    assert limit == 4
-    assert env.runlog.recent()[0]["credits_cap"] == 4
-
-
-def test_a_resumed_run_takes_its_credit_limit_from_the_new_startups_setting(env):
-    env.settings.new_per_run = 7
-    env.scan.recovered = SimpleNamespace(job_id="S-old")
-
-    async def go():
-        p = env.build()
-        await p.resume_last()
-        return await finish(p)
-
-    asyncio.run(go())
-    assert env.emails.calls[0][1] == 7

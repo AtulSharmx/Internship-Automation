@@ -30,8 +30,10 @@ VIDEO_MARKERS = (
     "<!-- media:videos:end -->",
 )
 SCREENSHOT_CAPTIONS = {
-    "home.png": ("Home", "a finished run and what it found"),
-    "startups.png": ("Startups", "every startup found, with its website check"),
+    "home.png": ("Home", "a run at work: four steps and live numbers"),
+    "startups.png": ("Startups", "every startup found, where it came from and its website check"),
+    "emails.png": ("Emails", "every email found, ready to write to"),
+    "email-draft.png": ("Write email", "a drafted email you check, then open in Gmail"),
     "run-details.png": ("Run details", "what one run found and what it spent"),
     "settings.png": ("Settings", "search, email, browser and notification options"),
 }
@@ -55,8 +57,11 @@ def repo_root() -> Path:
     raise SyncError("Could not find README.md in a parent folder of this script.")
 
 
+_ORDER = {name: i for i, name in enumerate(SCREENSHOT_CAPTIONS)}
+
+
 def media_files(folder: Path, suffixes: set[str]) -> list[Path]:
-    """Return visible files with the given suffixes, sorted by name."""
+    """Return visible files with the given suffixes: captioned screenshots in caption order, then by name."""
     if not folder.is_dir():
         return []
     return sorted(
@@ -65,7 +70,7 @@ def media_files(folder: Path, suffixes: set[str]) -> list[Path]:
             for path in folder.iterdir()
             if path.is_file() and not path.name.startswith(".") and path.suffix.lower() in suffixes
         ),
-        key=lambda path: (path.name.casefold(), path.name),
+        key=lambda path: (_ORDER.get(path.name, len(_ORDER)), path.name.casefold(), path.name),
     )
 
 

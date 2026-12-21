@@ -107,7 +107,7 @@ def _setup_file(paths: AppPaths) -> Path:
 
 
 def read_setup(paths: AppPaths) -> dict:
-    state = {"wellfound": False, "apollo": False, "dismissed": False}
+    state = {"wellfound": False, "apollo": False, "dismissed": False, "toured": False}
     try:
         stored = json.loads(_setup_file(paths).read_text(encoding="utf-8"))
         if isinstance(stored, dict):
@@ -428,6 +428,10 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     @app.post("/api/setup/dismiss")
     async def dismiss_setup() -> dict:
         return write_setup(ctx.paths, dismissed=True)
+
+    @app.post("/api/setup/tour")
+    async def finish_tour() -> dict:
+        return write_setup(ctx.paths, toured=True)
 
     # -------------------------------------------------------------- logins
     def known_site(site: str) -> str:

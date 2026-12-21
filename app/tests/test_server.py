@@ -161,7 +161,12 @@ def test_page_limits_scripts_to_its_own_files(ctx):
 def test_status_ok_with_token(client):
     data = client.get("/api/status").json()
     assert data["stage"] == "idle"
-    assert data["setup"] == {"wellfound": False, "apollo": False, "dismissed": False}
+    assert data["setup"] == {
+        "wellfound": False,
+        "apollo": False,
+        "dismissed": False,
+        "toured": False,
+    }
 
 
 def test_run_starts_pipeline(client, ctx):
@@ -317,6 +322,12 @@ def test_upload_unreadable_list_is_400(client):
         "/api/run/file", data={"credits": "2"}, files={"file": ("list.csv", b"foo,bar\n1,2\n")}
     )
     assert response.status_code == 400
+
+
+def test_the_feature_tour_is_shown_once(client):
+    assert client.get("/api/status").json()["setup"]["toured"] is False
+    assert client.post("/api/setup/tour").json()["toured"] is True
+    assert client.get("/api/status").json()["setup"]["toured"] is True
 
 
 def test_login_open_and_check_records_setup(client, ctx):

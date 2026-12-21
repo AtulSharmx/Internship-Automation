@@ -1092,10 +1092,107 @@ $$("[data-signin]").forEach((button) => {
 
 $("#setup-done").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try {
-    await api("POST", "/api/setup/dismiss");
+    const setup = await api("POST", "/api/setup/dismiss");
     go("home");
+    if (!setup.toured) startTour();
   } catch (err) { toast(err.message, "error"); }
 }));
+
+/* ----------------------------------------------------------------- tour */
+// Shown once after setup (and from Settings > Take the tour): one spotlight per part of the app.
+const TOUR = [
+  { title: "Welcome to Startup Finder",
+    text: "Here is a quick look at each part of the app. It takes under a minute, and Esc closes it at any time." },
+  { target: "#run-form", title: "Start a run",
+    text: "Choose how many work emails you want and whose email to find, then press Start run. It keeps finding new startups until it has that many." },
+  { target: '.nav-item[data-view="startups"]', title: "Startups",
+    text: "Every startup found on Wellfound and Hacker News, with the result of its website check." },
+  { target: '.nav-item[data-view="emails"]', title: "Emails",
+    text: "Every email found. Write email drafts a short note signed with your profile, and Open in Gmail opens it ready to send." },
+  { target: '.nav-item[data-view="runs"]', title: "Runs",
+    text: "Each run, what it found and what it spent. Its Excel file is saved as Startup Finder.xlsx, the next one as Startup Finder (1).xlsx." },
+  { target: '.nav-item[data-view="settings"]', title: "Settings",
+    text: "Team size, your Apollo key, the Excel folder and Telegram messages. You can take this tour again from here." },
+];
+const tour = { step: 0, returnFocus: null };
+
+function placeTour() {
+  const card = $("#tour-card");
+  const spot = $("#tour-spot");
+  const el = TOUR[tour.step].target && $(TOUR[tour.step].target);
+  const r = el && el.offsetParent !== null ? el.getBoundingClientRect() : null;
+  const vw = innerWidth, vh = innerHeight, gap = 14, pad = 6;
+  const w = card.offsetWidth, h = card.offsetHeight;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+  let left = (vw - w) / 2, top = (vh - h) / 2;
+  if (r && r.width) {
+    Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+    delete spot.dataset.empty;
+    if (r.right + pad + gap + w <= vw - 16) {
+      left = r.right + pad + gap;
+      top = r.top + r.height / 2 - h / 2;
+    } else {
+      left = r.left;
+      top = r.bottom + pad + gap + h <= vh - 16 ? r.bottom + pad + gap : r.top - pad - gap - h;
+    }
+  } else {
+    Object.assign(spot.style, { left: `${vw / 2}px`, top: `${vh / 2}px`, width: "0px", height: "0px" });
+    spot.dataset.empty = "";
+  }
+  card.style.left = `${clamp(left, 16, vw - w - 16)}px`;
+  card.style.top = `${clamp(top, 16, vh - h - 16)}px`;
+}
+
+function showTourStep(step) {
+  tour.step = step;
+  const last = step === TOUR.length - 1;
+  $("#tour-title").textContent = TOUR[step].title;
+  $("#tour-text").textContent = TOUR[step].text;
+  $("#tour-count").textContent = `${step + 1} of ${TOUR.length}`;
+  $("#tour-dots").replaceChildren(...TOUR.map((_, i) => {
+    const dot = document.createElement("i");
+    if (i === step) dot.dataset.on = "";
+    return dot;
+  }));
+  $("#tour-back").hidden = step === 0;
+  $("#tour-next").textContent = step === 0 ? "Show me" : last ? "Done" : "Next";
+  const card = $("#tour-card");
+  card.dataset.moving = "";  // restart the entrance so each step reads as new
+  void card.offsetWidth;
+  delete card.dataset.moving;
+  placeTour();
+  $("#tour-next").focus();
+}
+
+function startTour() {
+  tour.returnFocus = document.activeElement;
+  go("home");
+  $("#tour").hidden = false;
+  showTourStep(0);
+}
+
+async function endTour() {
+  if ($("#tour").hidden) return;
+  $("#tour").hidden = true;
+  if (tour.returnFocus && tour.returnFocus.isConnected) tour.returnFocus.focus();
+  try { await api("POST", "/api/setup/tour"); } catch { /* shown again next start; nothing lost */ }
+}
+
+$("#tour-next").addEventListener("click", () => (tour.step === TOUR.length - 1 ? endTour() : showTourStep(tour.step + 1)));
+$("#tour-back").addEventListener("click", () => showTourStep(Math.max(0, tour.step - 1)));
+$("#tour-close").addEventListener("click", endTour);
+$("#tour-replay").addEventListener("click", startTour);
+addEventListener("resize", () => { if (!$("#tour").hidden) placeTour(); });
+$("#tour").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") { ev.preventDefault(); endTour(); return; }
+  if (ev.key === "ArrowRight" && tour.step < TOUR.length - 1) showTourStep(tour.step + 1);
+  if (ev.key === "ArrowLeft" && tour.step > 0) showTourStep(tour.step - 1);
+  if (ev.key !== "Tab") return;
+  const items = $$("button:not([hidden])", $("#tour-card"));
+  const first = items[0], end = items[items.length - 1];
+  if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); end.focus(); }
+  else if (!ev.shiftKey && document.activeElement === end) { ev.preventDefault(); first.focus(); }
+});
 
 /* --------------------------------------------------------------- emails */
 const PROFILE_FIELDS = ["profile_name", "profile_want", "profile_about", "profile_link"];
@@ -1296,6 +1393,7 @@ async function boot() {
     for (const step of $$(".setup-step[data-site]")) renderSetupStep(step, setup[step.dataset.site] ? "done" : "idle");
     renderApolloStep(Boolean(setup.apollo));
     go(setup.dismissed ? "home" : "setup");
+    if (setup.dismissed && !setup.toured) startTour();
   } catch (err) {
     go("home");
     showRunError(err.message);

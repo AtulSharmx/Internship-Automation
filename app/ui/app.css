@@ -618,11 +618,36 @@ dialog p { color: var(--text-2); margin: 8px 0 20px; }
   .search input { width: 200px; }
 }
 
+/* First-run tour: a spotlight on one part of the app and a card that explains it. */
+.tour { position: fixed; inset: 0; z-index: 30; }
+.tour-spot {
+  position: fixed; border-radius: var(--r-md); pointer-events: none;
+  box-shadow: 0 0 0 9999px rgb(15 23 42 / 0.55), 0 0 0 2px var(--focus);
+}
+.tour-spot[data-empty] { box-shadow: 0 0 0 9999px rgb(15 23 42 / 0.55); }
+.tour-card {
+  position: fixed; width: min(340px, calc(100vw - 32px)); padding: 18px 18px 14px;
+  background: var(--surface); color: var(--text); border-radius: var(--r-lg); box-shadow: var(--shadow-pop);
+  animation: tour-in 180ms var(--ease);
+}
+.tour-card[data-moving] { animation: none; }
+@keyframes tour-in { from { opacity: 0; transform: translateY(4px); } }
+.tour-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.tour-head h2 { font-size: 1rem; padding-top: 5px; }
+.tour-head .icon-btn { margin: 0 -6px 0 0; }
+.tour-card p { margin: 6px 0 18px; color: var(--text-2); font-size: 0.875rem; line-height: 1.55; }
+.tour-foot { display: flex; align-items: center; gap: 8px; }
+.tour-dots { display: flex; gap: 5px; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--border-strong); }
+.tour-dots i[data-on] { width: 16px; background: var(--accent); }
+.tour-count { margin-right: auto; padding-left: 4px; color: var(--text-2); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.tour-foot .btn { min-height: 32px; padding: 0 14px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 /* On dark, a shadow cannot lift a surface, so popups get an edge instead. */
 @media (prefers-color-scheme: dark) {
-  dialog, .toast { border: 1px solid var(--border); box-shadow: none; }
+  dialog, .toast, .tour-card { border: 1px solid var(--border); box-shadow: none; }
 }

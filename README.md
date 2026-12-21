@@ -88,7 +88,7 @@ The app opens on **Set up Startup Finder**. It takes about five minutes.
 1. **Sign in to Wellfound.** Click **Open Wellfound**, sign in in the window that opens, then click **I have signed in**. The sign-in stays saved on your laptop.
 2. **Add your Apollo API key.** Paste it and click **Test and save**. A green **Key works** means you are ready. The test is free.
 3. **Telegram** is optional; you can add it later in Settings.
-4. Click **Continue to Startup Finder**.
+4. Click **Continue to Startup Finder**. A short tour shows each part of the app; close it with **X** or Esc, and find it again under **Settings > Take the tour**.
 
 ### Get your Apollo API key
 

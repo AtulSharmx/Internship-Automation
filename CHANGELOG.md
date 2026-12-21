@@ -6,12 +6,25 @@ All notable changes to Startup Finder. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Emails** screen: every email found, across all runs. **Write email** fills in a short email to that founder, signed with **Your profile**. **Copy** puts it on the clipboard and **Open in Gmail** opens Gmail's new-email window with To, Subject and Message filled in, so you only press Send. The app never sends mail itself.
+- With a free Groq key, each email mentions what that startup does (model `openai/gpt-oss-120b`). Without one, or when Groq fails, a plain email is used and the reason is shown.
+- **Whose email** on Home: Founder or CEO, Tech lead or CTO, or Hiring or HR. A startup with no one in that role gives its founder instead.
+- A **No new startups left** message when Wellfound has no startup of your team size that the app has not checked, with a shortcut to Settings to widen it.
+
+### Fixed
+
+- A run could find nothing and spend no credit: startups rejected for their team size were opened again every run and used up its budget. Every startup the app has opened is now skipped, unless a wider team size makes it a match.
+- A round of only wrong-size startups no longer ends the run; it goes on until Wellfound has nothing unseen (up to 12 rounds).
+- No internet and no Apollo credits left now have their own plain messages.
+
 ## [1.1.0] - 2026-12-21
 
 ### Changed
 
 - Apollo works through your API key only. The Apollo browser window, its sign-in step and the "Verify you are human" wait are gone.
-- With emails on, the Home number means emails to find. The run keeps finding new startups until it has that many emails, Wellfound has nothing new, or 5 rounds have run. It never spends more credits than the number asked for.
+- With emails on, the Home number means emails to find. The run keeps finding new startups until it has that many emails, Wellfound has nothing new, or the round limit is reached. It never spends more credits than the number asked for.
 - The Excel file is one sheet, `Emails`, with Startup, Domain, Name, Role and Email, listing only emails Apollo verified in that run.
 - README leads with the download; the Apollo key steps (master key, work-email account) are spelled out.
 - Refreshed `README.md` with a prominent demo walkthrough link, verified screenshots, A-to-Z PowerShell installation and build instructions, complete user and developer guides, troubleshooting, and accurate Apollo credit reservation documentation.

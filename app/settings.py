@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from . import APP_NAME
-from .dpapi import protect, unprotect
 from .paths import AppPaths, documents_dir
+from .secretstore import protect, unprotect
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +28,11 @@ SIZE_BUCKETS: list[tuple[str, str, int, int]] = [
 ]
 _BUCKET_INDEX = {suffix: i for i, (suffix, *_rest) in enumerate(SIZE_BUCKETS)}
 BROWSERS = ("msedge", "chrome")
+
+
+def _default_browser() -> str:
+    """Edge comes with Windows; on a Mac, Chrome is the browser people usually have."""
+    return "chrome" if sys.platform == "darwin" else "msedge"
 
 
 def _default_exports() -> str:
@@ -48,7 +54,7 @@ class AppSettings:
     people_pages: int = 2
     use_hn_hiring: bool = True  # also take companies from Hacker News 'Who is hiring?'
     contact_role: str = "founder"  # whose email: founder, tech or hiring
-    browser: str = "msedge"
+    browser: str = field(default_factory=_default_browser)
     telegram_token: str = ""
     telegram_chat_id: str = ""
     telegram_notify: bool = True
@@ -166,15 +172,15 @@ def load_settings(paths: AppPaths) -> AppSettings:
     data.pop("groq_api_key", None)
     settings = coerce(data)
     try:
-        settings.telegram_token = unprotect(secret)
+        settings.telegram_token = unprotect(secret, "telegram_token")
     except OSError, ValueError:
         log.warning("stored Telegram token could not be decrypted; it was cleared")
     try:
-        settings.apollo_api_key = unprotect(apollo_secret)
+        settings.apollo_api_key = unprotect(apollo_secret, "apollo_api_key")
     except OSError, ValueError:
         log.warning("stored Apollo API key could not be decrypted; it was cleared")
     try:
-        settings.groq_api_key = unprotect(groq_secret)
+        settings.groq_api_key = unprotect(groq_secret, "groq_api_key")
     except OSError, ValueError:
         log.warning("stored Groq key could not be decrypted; it was cleared")
     return settings
@@ -183,9 +189,9 @@ def load_settings(paths: AppPaths) -> AppSettings:
 def save_settings(paths: AppPaths, settings: AppSettings) -> None:
     settings.validate()
     data = asdict(settings)
-    data["telegram_token_protected"] = protect(data.pop("telegram_token"))
-    data["apollo_api_key_protected"] = protect(data.pop("apollo_api_key"))
-    data["groq_api_key_protected"] = protect(data.pop("groq_api_key"))
+    data["telegram_token_protected"] = protect(data.pop("telegram_token"), "telegram_token")
+    data["apollo_api_key_protected"] = protect(data.pop("apollo_api_key"), "apollo_api_key")
+    data["groq_api_key_protected"] = protect(data.pop("groq_api_key"), "groq_api_key")
     paths.settings_file.parent.mkdir(parents=True, exist_ok=True)
     tmp = paths.settings_file.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")

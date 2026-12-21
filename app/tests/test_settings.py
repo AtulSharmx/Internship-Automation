@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -154,3 +155,45 @@ def test_profile_link_must_be_a_web_address():
     AppSettings(profile_link="https://github.com/riya").validate()
     with pytest.raises(ValueError, match="link"):
         AppSettings(profile_link="javascript:alert(1)").validate()
+
+
+def test_on_a_mac_keys_live_in_the_keychain_not_the_settings_file(
+    paths, monkeypatch, memory_keychain
+):
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    save_settings(paths, AppSettings(apollo_api_key="ak-123", telegram_token="tg-9"))
+    text = paths.settings_file.read_text(encoding="utf-8")
+    assert "ak-123" not in text and "tg-9" not in text
+    assert memory_keychain == {"apollo_api_key": "ak-123", "telegram_token": "tg-9"}
+    loaded = load_settings(paths)
+    assert loaded.apollo_api_key == "ak-123" and loaded.telegram_token == "tg-9"
+    save_settings(paths, AppSettings())  # clearing a key removes it from the Keychain
+    assert memory_keychain == {}
+
+
+def test_a_windows_secret_copied_to_a_mac_is_cleared_not_crashed(paths, monkeypatch):
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    paths.settings_file.write_text(
+        json.dumps({"apollo_api_key_protected": "AQAAANCMnd8B"}), encoding="utf-8"
+    )
+    assert load_settings(paths).apollo_api_key == ""
+
+
+def test_on_a_mac_data_lives_in_application_support(monkeypatch, tmp_path):
+    monkeypatch.delenv("STARTUP_FINDER_HOME")
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert (
+        AppPaths.default().home == tmp_path / "Library" / "Application Support" / "Startup Finder"
+    )
+
+
+def test_a_mac_drives_chrome_by_default(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert AppSettings().browser == "chrome"
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert AppSettings().browser == "msedge"

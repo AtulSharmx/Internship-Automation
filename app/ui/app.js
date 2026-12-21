@@ -1314,7 +1314,8 @@ $("#draft-copy").addEventListener("click", async () => {
   if (!copied) {
     try { await navigator.clipboard.writeText(box.value); copied = true; } catch { /* say how below */ }
   }
-  toast(copied ? "Copied the message." : "Press Ctrl+C to copy the selected message.", copied ? "success" : "info");
+  const keys = /Mac/.test(navigator.userAgent) ? "Command+C" : "Ctrl+C";
+  toast(copied ? "Copied the message." : `Press ${keys} to copy the selected message.`, copied ? "success" : "info");
 });
 $("#draft-form").addEventListener("submit", (ev) => {
   ev.preventDefault();

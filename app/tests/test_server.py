@@ -595,3 +595,11 @@ def test_settings_put_keeps_groq_key_when_placeholder_sent(client, ctx):
     ctx.settings.groq_api_key = "gsk_real"
     client.put("/api/settings", json={"groq_api_key": "set"})
     assert ctx.settings.groq_api_key == "gsk_real"
+
+
+def test_on_a_mac_files_open_with_the_open_command(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(server.sys, "platform", "darwin")
+    monkeypatch.setattr(server.subprocess, "run", lambda args, **kw: calls.append(args))
+    server.open_path(tmp_path)
+    assert calls == [["open", str(tmp_path)]]

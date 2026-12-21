@@ -27,8 +27,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .config import Config
-from .models import Company, LeadStatus, WebsiteStatus, iso_now
-from .normalize import evaluate_company, looks_like_url, name_key, parse_employee_size
+from .models import Company, LeadStatus, SizeStatus, WebsiteStatus, iso_now
+from .normalize import (
+    classify_size,
+    evaluate_company,
+    looks_like_url,
+    name_key,
+    parse_employee_size,
+)
 from .store import Store
 from .verify import WebsiteCheck, WebsiteVerifier
 
@@ -558,9 +564,21 @@ class ScanManager:
             channel=self.cfg.browser_channel,
         )
 
-    def _known_verified(self, profile_url: str) -> bool:
+    def _seen_before(self, profile_url: str) -> bool:
+        """A startup already opened once is not opened again by discovery.
+
+        Without this, wrong-size startups came back every run and used up its budget, so a
+        run could find nothing new and spend no credit. Retry mode still revisits incomplete
+        ones. A size-rejected startup is opened again only if the current range accepts it.
+        """
         existing = self.store.company_by_wellfound_url(profile_url)
-        return existing is not None and existing.lead_status == LeadStatus.VERIFIED
+        if existing is None:
+            return False
+        if existing.lead_status != LeadStatus.DISCOVERED:
+            return True
+        size = parse_employee_size(existing.employee_count)
+        status = classify_size(size, self.cfg.target_size_min, self.cfg.target_size_max)
+        return status != SizeStatus.CONFIRMED
 
     def _new_job_id(self) -> str:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -783,7 +801,7 @@ class ScanManager:
                     )
 
         if new_budget > 0:
-            cards = await collector.discover_profiles(new_budget, skip=self._known_verified)
+            cards = await collector.discover_profiles(new_budget, skip=self._seen_before)
             discovered = len(cards)
             skipped += int(getattr(collector, "last_skipped", 0) or 0)
             for card in cards:

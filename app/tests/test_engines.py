@@ -22,29 +22,29 @@ def test_apollo_env_points_into_home(app_home):
         "add_engine_paths()\n"
         "import os, apollo_tool.config as c\n"
         "s = c.settings\n"
-        "print(json.dumps({k: str(getattr(s, k)) for k in ('db_path','profile_dir','exports_dir','logs_dir','uploads_dir','imports_dir')}"
-        " | {'pages': s.people_pages, 'browser': os.environ['APOLLO_BROWSER']}))\n"
+        "print(json.dumps({k: str(getattr(s, k)) for k in ('db_path','exports_dir','logs_dir','uploads_dir','imports_dir')}"
+        " | {'pages': s.people_pages}))\n"
     )
     out = subprocess.run(
         [sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout
     data = json.loads(out.strip().splitlines()[-1])
-    for key in ("db_path", "profile_dir", "exports_dir", "logs_dir", "uploads_dir", "imports_dir"):
+    for key in ("db_path", "exports_dir", "logs_dir", "uploads_dir", "imports_dir"):
         assert Path(data[key]).is_relative_to(app_home), key
     assert Path(data["exports_dir"]) == app_home / "out"
     assert data["pages"] == 3
-    assert data["browser"] == "chrome"
 
 
 def test_apollo_settings_follow_app_settings(app_home):
     add_engine_paths()
     paths = AppPaths.default()
-    s = apollo_settings(paths, AppSettings(people_pages=4, exports_dir=str(app_home / "x")))
+    s = apollo_settings(
+        paths, AppSettings(people_pages=4, contact_role="hiring", exports_dir=str(app_home / "x"))
+    )
     assert s.db_path == paths.apollo_db
-    assert s.profile_dir == paths.apollo_profile
     assert s.exports_dir == app_home / "x"
     assert s.people_pages == 4
-    assert s.headless is False
+    assert s.contact_role == "hiring"
 
 
 def test_wellfound_config_follows_settings(app_home):

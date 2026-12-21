@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
@@ -79,7 +80,18 @@ class FakeStore:
                 discovered_at="2026-12-15T10:00:00",
                 wellfound_url="https://wellfound.com/company/alpha",
                 source_id="alpha",
-            )
+                source_name="",
+            ),
+            SimpleNamespace(
+                name="Beta",
+                website="https://beta.dev",
+                employee_count="",
+                website_status="verified",
+                discovered_at="2026-12-16T10:00:00",
+                wellfound_url="",
+                source_id="hn-beta.dev",
+                source_name="hacker news",
+            ),
         ]
 
 
@@ -149,7 +161,12 @@ def test_page_limits_scripts_to_its_own_files(ctx):
 def test_status_ok_with_token(client):
     data = client.get("/api/status").json()
     assert data["stage"] == "idle"
-    assert data["setup"] == {"wellfound": False, "apollo": False, "dismissed": False}
+    assert data["setup"] == {
+        "wellfound": False,
+        "apollo": False,
+        "dismissed": False,
+        "toured": False,
+    }
 
 
 def test_run_starts_pipeline(client, ctx):
@@ -210,6 +227,11 @@ def test_startups_limit_capped_at_200(client, ctx):
     assert data["items"][0]["name"] == "Alpha"
 
 
+def test_startups_say_where_each_one_came_from(client):
+    items = client.get("/api/startups").json()["items"]
+    assert [i["source"] for i in items] == ["Wellfound", "Hacker News"]
+
+
 def test_open_outside_exports_is_400(client, ctx, tmp_path, monkeypatch):
     opened = []
     monkeypatch.setattr(server, "open_path", opened.append)
@@ -245,8 +267,8 @@ def test_startups_export_opens_the_written_sheet(client, ctx, tmp_path, monkeypa
     opened, calls = [], []
     sheet = tmp_path / "startups.xlsx"
 
-    async def export_sheet(kind, *, platform=""):
-        calls.append((kind, platform))
+    async def export_sheet(kind, *, platform="", path=None):
+        calls.append((kind, platform, path))
         return SimpleNamespace(path=sheet)
 
     ctx.discovery = SimpleNamespace(export_sheet=export_sheet)
@@ -254,7 +276,9 @@ def test_startups_export_opens_the_written_sheet(client, ctx, tmp_path, monkeypa
     response = client.post("/api/startups/export")
     assert response.status_code == 200
     assert response.json() == {"ok": True, "path": str(sheet)}
-    assert calls == [("xlsx", "wellfound")]
+    assert calls == [
+        ("xlsx", "wellfound", Path(ctx.settings.exports_dir) / "Startup Finder startups.xlsx")
+    ]
     assert opened == [sheet.resolve()]
 
 
@@ -300,18 +324,28 @@ def test_upload_unreadable_list_is_400(client):
     assert response.status_code == 400
 
 
+def test_the_feature_tour_is_shown_once(client):
+    assert client.get("/api/status").json()["setup"]["toured"] is False
+    assert client.post("/api/setup/tour").json()["toured"] is True
+    assert client.get("/api/status").json()["setup"]["toured"] is True
+
+
 def test_login_open_and_check_records_setup(client, ctx):
-    assert client.post("/api/login/apollo/open").status_code == 200
-    assert client.post("/api/login/apollo/check").json() == {"signed_in": True}
-    assert client.get("/api/status").json()["setup"]["apollo"] is True
+    assert client.post("/api/login/wellfound/open").status_code == 200
+    assert client.post("/api/login/wellfound/check").json() == {"signed_in": True}
+    assert client.get("/api/status").json()["setup"]["wellfound"] is True
+
+
+def test_apollo_has_no_sign_in_window(client):
+    assert client.post("/api/login/apollo/open").status_code == 404
 
 
 def test_login_check_browser_failure_is_409_with_reason(client, ctx):
     async def broken(site):
-        raise RuntimeError("Apollo showed a verification screen.")
+        raise RuntimeError("Wellfound showed a verification screen.")
 
     ctx.logins.check = broken
-    response = client.post("/api/login/apollo/check")
+    response = client.post("/api/login/wellfound/check")
     assert response.status_code == 409
     assert "verification screen" in response.json()["detail"]
 
@@ -407,31 +441,57 @@ def test_run_details_by_id_and_list_without_activity(client, ctx):
     assert client.get("/api/runs/missing").status_code == 404
 
 
-class _Emails:
-    def __init__(self, window_open):
-        self.window_open = window_open
-        self.shown = 0
+class _KeyCheck:
+    """Stands in for ApolloApi: records the key and answers like Apollo would."""
 
-    async def show_browser(self):
-        self.shown += 1
-        return self.window_open
+    keys: ClassVar[list[str]] = []
+    error: ClassVar[Exception | None] = None
 
+    def __init__(self, settings):
+        self.key = settings.api_key
 
-def test_show_apollo_window_uses_the_runs_own_window(client, ctx):
-    ctx.emails = _Emails(window_open=True)
-    ctx.pipeline.running = True
-    ctx.pipeline.attention = {"site": "apollo", "message": "verify"}
-    assert client.post("/api/login/apollo/open").status_code == 200
-    assert ctx.emails.shown == 1 and ctx.logins.opened == []
+    async def check_key(self):
+        _KeyCheck.keys.append(self.key)
+        if _KeyCheck.error is not None:
+            raise _KeyCheck.error
+        return "ok"
 
 
-def test_show_apollo_window_reopens_it_if_it_was_closed(client, ctx):
-    # The user closed Apollo's window; the button must still put Apollo on screen.
-    ctx.emails = _Emails(window_open=False)
-    ctx.pipeline.running = True
-    ctx.pipeline.attention = {"site": "apollo", "message": "verify"}
-    assert client.post("/api/login/apollo/open").status_code == 200
-    assert ctx.logins.opened == ["apollo"]
+@pytest.fixture
+def key_check(monkeypatch):
+    from apollo_tool import apollo_api
+
+    _KeyCheck.keys, _KeyCheck.error = [], None
+    monkeypatch.setattr(apollo_api, "ApolloApi", _KeyCheck)
+    return _KeyCheck
+
+
+def test_test_key_checks_the_pasted_key_without_spaces(client, ctx, key_check):
+    response = client.post("/api/apollo/test-key", json={"key": "  pasted-key \n"}).json()
+    assert response["ok"] is True
+    assert key_check.keys == ["pasted-key"]
+    assert client.get("/api/status").json()["setup"]["apollo"] is True
+
+
+def test_test_key_uses_the_saved_key_when_none_is_pasted(client, ctx, key_check):
+    ctx.settings.apollo_api_key = "saved-key"
+    assert client.post("/api/apollo/test-key", json={}).json()["ok"] is True
+    assert key_check.keys == ["saved-key"]
+
+
+def test_test_key_shows_apollos_answer(client, key_check):
+    from apollo_tool.apollo_api import NO_ACCESS_MESSAGE, ApiAccessError
+
+    key_check.error = ApiAccessError(NO_ACCESS_MESSAGE)
+    response = client.post("/api/apollo/test-key", json={"key": "k"}).json()
+    assert response == {"ok": False, "message": NO_ACCESS_MESSAGE}
+    assert client.get("/api/status").json()["setup"]["apollo"] is False
+
+
+def test_test_key_without_any_key_says_where_to_get_one(client, key_check):
+    response = client.post("/api/apollo/test-key", json={}).json()
+    assert response["ok"] is False and "Set as master key" in response["message"]
+    assert key_check.keys == []
 
 
 def test_settings_put_keeps_apollo_key_when_placeholder_sent(client, ctx):
@@ -439,3 +499,99 @@ def test_settings_put_keeps_apollo_key_when_placeholder_sent(client, ctx):
     assert client.get("/api/settings").json()["apollo_api_key"] == "set"
     client.put("/api/settings", json={"apollo_api_key": "set", "new_per_run": 30})
     assert ctx.settings.apollo_api_key == "secret"
+
+
+# ------------------------------------------------------------------ outreach
+def _contact(domain="quill.io", email="asha@quill.io"):
+    from app.outreach import Contact
+
+    return Contact(
+        domain, "Quill", "Asha Rao", "Founder", email, "2026-12-20T10:00:00", "Notes app"
+    )
+
+
+@pytest.fixture
+def contacts(monkeypatch):
+    from app import outreach
+
+    found = [_contact()]
+    monkeypatch.setattr(outreach, "list_contacts", lambda apollo_db, wellfound_db: list(found))
+    return found
+
+
+@pytest.fixture
+def browser(monkeypatch):
+    from app import server
+
+    opened: list[str] = []
+    monkeypatch.setattr(server.webbrowser, "open", lambda url: opened.append(url) or True)
+    return opened
+
+
+def test_emails_lists_every_contact_found(client, contacts):
+    items = client.get("/api/emails").json()["items"]
+    assert [i["email"] for i in items] == ["asha@quill.io"]
+    assert items[0]["opened_at"] == ""
+
+
+def test_a_draft_needs_the_users_name_first(client, contacts):
+    response = client.post("/api/emails/draft", json={"domain": "quill.io"})
+    assert response.status_code == 400
+    assert "your name" in response.json()["detail"]
+
+
+def test_without_a_groq_key_the_draft_is_the_template(client, ctx, contacts):
+    ctx.settings.profile_name = "Riya"
+    ctx.settings.profile_want = "backend intern"
+    draft = client.post("/api/emails/draft", json={"domain": "quill.io"}).json()
+    assert draft["source"] == "template"
+    assert draft["to"] == "asha@quill.io"
+    assert draft["body"].startswith("Hi Asha,")
+
+
+def test_a_failed_ai_draft_falls_back_to_the_template_and_says_why(
+    client, ctx, contacts, monkeypatch
+):
+    from app import outreach
+
+    async def broken(*args, **kwargs):
+        raise outreach.DraftError("Groq's free limit is used up for now.")
+
+    monkeypatch.setattr(outreach, "ai_draft", broken)
+    ctx.settings.profile_name, ctx.settings.groq_api_key = "Riya", "gsk_x"
+    draft = client.post("/api/emails/draft", json={"domain": "quill.io"}).json()
+    assert draft["source"] == "template"
+    assert "free limit" in draft["note"]
+
+
+def test_drafting_an_unknown_startup_is_404(client, ctx, contacts):
+    ctx.settings.profile_name = "Riya"
+    assert client.post("/api/emails/draft", json={"domain": "nope.io"}).status_code == 404
+
+
+def test_open_in_gmail_opens_the_compose_window_and_remembers_it(client, contacts, browser):
+    body = {"to": "asha@quill.io", "subject": "Hi", "body": "Hello"}
+    assert client.post("/api/emails/gmail", json=body).json()["ok"] is True
+    assert browser[0].startswith("https://mail.google.com/mail/?view=cm")
+    assert client.get("/api/emails").json()["items"][0]["opened_at"] != ""
+
+
+def test_open_in_gmail_refuses_a_bad_address(client, contacts, browser):
+    body = {"to": "a@b.io&bcc=me@x.io", "subject": "Hi", "body": "Hello"}
+    assert client.post("/api/emails/gmail", json=body).status_code == 400
+    assert browser == []
+
+
+def test_profile_and_groq_key_can_be_saved_during_a_run(client, ctx):
+    ctx.pipeline.running = True
+    response = client.put("/api/settings", json={"profile_name": "Riya", "groq_api_key": "gsk_1"})
+    assert response.status_code == 200
+    assert response.json()["groq_api_key"] == "set"
+    assert ctx.settings.groq_api_key == "gsk_1"
+    assert client.put("/api/settings", json={"new_per_run": 5}).status_code == 409
+
+
+def test_settings_put_keeps_groq_key_when_placeholder_sent(client, ctx):
+    ctx.settings.groq_api_key = "gsk_real"
+    client.put("/api/settings", json={"groq_api_key": "set"})
+    assert ctx.settings.groq_api_key == "gsk_real"

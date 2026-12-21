@@ -128,18 +128,24 @@ function explainError(raw) {
     [/api rate limit/i,
       "Apollo's API is busy",
       "Wait a while, then start the run again. Companies not checked yet stay for the next run."],
-    [/api key|api access/i,
-      "Apollo's API did not accept the key",
-      "Check the Apollo API key in Settings, or remove it to use the browser. No credit was spent."],
-    [/security check could not complete/i,
-      "Apollo's security check did not work in the app's browser",
-      "Nothing was bypassed. Look the emails up in Apollo yourself, or try again later. Companies not checked yet stay for the next run."],
+    [/could not reach apollo/i,
+      "Apollo could not be reached",
+      "Check your internet connection, then start the run again. Emails already found are in the Excel file."],
+    [/insufficient credits|not enough credits|out of credits|credit limit|no credits/i,
+      "Your Apollo credits have run out",
+      "Free credits renew every month. See how many are left in Apollo under Settings > Credits."],
+    [/add your apollo api key/i,
+      "No Apollo API key yet",
+      "Open Settings, paste your Apollo API key and press Test key."],
+    [/api key|cannot search people/i,
+      "Apollo did not accept the API key",
+      "Open Settings, paste the key again and press Test key. No credit was spent."],
     [/browser closed right after starting|another edge or chrome window/i,
-      "Apollo's browser could not start",
+      "The browser could not start",
       "Close any browser window that Startup Finder opened, then start the run again."],
     [/window was closed|has been closed|target closed/i,
-      "A browser window was closed during the run",
-      "Leave the Wellfound and Apollo windows open until the run finishes, then start the run again. Companies not checked yet are tried then."],
+      "The Wellfound window was closed during the run",
+      "Leave the Wellfound window open until the run finishes, then start the run again."],
     [/debugging port did not become ready|could not open the browser/i,
       "The browser took too long to start",
       "Close other browser windows to free up memory, then start the run again."],
@@ -152,9 +158,6 @@ function explainError(raw) {
     [/permission denied|being used by another process|winerror 32|errno 13/i,
       "The Excel file could not be saved",
       "Close the Excel file if it is open, or choose another folder in Settings, then start the run again."],
-    [/trial has ended|choose a plan/i,
-      "Apollo is asking you to choose a plan",
-      "Open the Apollo window, pick the free plan, then start the run again."],
   ];
   for (const [pattern, title, action] of rules) {
     if (pattern.test(text)) return { title, action, detail: text };
@@ -209,6 +212,7 @@ function go(view) {
   window.scrollTo(0, 0);
   if (view === "startups") loadStartups(true);
   if (view === "runs") loadRuns();
+  if (view === "emails") loadEmails();
   if (view === "settings") fillSettings();
 }
 
@@ -236,7 +240,7 @@ function stageStates(s) {
   });
   if (s.stage !== "idle" && !hasScan && hasEmails) states.discover = states.websites = "skipped";
   if ((s.stage === "excel" || s.stage === "done") && !hasEmails) states.emails = "skipped";
-  if (s.needs_attention) states[s.needs_attention.site === "apollo" ? "emails" : "discover"] = "attention";
+  if (s.needs_attention) states.discover = "attention";
   return states;
 }
 
@@ -259,7 +263,7 @@ function stageDetail(name, st, s) {
       return line(num(scan.new_verified), " new startups");
     case "emails":
       if (active) return line(num(em.handled), ` of ${plural(em.planned, "company", "companies")}`);
-      return line(num(em.verified), " verified, ", num(em.guessed), " guessed");
+      return line(num(em.verified), " emails found");
     default:
       return line(active ? "Writing the file" : "Ready");
   }
@@ -302,12 +306,43 @@ function renderMeter(s) {
     li.style.setProperty("--progress", String(stageProgress(name, s)));
     $(".stage-detail", li).replaceChildren(stageDetail(name, states[name], s));
   }
-  const now = new Date();
-  $("#pm-date").textContent = `${now.getDate()} ${now.toLocaleString("en-GB", { month: "short" })}`;
+  meter.hidden = mode === "idle";
+  const started = runStart(s.run_id);
+  $("#meter-title").textContent = s.running
+    ? (state.capCredits ? `Finding ${plural(state.capCredits, "email", "emails")}` : "Finding new startups")
+    : "Last run";
+  $("#pm-date").textContent = started ? `${started.getDate()} ${started.toLocaleString("en-GB", { month: "short" })}, ${started.toTimeString().slice(0, 5)}` : "";
+  $("#pm-elapsed").textContent = s.running && started ? `Running for ${duration(Date.now() - started)}` : "";
   setPill($("#pm-state"), s.needs_attention ? "needs" : mode);
-  const used = (s.emails || {}).credits || 0;
+  const scan = s.scan || {};
+  const em = s.emails || {};
+  $("#t-found").textContent = fmt(scan.discovered || 0);
+  $("#t-checked").textContent = fmt(scan.inspected || 0);
+  $("#t-emails").textContent = fmt(em.verified || 0);
+  const used = em.credits || 0;
   $("#reg-used").textContent = fmt(used);
   $("#reg-cap").textContent = fmt(Math.max(state.capCredits, used));
+}
+
+// run_id is the local start time, "YYYYMMDD-HHMMSS".
+function runStart(runId) {
+  const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(runId || "");
+  return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+}
+function duration(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  return h ? `${h}h ${m}m` : m ? `${m}m ${String(sec).padStart(2, "0")}s` : `${sec}s`;
+}
+
+function renderRail(s) {
+  const box = $("#rail-status");
+  const started = runStart(s.run_id);
+  box.dataset.state = s.needs_attention ? "needs" : s.running ? "running" : "idle";
+  $("#rail-status-title").textContent = s.needs_attention ? "Run needs you" : s.running ? "Run in progress" : "No active run";
+  $("#rail-status-sub").textContent = s.running && started ? duration(Date.now() - started) : "Ready to start";
 }
 
 function renderAttention(s) {
@@ -345,7 +380,7 @@ function renderResult(s) {
   if (s.stage === "done") {
     const parts = [];
     if (Object.keys(scan).length) parts.push(plural(scan.new_verified || 0, "new startup", "new startups"));
-    if (Object.keys(em).length) parts.push(`${plural((em.verified || 0) + (em.guessed || 0), "email", "emails")} (${fmt(em.verified)} verified)`);
+    if (Object.keys(em).length) parts.push(plural(em.verified || 0, "email", "emails"));
     title.textContent = "Run finished";
     line.textContent = parts.length ? `Found ${parts.join(" and ")}.` : "Nothing new this time. Every startup found was already in your list.";
     if (em.errors) {
@@ -373,9 +408,12 @@ function renderResult(s) {
 
 function renderControls(s) {
   $("#run-controls").hidden = !s.running;
+  $("#run-stop").hidden = !s.running;
+  $("#run-form").hidden = s.running;
+  $("#flow").hidden = s.running || runMode(s) !== "idle";
   $("#run-start").disabled = s.running;
   $("#file-start").disabled = s.running;
-  $("#resume-banner").hidden = s.running || !s.resumable_scan_id;
+  $("#resume-banner").hidden = s.running || !s.resumable_scan_id || state.resumeDismissed === s.resumable_scan_id;
   if (!s.running) return;
   const em = s.emails || {};
   const scan = s.scan || {};
@@ -404,6 +442,7 @@ function trackEvents(s) {
   state.logSeen = logs.length;
   if (s.stage !== state.lastStage && state.lastStage !== "" && STAGE_EVENT[s.stage]) {
     state.events.unshift({ time: clock(), text: STAGE_EVENT[s.stage] });
+    if (s.stage === "done" && s.exhausted) showExhausted();
   }
   state.lastStage = s.stage;
   state.events.length = Math.min(state.events.length, 80);
@@ -430,6 +469,7 @@ function render(s) {
   renderAttention(s);
   renderResult(s);
   renderControls(s);
+  renderRail(s);
   renderLog();
 }
 
@@ -463,12 +503,16 @@ $("#run-form").addEventListener("submit", (ev) => {
     return;
   }
   const newN = Number(newInput.value);
+  const role = $("#run-role").value;
   showRunError("");
   busy($("#run-start"), async () => {
     try {
+      if (findEmails && role !== state.settings.contact_role) {
+        state.settings = await api("PUT", "/api/settings", { contact_role: role });
+      }
       await api("POST", "/api/run", { new_startups: newN, find_emails: findEmails });
       state.lastRun = { new_startups: newN };
-      startedRun(findEmails ? newN : 0, `Started: up to ${plural(newN, "new startup", "new startups")}`);
+      startedRun(findEmails ? newN : 0, findEmails ? `Started: looking for ${plural(newN, "email", "emails")}` : `Started: up to ${plural(newN, "new startup", "new startups")}`);
     } catch (err) {
       showRunError(err.message);
     }
@@ -485,9 +529,29 @@ function startedRun(cap, text) {
 
 $("#apollo-key-remove").addEventListener("click", (ev) => {
   state.removeApolloKey = true;
-  fields("apollo_api_key").placeholder = "Removed when you save. Emails then use the browser.";
+  fields("apollo_api_key").placeholder = "Removed when you save. Runs then only find startups.";
   ev.currentTarget.hidden = true;
 });
+
+// A free one-person search: tells the user now, not mid-run, whether Apollo takes the key.
+async function testApolloKey(key) {
+  return api("POST", "/api/apollo/test-key", { key });
+}
+
+$("#apollo-key-test").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
+  const out = $("#apollo-key-status");
+  setStatus(out, "Checking with Apollo...");
+  try {
+    const { ok, message } = await testApolloKey(fields("apollo_api_key").value.trim());
+    setStatus(out, ok ? `${message} Press Save to keep it.` : message, ok ? "ok" : "bad");
+  } catch (err) { setStatus(out, err.message, "bad"); }
+}));
+
+const syncRunLabel = () => {
+  $("label[for=run-new]").textContent = $("#run-emails").checked ? "Emails to find" : "New startups";
+  $("#run-role-field").hidden = !$("#run-emails").checked;
+};
+$("#run-emails").addEventListener("change", syncRunLabel);
 
 $("#run-stop").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try {
@@ -497,6 +561,10 @@ $("#run-stop").addEventListener("click", (ev) => busy(ev.currentTarget, async ()
   } catch (err) { toast(err.message, "error"); }
 }));
 
+$("#resume-dismiss").addEventListener("click", () => {
+  state.resumeDismissed = state.status.resumable_scan_id;
+  $("#resume-banner").hidden = true;
+});
 $("#resume-btn").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try {
     await api("POST", "/api/resume");
@@ -573,6 +641,12 @@ function webUrl(value) {
   }
 }
 
+// Grey placeholder rows while a table loads for the first time.
+function skeleton(body, cols) {
+  body.replaceChildren(...Array.from({ length: 5 }, () =>
+    el("tr", { className: "skeleton", ariaHidden: "true" }, ...Array.from({ length: cols }, () => el("td", {}, el("span"))))));
+}
+
 const statusCell = (map, value) => {
   const [text, cls] = map[value] || [String(value).replace(/_/g, " "), ""];
   return el("td", {}, el("span", { className: `status ${cls}`, textContent: text }));
@@ -600,6 +674,7 @@ async function loadStartups(reset) {
   if (reset) state.startupOffset = 0;
   const q = $("#startup-search").value.trim();
   const body = $("#startup-table tbody");
+  if (reset && !body.children.length) skeleton(body, 7);
   try {
     const data = await api("GET", `/api/startups?q=${encodeURIComponent(q)}&offset=${state.startupOffset}&limit=50`);
     const rows = data.items.map((c) => {
@@ -610,6 +685,7 @@ async function loadStartups(reset) {
         el("td", { className: "name", textContent: c.name }),
         el("td", {}, site),
         el("td", { textContent: (c.team_size || "").replace(/\s*employees/i, "") }),
+        el("td", {}, el("span", { className: "tag", textContent: c.source || "" })),
         statusCell(WEBSITE_LABEL, c.website_status || ""),
         statusCell(EMAIL_LABEL, c.email_status || ""),
         el("td", { className: "num", textContent: c.found }));
@@ -642,10 +718,11 @@ $("#startup-export").addEventListener("click", (ev) => busy(ev.currentTarget, as
 /* ------------------------------------------------------------------ runs */
 const RUN_STATUS = { done: ["Finished", "is-good"], running: ["Running", "is-live"], stopped: ["Stopped", "is-warn"], error: ["Failed", "is-bad"] };
 const RUN_PILL = { done: "done", running: "running", stopped: "stopped", error: "error" };
-const emailsText = (r) => (r.find_emails === false && !r.input_file ? "None" : fmt((r.emails_verified || 0) + (r.emails_guessed || 0)));
+const emailsText = (r) => (r.find_emails === false && !r.input_file ? "None" : fmt(r.emails_verified || 0));
 
 async function loadRuns() {
   try {
+    if (!$("#runs-table tbody").children.length) skeleton($("#runs-table tbody"), 6);
     const { items } = await api("GET", "/api/runs");
     $("#runs-empty").hidden = items.length > 0;
     $("#runs-table").closest(".table-wrap").hidden = !items.length;
@@ -694,7 +771,7 @@ async function showRun(runId) {
     stats.push(stat("New startups", fmt(r.new_startups)));
     stats.push(stat("Startups seen", fmt(r.found), r.already_seen ? `${fmt(r.already_seen)} known` : ""));
   }
-  stats.push(stat("Emails", emailsText(r), r.emails_verified ? `${fmt(r.emails_verified)} verified` : ""));
+  stats.push(stat("Emails", emailsText(r)));
   stats.push(stat("Credits used", fmt(r.credits_used), `of ${fmt(r.credits_cap)}`));
   $("#run-stats").replaceChildren(...stats);
 
@@ -758,7 +835,8 @@ function fillSettings() {
   const keyInput = fields("apollo_api_key");
   keyInput.value = "";
   state.removeApolloKey = false;
-  keyInput.placeholder = s.apollo_api_key === "set" ? "Saved. Paste a new key to replace it" : "Leave empty to use the browser";
+  keyInput.placeholder = s.apollo_api_key === "set" ? "Saved. Paste a new key to replace it" : "Paste your Apollo API key";
+  setStatus($("#apollo-key-status"), "");
   $("#apollo-key-remove").hidden = s.apollo_api_key !== "set";
   clearSettingErrors();
   showError($("#settings-error"), "");
@@ -803,6 +881,23 @@ function clientCheck(data) {
   return bad.length;
 }
 
+function setDirty(dirty) {
+  form.dataset.dirty = dirty ? "1" : "";
+  $("#settings-discard").hidden = !dirty;
+  if (dirty) setStatus($("#settings-status"), "Unsaved changes");
+}
+form.addEventListener("input", () => setDirty(true));
+form.addEventListener("change", () => setDirty(true));
+$("#settings-discard").addEventListener("click", () => { fillSettings(); setDirty(false); });
+for (const b of $$(".settings-nav button")) {
+  b.addEventListener("click", () => {
+    for (const other of $$(".settings-nav button")) other.removeAttribute("aria-current");
+    b.setAttribute("aria-current", "true");
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $(`#${b.dataset.section}`).scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+  });
+}
+
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const data = readSettings();
@@ -814,6 +909,7 @@ form.addEventListener("submit", (ev) => {
     try {
       state.settings = await api("PUT", "/api/settings", data);
       fillSettings();
+      setDirty(false);
       applyRunDefaults();
       setStatus($("#settings-status"), "Saved. The next run uses these settings.", "ok");
     } catch (err) {
@@ -949,6 +1045,30 @@ function renderSetupStep(step, phase, message = "") {
   if (message) box.prepend(el("p", { className: "inline-status is-bad", textContent: message }));
 }
 
+function renderApolloStep(done, message = "") {
+  const box = $("#setup-apollo .setup-actions");
+  $("#setup-apollo").dataset.done = String(done);
+  if (done) {
+    box.replaceChildren(el("span", { className: "signed" }, icon("check"), "Key works"));
+    return;
+  }
+  const input = el("input", { type: "password", className: "wide", autocomplete: "off", spellcheck: false, placeholder: "Paste your Apollo API key" });
+  input.setAttribute("aria-label", "Apollo API key");
+  const save = el("button", { className: "btn btn-primary", type: "button", textContent: "Test and save" });
+  save.addEventListener("click", () => busy(save, async () => {
+    const key = input.value.trim();
+    if (!key) return renderApolloStep(false, "Paste the key first.");
+    try {
+      const { ok, message } = await testApolloKey(key);
+      if (!ok) return renderApolloStep(false, message);
+      state.settings = await api("PUT", "/api/settings", { apollo_api_key: key });
+      renderApolloStep(true);
+    } catch (err) { renderApolloStep(false, err.message); }
+  }));
+  box.replaceChildren(input, save);
+  if (message) box.prepend(el("p", { className: "inline-status is-bad", textContent: message }));
+}
+
 $$("[data-signin]").forEach((button) => {
   const site = button.dataset.signin;
   const label = button.textContent;
@@ -972,10 +1092,262 @@ $$("[data-signin]").forEach((button) => {
 
 $("#setup-done").addEventListener("click", (ev) => busy(ev.currentTarget, async () => {
   try {
-    await api("POST", "/api/setup/dismiss");
+    const setup = await api("POST", "/api/setup/dismiss");
     go("home");
+    if (!setup.toured) startTour();
   } catch (err) { toast(err.message, "error"); }
 }));
+
+/* ----------------------------------------------------------------- tour */
+// Shown once after setup (and from Settings > Take the tour): one spotlight per part of the app.
+const TOUR = [
+  { title: "Welcome to Startup Finder",
+    text: "Here is a quick look at each part of the app. It takes under a minute, and Esc closes it at any time." },
+  { target: "#run-form", title: "Start a run",
+    text: "Choose how many work emails you want and whose email to find, then press Start run. It keeps finding new startups until it has that many." },
+  { target: '.nav-item[data-view="startups"]', title: "Startups",
+    text: "Every startup found on Wellfound and Hacker News, with the result of its website check." },
+  { target: '.nav-item[data-view="emails"]', title: "Emails",
+    text: "Every email found. Write email drafts a short note signed with your profile, and Open in Gmail opens it ready to send." },
+  { target: '.nav-item[data-view="runs"]', title: "Runs",
+    text: "Each run, what it found and what it spent. Its Excel file is saved as Startup Finder.xlsx, the next one as Startup Finder (1).xlsx." },
+  { target: '.nav-item[data-view="settings"]', title: "Settings",
+    text: "Team size, your Apollo key, the Excel folder and Telegram messages. You can take this tour again from here." },
+];
+const tour = { step: 0, returnFocus: null };
+
+function placeTour() {
+  const card = $("#tour-card");
+  const spot = $("#tour-spot");
+  const el = TOUR[tour.step].target && $(TOUR[tour.step].target);
+  const r = el && el.offsetParent !== null ? el.getBoundingClientRect() : null;
+  const vw = innerWidth, vh = innerHeight, gap = 14, pad = 6;
+  const w = card.offsetWidth, h = card.offsetHeight;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+  let left = (vw - w) / 2, top = (vh - h) / 2;
+  if (r && r.width) {
+    Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+    delete spot.dataset.empty;
+    if (r.right + pad + gap + w <= vw - 16) {
+      left = r.right + pad + gap;
+      top = r.top + r.height / 2 - h / 2;
+    } else {
+      left = r.left;
+      top = r.bottom + pad + gap + h <= vh - 16 ? r.bottom + pad + gap : r.top - pad - gap - h;
+    }
+  } else {
+    Object.assign(spot.style, { left: `${vw / 2}px`, top: `${vh / 2}px`, width: "0px", height: "0px" });
+    spot.dataset.empty = "";
+  }
+  card.style.left = `${clamp(left, 16, vw - w - 16)}px`;
+  card.style.top = `${clamp(top, 16, vh - h - 16)}px`;
+}
+
+function showTourStep(step) {
+  tour.step = step;
+  const last = step === TOUR.length - 1;
+  $("#tour-title").textContent = TOUR[step].title;
+  $("#tour-text").textContent = TOUR[step].text;
+  $("#tour-count").textContent = `${step + 1} of ${TOUR.length}`;
+  $("#tour-dots").replaceChildren(...TOUR.map((_, i) => {
+    const dot = document.createElement("i");
+    if (i === step) dot.dataset.on = "";
+    return dot;
+  }));
+  $("#tour-back").hidden = step === 0;
+  $("#tour-next").textContent = step === 0 ? "Show me" : last ? "Done" : "Next";
+  const card = $("#tour-card");
+  card.dataset.moving = "";  // restart the entrance so each step reads as new
+  void card.offsetWidth;
+  delete card.dataset.moving;
+  placeTour();
+  $("#tour-next").focus();
+}
+
+function startTour() {
+  tour.returnFocus = document.activeElement;
+  go("home");
+  $("#tour").hidden = false;
+  showTourStep(0);
+}
+
+async function endTour() {
+  if ($("#tour").hidden) return;
+  $("#tour").hidden = true;
+  if (tour.returnFocus && tour.returnFocus.isConnected) tour.returnFocus.focus();
+  try { await api("POST", "/api/setup/tour"); } catch { /* shown again next start; nothing lost */ }
+}
+
+$("#tour-next").addEventListener("click", () => (tour.step === TOUR.length - 1 ? endTour() : showTourStep(tour.step + 1)));
+$("#tour-back").addEventListener("click", () => showTourStep(Math.max(0, tour.step - 1)));
+$("#tour-close").addEventListener("click", endTour);
+$("#tour-replay").addEventListener("click", startTour);
+addEventListener("resize", () => { if (!$("#tour").hidden) placeTour(); });
+$("#tour").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") { ev.preventDefault(); endTour(); return; }
+  if (ev.key === "ArrowRight" && tour.step < TOUR.length - 1) showTourStep(tour.step + 1);
+  if (ev.key === "ArrowLeft" && tour.step > 0) showTourStep(tour.step - 1);
+  if (ev.key !== "Tab") return;
+  const items = $$("button:not([hidden])", $("#tour-card"));
+  const first = items[0], end = items[items.length - 1];
+  if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); end.focus(); }
+  else if (!ev.shiftKey && document.activeElement === end) { ev.preventDefault(); first.focus(); }
+});
+
+/* --------------------------------------------------------------- emails */
+const PROFILE_FIELDS = ["profile_name", "profile_want", "profile_about", "profile_link"];
+const dayText = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+};
+const draftDialog = $("#draft-dialog");
+let draftContact = null;
+
+function fillProfile() {
+  const s = state.settings || {};
+  for (const key of PROFILE_FIELDS) $(`#profile-form [name=${key}]`).value = s[key] || "";
+  const groq = $("#p-groq");
+  groq.value = "";
+  groq.placeholder = s.groq_api_key === "set" ? "Saved. Paste a new key to replace it" : "gsk_...";
+  const ready = Boolean((s.profile_name || "").trim());
+  $("#profile-sum").textContent = ready
+    ? `${s.profile_name}${s.profile_want ? `, looking for ${s.profile_want}` : ""}`
+    : "Add your name and the job you want before writing emails";
+  return ready;
+}
+
+async function loadEmails() {
+  const ready = fillProfile();
+  if (!ready) $("#profile").open = true;
+  try {
+    const { items } = await api("GET", "/api/emails");
+    const none = !items.length;
+    $("#emails-empty").hidden = !none;
+    $("#emails-table").closest(".table-wrap").hidden = none;
+    const opened = items.filter((c) => c.opened_at).length;
+    $("#emails-count").textContent = none
+      ? "Write to each founder. Startup Finder fills in a new email in Gmail; you read it and press Send."
+      : `${plural(items.length, "email", "emails")} found, ${fmt(opened)} opened in Gmail. Startup Finder fills in each email; you read it and press Send.`;
+    $("#emails-table tbody").replaceChildren(...items.map((c) => {
+      const write = el("button", { type: "button", className: "btn btn-sm" }, icon("mail"), c.opened_at ? "Write again" : "Write email");
+      write.addEventListener("click", () => openDraft(c, write));
+      return el("tr", {},
+        el("td", { className: "name" }, c.startup, el("span", { className: "cell-sub", textContent: c.domain })),
+        el("td", {}, c.name || "Unknown", el("span", { className: "cell-sub", textContent: c.role })),
+        el("td", { className: "mono-ish", textContent: c.email }),
+        el("td", { className: "num", textContent: dayText(c.found_at) }),
+        el("td", { textContent: c.opened_at ? `Opened ${dayText(c.opened_at)}` : "Not yet" }),
+        el("td", { className: "cell-action" }, write));
+    }));
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+$("#profile-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const data = {};
+  for (const key of PROFILE_FIELDS) data[key] = $(`#profile-form [name=${key}]`).value.trim();
+  const groq = $("#p-groq").value.trim();
+  if (groq) data.groq_api_key = groq;
+  if (!data.profile_name) {
+    setStatus($("#profile-status"), "Your name is needed to sign the emails.", "bad");
+    $("#p-name").focus();
+    return;
+  }
+  if (data.profile_link && !/^https?:\/\//i.test(data.profile_link)) {
+    setStatus($("#profile-status"), "The link must start with https://", "bad");
+    $("#p-link").focus();
+    return;
+  }
+  busy($("#profile-save"), async () => {
+    try {
+      state.settings = await api("PUT", "/api/settings", data);
+      fillProfile();
+      setStatus($("#profile-status"), "Saved.", "ok");
+    } catch (err) {
+      setStatus($("#profile-status"), err.message, "bad");
+    }
+  });
+});
+
+function showDraft(d) {
+  $("#draft-to").textContent = d.to;
+  $("#draft-subject").value = d.subject;
+  $("#draft-body").value = d.body;
+  $("#draft-note").textContent = d.note
+    || (d.source === "ai" ? "Written for this startup. Read it once and change anything that is not true."
+      : "A plain email. Add a free Groq key in Your profile to mention what each startup does.");
+}
+
+async function writeDraft(button) {
+  await busy(button, async () => {
+    draftDialog.dataset.state = "writing";
+    $("#draft-writing-sub").textContent = state.settings.groq_api_key === "set"
+      ? `Reading your profile and what ${draftContact.startup || "this startup"} does` : "Filling in your profile";
+    if (!draftDialog.open) draftDialog.showModal();
+    try {
+      showDraft(await api("POST", "/api/emails/draft", { domain: draftContact.domain }));
+      draftDialog.dataset.state = "ready";
+    } catch (err) {
+      draftDialog.close();
+      toast(err.message, "error");
+      if (/your name/i.test(err.message)) { $("#profile").open = true; $("#p-name").focus(); }
+    }
+  });
+}
+
+function openDraft(contact, button) {
+  draftContact = contact;
+  $("#draft-title").textContent = `Email to ${contact.name || contact.startup}${contact.name ? `, ${contact.startup}` : ""}`;
+  writeDraft(button);
+}
+
+$("#draft-again").addEventListener("click", (ev) => writeDraft(ev.currentTarget));
+$("#draft-close").addEventListener("click", () => draftDialog.close());
+$("#draft-copy").addEventListener("click", async () => {
+  const box = $("#draft-body");
+  box.select();
+  // execCommand works inside the app's window, where the clipboard API may be blocked.
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch { /* try the newer API below */ }
+  if (!copied) {
+    try { await navigator.clipboard.writeText(box.value); copied = true; } catch { /* say how below */ }
+  }
+  toast(copied ? "Copied the message." : "Press Ctrl+C to copy the selected message.", copied ? "success" : "info");
+});
+$("#draft-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  busy($("#draft-gmail"), async () => {
+    try {
+      await api("POST", "/api/emails/gmail", {
+        to: $("#draft-to").textContent, subject: $("#draft-subject").value, body: $("#draft-body").value,
+      });
+      draftDialog.close();
+      toast("Gmail opened in your browser. Check the email and press Send.", "success");
+      loadEmails();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+});
+
+/* ------------------------------------------------------------ exhausted */
+const exhaustedDialog = $("#exhausted-dialog");
+function sizeRangeText() {
+  const s = state.settings || {};
+  const from = (SIZES.find(([v]) => v === s.size_from) || SIZES[0])[1];
+  return `${from} to ${SIZE_TOP[s.size_to] || "10"} people`;
+}
+function showExhausted() {
+  $("#exhausted-text").textContent = `Wellfound has no startup of ${sizeRangeText()} that Startup Finder has not already checked. Running again now will not find more.`;
+  if (!exhaustedDialog.open) exhaustedDialog.showModal();
+}
+$("#exhausted-close").addEventListener("click", () => exhaustedDialog.close());
+$("#exhausted-settings").addEventListener("click", () => {
+  exhaustedDialog.close();
+  go("settings");
+});
 
 /* ------------------------------------------------------------------ quit */
 const quitDialog = $("#quit-dialog");
@@ -994,11 +1366,15 @@ $("#quit-confirm").addEventListener("click", (ev) => busy(ev.currentTarget, asyn
   }
 }));
 
+for (const x of $$(".dialog-x")) x.addEventListener("click", () => x.closest("dialog").close());
+
 /* ------------------------------------------------------------------ boot */
 function applyRunDefaults() {
   const s = state.settings;
   $("#run-new").value = s.new_per_run;
   $("#run-emails").checked = s.find_emails;
+  $("#run-role").value = s.contact_role || "founder";
+  syncRunLabel();
 }
 
 async function boot() {
@@ -1015,7 +1391,9 @@ async function boot() {
     render(status);
     const setup = status.setup || {};
     for (const step of $$(".setup-step[data-site]")) renderSetupStep(step, setup[step.dataset.site] ? "done" : "idle");
+    renderApolloStep(Boolean(setup.apollo));
     go(setup.dismissed ? "home" : "setup");
+    if (setup.dismissed && !setup.toured) startTour();
   } catch (err) {
     go("home");
     showRunError(err.message);

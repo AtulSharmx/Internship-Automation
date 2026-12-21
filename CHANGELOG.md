@@ -6,10 +6,48 @@ All notable changes to Startup Finder. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-21
+
+### Added
+
+- **Emails** screen: every email found, across all runs. **Write email** fills in a short email to that founder, signed with **Your profile**. **Copy** puts it on the clipboard and **Open in Gmail** opens Gmail's new-email window with To, Subject and Message filled in, so you only press Send. The app never sends mail itself.
+- With a free Groq key, each email mentions what that startup does (model `openai/gpt-oss-120b`). Without one, or when Groq fails, a plain email is used and the reason is shown.
+- **Whose email** on Home: Founder or CEO, Tech lead or CTO, or Hiring or HR. A startup with no one in that role gives its founder instead.
+- A second source of startups: companies hiring in Hacker News' monthly "Who is hiring?" posts, read through the free public HN API (no key, no browser). They go through the same website check, and Wellfound only opens for what is still missing. Turn it off in Settings under Search.
+- A new look: slate and indigo colours with a dark sidebar that shows whether a run is going, a run card with steps and live numbers, a Source column on Startups, a section list in Settings, and the Inter font (SIL Open Font License, bundled in `app/ui/fonts`).
+- A short tour on first start that points out each part of the app, with Back, Next and a close button (Esc also closes it). **Take the tour** in Settings shows it again.
+- A **No new startups left** message when Wellfound has no startup of your team size that the app has not checked, with a shortcut to Settings to widen it.
+
 ### Changed
 
+- Excel files are named `Startup Finder.xlsx`, then `Startup Finder (1).xlsx`, `(2)` and so on, the way Windows names copies; a run never overwrites an earlier file. The startup list is `Startup Finder startups.xlsx`.
+
+### Fixed
+
+- A run could find nothing and spend no credit: startups rejected for their team size were opened again every run and used up its budget. Every startup the app has opened is now skipped, unless a wider team size makes it a match.
+- A round of only wrong-size startups no longer ends the run; it goes on until Wellfound has nothing unseen (up to 12 rounds).
+- No internet and no Apollo credits left now have their own plain messages.
+
+## [1.1.0] - 2026-12-21
+
+### Changed
+
+- Apollo works through your API key only. The Apollo browser window, its sign-in step and the "Verify you are human" wait are gone.
+- With emails on, the Home number means emails to find. The run keeps finding new startups until it has that many emails, Wellfound has nothing new, or the round limit is reached. It never spends more credits than the number asked for.
+- The Excel file is one sheet, `Emails`, with Startup, Domain, Name, Role and Email, listing only emails Apollo verified in that run.
+- README leads with the download; the Apollo key steps (master key, work-email account) are spelled out.
 - Refreshed `README.md` with a prominent demo walkthrough link, verified screenshots, A-to-Z PowerShell installation and build instructions, complete user and developer guides, troubleshooting, and accurate Apollo credit reservation documentation.
 - Updated `scripts/update_readme_media.py` so synced video blocks render a clickable poster thumbnail and a clear "Watch product walkthrough" link.
+
+### Added
+
+- **Test key** in Settings and **Test and save** in setup: a free one-person search that says at once whether Apollo accepts the key, with Apollo's own error text.
+- A run with emails on and no Apollo key is refused before anything starts.
+
+### Removed
+
+- The "Show the Apollo window while a run works" setting and the Apollo sign-in button.
+- Guessed teammate emails from the Excel file.
 
 ## [1.0.0] - 2026-12-16
 
@@ -32,5 +70,7 @@ tools.
 - Clear stops: closing the Wellfound window ends the scan and keeps what it found, and a
   failed Apollo security check stops the run with a message instead of retrying.
 
-[Unreleased]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AtulSharmx/Internship-Automation/releases/tag/v1.0.0

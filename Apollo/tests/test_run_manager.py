@@ -6,61 +6,6 @@ from apollo_tool.db import Database
 from apollo_tool.runner import RunManager
 
 
-class _ClosedWindowBrowser:
-    """Apollo's window gets closed by hand while the first company is searched."""
-
-    def __init__(self):
-        self.is_open = False
-        self.window_hidden = False
-        self.hide_window_preference = True
-        self.searched = []
-
-    async def start(self):
-        self.is_open = True
-
-    async def ensure_logged_in(self):
-        return None
-
-    async def search_people(self, domain, page_num):
-        self.searched.append(domain)
-        self.is_open = False
-        raise RuntimeError("Target page, context or browser has been closed")
-
-    async def close(self):
-        self.is_open = False
-
-
-def test_closing_the_apollo_window_stops_the_run(tmp_path):
-    csv = tmp_path / "in.csv"
-    csv.write_text(
-        "company,website\nAcme,acme.io\nBeta,beta.io\nGamma,gamma.io\n", encoding="utf-8"
-    )
-    settings = Settings(
-        root=tmp_path,
-        profile_dir=tmp_path / "p",
-        db_path=tmp_path / "a.db",
-        imports_dir=tmp_path,
-        uploads_dir=tmp_path,
-        exports_dir=tmp_path / "out",
-        logs_dir=tmp_path / "logs",
-        company_delay_min=0,
-        company_delay_max=0,
-    )
-    settings.ensure_dirs()
-    manager = RunManager(settings, Database(settings.db_path))
-    manager.browser = _ClosedWindowBrowser()
-
-    async def run():
-        await manager.start(csv, limit=3, dry_run=False, hide_browser=True)
-        await manager._task
-
-    asyncio.run(run())
-    # One company was being searched; the other two are left for the next run, not failed one by one.
-    assert manager.browser.searched == ["acme.io"]
-    assert "window was closed" in manager.state.last_error
-    assert manager.db.result_for("beta.io", "") is None
-
-
 def test_companies_already_in_the_ledger_are_never_picked_again(tmp_path):
     # The core promise: a company Apollo already handled is not searched or paid for twice.
     from apollo_tool.excel_input import read_input
@@ -74,7 +19,6 @@ def test_companies_already_in_the_ledger_are_never_picked_again(tmp_path):
     )
     settings = Settings(
         root=tmp_path,
-        profile_dir=tmp_path / "p",
         db_path=tmp_path / "a.db",
         imports_dir=tmp_path,
         uploads_dir=tmp_path,
@@ -106,41 +50,9 @@ def test_companies_already_in_the_ledger_are_never_picked_again(tmp_path):
     assert picked == ["new.io"]
 
 
-class _VerifyOnceBrowser(_ClosedWindowBrowser):
-    """Apollo shows "Verify you are human" on the first search; the user ticks it a moment later."""
-
-    def __init__(self, solvable=True, clears_after=1, reloads_on_tick=False):
-        super().__init__()
-        self.reloads_on_tick = reloads_on_tick
-        self.solvable = solvable
-        self.clears_after = clears_after
-        self.polls = 0
-        self.shown = False
-
-    async def search_people(self, domain, page_num):
-        from apollo_tool.apollo import ChallengeDetected, PeoplePage
-
-        self.searched.append(domain)
-        if len(self.searched) == 1:
-            raise ChallengeDetected("Apollo showed a verification screen.", solvable=self.solvable)
-        return PeoplePage(people=[], total_text="0 people", org_id="", body_text="")
-
-    async def challenge_visible(self):
-        self.polls += 1
-        if self.polls == 1 and self.reloads_on_tick:
-            from playwright.async_api import Error
-
-            raise Error("Execution context was destroyed, most likely because of a navigation")
-        return self.polls <= self.clears_after
-
-    async def show_window(self):
-        self.shown = True
-
-
 def _settings(tmp_path, **extra):
     settings = Settings(
         root=tmp_path,
-        profile_dir=tmp_path / "p",
         db_path=tmp_path / "a.db",
         imports_dir=tmp_path,
         uploads_dir=tmp_path,
@@ -148,58 +60,10 @@ def _settings(tmp_path, **extra):
         logs_dir=tmp_path / "logs",
         company_delay_min=0,
         company_delay_max=0,
-        challenge_poll_seconds=0,
         **extra,
     )
     settings.ensure_dirs()
     return settings
-
-
-def _run_one_company(tmp_path, browser, **extra):
-    csv = tmp_path / "in.csv"
-    csv.write_text("company,website\nAcme,acme.io\n", encoding="utf-8")
-    manager = RunManager(_settings(tmp_path, **extra), Database(tmp_path / "a.db"))
-    manager.browser = browser
-
-    async def run():
-        await manager.start(csv, limit=1, dry_run=False, hide_browser=True)
-        await manager._task
-
-    asyncio.run(run())
-    return manager
-
-
-def test_run_waits_for_the_user_to_verify_then_retries_the_same_company(tmp_path):
-    browser = _VerifyOnceBrowser(clears_after=2)
-    manager = _run_one_company(tmp_path, browser)
-    assert browser.shown  # the hidden Chrome window came up so the box can be ticked
-    assert browser.searched == ["acme.io", "acme.io"]
-    assert manager.state.phase == "done"
-    assert manager.state.challenge == ""
-    assert manager.db.result_for("acme.io", "").status == "no_candidate"
-
-
-def test_run_stops_when_nobody_verifies_in_time(tmp_path):
-    browser = _VerifyOnceBrowser(clears_after=10**6)
-    manager = _run_one_company(tmp_path, browser, challenge_wait_seconds=0)
-    assert browser.searched == ["acme.io"]
-    assert manager.state.phase == "stopped"
-    assert manager.state.challenge
-    assert manager.db.result_for("acme.io", "") is None  # left for the next run
-
-
-def test_plan_page_is_not_waited_on(tmp_path):
-    browser = _VerifyOnceBrowser(solvable=False)
-    manager = _run_one_company(tmp_path, browser)
-    assert browser.polls == 0
-    assert manager.state.phase == "stopped"
-
-
-def test_page_reloading_as_the_box_is_ticked_does_not_drop_the_company(tmp_path):
-    browser = _VerifyOnceBrowser(clears_after=1, reloads_on_tick=True)
-    manager = _run_one_company(tmp_path, browser)
-    assert browser.searched == ["acme.io", "acme.io"]
-    assert manager.state.errors == 0
 
 
 def _api_manager(tmp_path, handler, companies=("Acme,acme.io",)):
@@ -210,10 +74,10 @@ def _api_manager(tmp_path, handler, companies=("Acme,acme.io",)):
     csv.write_text("company,website\n" + "\n".join(companies) + "\n", encoding="utf-8")
     settings = _settings(tmp_path, api_key="test-key")
     manager = RunManager(settings, Database(tmp_path / "a.db"))
-    manager.browser = ApolloApi(settings, transport=httpx.MockTransport(handler), retry_wait_cap=0)
+    manager.api = ApolloApi(settings, transport=httpx.MockTransport(handler), retry_wait_cap=0)
 
     async def run():
-        await manager.start(csv, limit=len(companies), dry_run=False, hide_browser=True)
+        await manager.start(csv, limit=len(companies), dry_run=False)
         await manager._task
 
     asyncio.run(run())
@@ -301,16 +165,38 @@ def test_bad_api_key_stops_the_run_with_a_plain_message(tmp_path):
     assert manager.db.result_for("beta.io", "") is None
 
 
-def test_run_switches_between_api_and_browser_with_the_key(tmp_path):
-    from apollo_tool.apollo import ApolloBrowser
+def test_run_without_a_key_is_refused_before_anything_starts(tmp_path):
+    import pytest
+    from apollo_tool.apollo_api import NO_KEY_MESSAGE, ApiAccessError
+
+    csv = tmp_path / "in.csv"
+    csv.write_text("company,website\nAcme,acme.io\n", encoding="utf-8")
+    manager = RunManager(_settings(tmp_path), Database(tmp_path / "a.db"))
+    with pytest.raises(ApiAccessError, match="API key"):
+        asyncio.run(manager.start(csv, limit=1, dry_run=False))
+    assert NO_KEY_MESSAGE.startswith("Add your Apollo API key")
+    assert not manager.running
+
+
+def test_the_run_writes_its_workbook_where_it_is_told(tmp_path):
+    handler, _calls = _apollo_api()
+    csv = tmp_path / "in.csv"
+    csv.write_text("company,website\nAcme,acme.io\n", encoding="utf-8")
+    settings = _settings(tmp_path, api_key="test-key")
+    manager = RunManager(settings, Database(tmp_path / "a.db"))
+    import httpx
     from apollo_tool.apollo_api import ApolloApi
 
-    manager = RunManager(_settings(tmp_path, api_key="k"), Database(tmp_path / "a.db"))
-    manager.use_engine_for_settings()
-    assert isinstance(manager.browser, ApolloApi)
-    manager.settings = _settings(tmp_path)
-    manager.use_engine_for_settings()
-    assert isinstance(manager.browser, ApolloBrowser)
+    manager.api = ApolloApi(settings, transport=httpx.MockTransport(handler), retry_wait_cap=0)
+    target = tmp_path / "inner" / "round1.xlsx"
+
+    async def run():
+        await manager.start(csv, limit=1, dry_run=False, output_path=target)
+        await manager._task
+
+    asyncio.run(run())
+    assert target.exists()
+    assert manager.state.output_path == str(target)
 
 
 def _per_domain_api(with_people):
@@ -360,10 +246,10 @@ def _run_with_cap(tmp_path, handler, domains, cap):
     csv.write_text("company,website\n" + "".join(f"{d},{d}\n" for d in domains), encoding="utf-8")
     settings = _settings(tmp_path, api_key="test-key")
     manager = RunManager(settings, Database(tmp_path / "a.db"))
-    manager.browser = ApolloApi(settings, transport=httpx.MockTransport(handler), retry_wait_cap=0)
+    manager.api = ApolloApi(settings, transport=httpx.MockTransport(handler), retry_wait_cap=0)
 
     async def run():
-        await manager.start(csv, limit=cap, dry_run=False, hide_browser=True)
+        await manager.start(csv, limit=cap, dry_run=False)
         await manager._task
 
     asyncio.run(run())

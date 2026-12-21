@@ -431,23 +431,6 @@ class Database:
             ).fetchone()
         return {key: int(value or 0) for key, value in dict(row).items()}
 
-    def domain_statuses(self) -> dict[str, dict[str, Any]]:
-        with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT domain, wellfound_company_id, status, credit_spent, last_checked_at, notes "
-                "FROM companies"
-            ).fetchall()
-        return {
-            row["domain"]: {
-                "wellfound_company_id": row["wellfound_company_id"] or "",
-                "status": row["status"] or "",
-                "credit_spent": int(row["credit_spent"] or 0),
-                "last_checked_at": row["last_checked_at"] or "",
-                "notes": row["notes"] or "",
-            }
-            for row in rows
-        }
-
     def get_meta(self, key: str) -> str | None:
         with self._connect() as conn:
             row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()

@@ -3,8 +3,7 @@ import json
 
 import httpx
 import pytest
-from apollo_tool.apollo import RevealCaptureError
-from apollo_tool.apollo_api import ApiAccessError, ApolloApi
+from apollo_tool.apollo_api import ApiAccessError, ApolloApi, RevealCaptureError
 from apollo_tool.config import Settings
 
 KEY = "test-key-123"
@@ -123,7 +122,7 @@ def test_reveal_without_a_verified_email_is_not_saved_as_verified(tmp_path, stat
         asyncio.run(api.reveal_email("api:p1", "acme.test"))
 
 
-@pytest.mark.parametrize(("code", "words"), [(401, "API key"), (403, "API access")])
+@pytest.mark.parametrize(("code", "words"), [(401, "not valid"), (403, "master key")])
 def test_bad_key_or_plan_stops_with_a_plain_message(tmp_path, code, words):
     api = _api(tmp_path, lambda request: httpx.Response(code, json={}))
     with pytest.raises(ApiAccessError) as caught:
@@ -196,3 +195,48 @@ def test_each_call_sends_exactly_these_fields_and_only_asks_for_the_work_email(t
             },
         ),
     ]
+
+
+def test_check_key_runs_a_free_one_person_search(tmp_path):
+    seen = {}
+
+    def handler(request):
+        seen["path"] = request.url.path
+        seen["body"] = json.loads(request.content)
+        return _search_reply([])
+
+    assert asyncio.run(_api(tmp_path, handler).check_key()) == "ok"
+    assert seen["path"] == "/api/v1/mixed_people/api_search"
+    assert seen["body"]["per_page"] == 1  # a search spends no credits
+
+
+def test_check_key_on_a_key_without_people_search_says_how_to_make_a_master_key(tmp_path):
+    api = _api(tmp_path, lambda request: httpx.Response(403, json={}))
+    with pytest.raises(ApiAccessError) as caught:
+        asyncio.run(api.check_key())
+    text = str(caught.value)
+    assert "Set as master key" in text and "work email" in text
+
+
+def test_apollos_own_error_text_is_added_to_the_message(tmp_path):
+    reply = {"error": "Your team is not permitted to call this endpoint."}
+    api = _api(tmp_path, lambda request: httpx.Response(403, json=reply))
+    with pytest.raises(ApiAccessError) as caught:
+        asyncio.run(api.search_people("acme.test"))
+    assert "Apollo said: Your team is not permitted to call this endpoint." in str(caught.value)
+
+
+def test_an_unexpected_apollo_error_shows_its_text(tmp_path):
+    reply = {"message": "Something odd"}
+    api = _api(tmp_path, lambda request: httpx.Response(422, json=reply))
+    with pytest.raises(Exception, match="Something odd"):
+        asyncio.run(api.search_people("acme.test"))
+
+
+def test_titles_searched_put_the_chosen_role_first():
+    from apollo_tool.config import titles_for
+
+    assert titles_for("founder")[:2] == ["Founder", "Co-Founder"]
+    assert titles_for("tech")[0] == "CTO" and "Head of Engineering" in titles_for("tech")
+    assert titles_for("hiring")[0] == "Head of Talent"
+    assert len(titles_for("tech")) == len(set(titles_for("tech")))  # no title sent twice

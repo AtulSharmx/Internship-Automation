@@ -498,10 +498,12 @@ class DiscoveryService:
         async with self.lock:
             return self.exporter.export_all(confirmed_only=confirmed_only)
 
-    async def export_sheet(self, kind: str, *, platform: str = "") -> ExportResult:
+    async def export_sheet(
+        self, kind: str, *, platform: str = "", path: Path | None = None
+    ) -> ExportResult:
         """The compact sheet: name, website, platform and members (1-10 only)."""
         async with self.lock:
-            return self.exporter.export_sheet(kind, platform=platform)
+            return self.exporter.export_sheet(kind, platform=platform, path=path)
 
     # ------------------------------------------------------------------
     # Status

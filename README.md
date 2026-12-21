@@ -1,32 +1,219 @@
 <div align="center">
 
+<img src="app/ui/icon.svg" width="72" alt="Startup Finder icon">
+
 # Startup Finder
 
-**Find small startups on Wellfound, verify their websites, and collect contact emails in Excel.**
+**Find startups that are hiring, get one founder's work email for each, and write to them from Gmail. A free Windows app.**
 
-[![Latest release](https://img.shields.io/github/v/release/AtulSharmx/Internship-Automation?style=flat&color=287C78&label=release)](https://github.com/AtulSharmx/Internship-Automation/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-287C78?style=flat)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/AtulSharmx/Internship-Automation?style=flat&color=4F46E5&label=release)](https://github.com/AtulSharmx/Internship-Automation/releases/latest)
+[![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-4F46E5?style=flat)](#download)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4F46E5?style=flat)](LICENSE)
 
-[Video Guide](#video-guide) · [Quick Start](#quick-start) · [What It Does](#what-it-does) · [Screenshots](#screenshots) · [How to Use](#how-to-use) · [Troubleshooting](#troubleshooting) · [License](#license)
+[Download](#download) | [Set up](#first-time-setup) | [How to use](#how-to-use) | [Credits](#apollo-credits) | [Troubleshooting](#troubleshooting) | [FAQ](#faq)
+
+<br>
+
+<img src="docs/media/screenshots/home.png" width="860" alt="Startup Finder's Home screen while a run is finding startups and emails">
 
 </div>
 
 ---
 
-## Video Guide
+## What it does
 
-Watch the complete first-time setup and end-to-end walkthrough on YouTube — from launching `StartupFinder.exe` and signing in to Wellfound and Apollo, to running discovery and opening your Excel results.
+You say how many emails you want. Startup Finder does the rest:
+
+1. **Finds new startups** on [Wellfound](https://wellfound.com) in the team size you choose, plus companies hiring in Hacker News' monthly **"Who is hiring?"** posts. A startup it has opened once is never opened again, so every run brings new ones.
+2. **Checks each website** really works before anything is spent on that company.
+3. **Gets one work email per startup** from Apollo, using your own API key: the founder, the tech lead or the hiring person, as you choose.
+4. **Saves an Excel file** with one simple sheet: Startup, Domain, Name, Role, Email.
+5. **Writes the email for you.** On the Emails screen, **Write email** drafts a short note signed with your profile. **Open in Gmail** opens it ready to send. You read it and press Send yourself; the app never sends mail.
+
+It keeps going round by round until it has the emails you asked for. When Wellfound has no new startups left, it tells you and shows how to find more.
+
+```mermaid
+flowchart LR
+    W[Wellfound] --> F[New startups]
+    H[Hacker News<br>Who is hiring] --> F
+    F --> C[Check websites]
+    C --> A[Apollo API<br>one work email each]
+    A --> E{Enough emails?}
+    E -- no, next round --> F
+    E -- yes --> X[Excel file]
+    X --> G[Write email<br>Open in Gmail]
+```
+
+---
+
+## Download
+
+**Needs:** Windows 10 or 11 (64-bit), and Microsoft Edge or Google Chrome. No Python, no Git, no coding.
+
+| | File | Use it when |
+|---|---|---|
+| **Installer** (recommended) | [`StartupFinder-Setup.exe`](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-Setup.exe) | You want a Start menu shortcut and an uninstaller, like any normal app. No admin rights needed. |
+| Portable | [`StartupFinder-windows.zip`](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-windows.zip) | You want to run it from a folder without installing. |
+
+**Installer:** download it, double-click, then **Next** until it finishes. Open **Startup Finder** from the Start menu.
+
+**Portable:** right-click the ZIP, choose **Extract All**, open the `StartupFinder` folder and double-click `StartupFinder.exe`. Keep the `_internal` folder next to it. Or do it all from PowerShell:
+
+```powershell
+$ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest "https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-windows.zip" -OutFile StartupFinder-windows.zip; Expand-Archive .\StartupFinder-windows.zip -DestinationPath . -Force; .\StartupFinder\StartupFinder.exe
+```
+
+> [!NOTE]
+> **"Windows protected your PC"?** The app is not code-signed yet, so SmartScreen warns about it the first time. Click **More info**, then **Run anyway**. To check the file is the real one, compare `Get-FileHash .\StartupFinder-Setup.exe` with the SHA-256 on the [release page](https://github.com/AtulSharmx/Internship-Automation/releases/latest).
+
+**Mac:** not available yet.
+
+---
+
+## What you need before you start
+
+| Account | Why | Cost |
+|---|---|---|
+| **Wellfound** account | Startups are found here, in your own signed-in browser window. | Free |
+| **Apollo** account and **API key** | Finds the work email. Needs a **master key**, and on the free plan an account made with a **work email** (not Gmail). | Free plan has monthly credits; 1 credit per email found |
+| **Groq** key *(optional)* | Makes each drafted email mention what that startup does. Without it you get a plain, good email. | Free |
+| **Telegram** bot *(optional)* | Get a message when a run finishes or needs you. | Free |
+
+---
+
+## First-time setup
+
+The app opens on **Set up Startup Finder**. It takes about five minutes.
+
+1. **Sign in to Wellfound.** Click **Open Wellfound**, sign in in the window that opens, then click **I have signed in**. The sign-in stays saved on your laptop.
+2. **Add your Apollo API key.** Paste it and click **Test and save**. A green **Key works** means you are ready. The test is free.
+3. **Telegram** is optional; you can add it later in Settings.
+4. Click **Continue to Startup Finder**. A short tour shows each part of the app; close it with **X** or Esc, and find it again under **Settings > Take the tour**.
+
+### Get your Apollo API key
+
+1. Sign in at [app.apollo.io](https://app.apollo.io) and open **Settings > Integrations > API Keys**.
+2. Click **Create new key**, give it a name, and turn on **Set as master key**. Without it Apollo refuses people searches (error `403`).
+3. Copy the key with no spaces and paste it into Startup Finder.
+
+> [!IMPORTANT]
+> On Apollo's free plan the API only works for accounts made with a **work email**. An account made with Gmail or another personal email gets `403` even with a master key.
+
+---
+
+## How to use
+
+### 1. Start a run
+
+On **Home**, in **Start a new run**:
+
+- **Emails to find:** how many work emails you want (1 to 200).
+- **Whose email:** Founder or CEO, Tech lead or CTO, or Hiring or HR. If a startup has nobody in that role, you get its founder.
+- **Find emails in Apollo:** leave it on. Turn it off to only collect startups, with no credits spent.
+
+Click **Start run**.
+
+### 2. While it runs
+
+The run card shows four steps (**Find startups**, **Check websites**, **Find emails**, **Excel file**), how long it has been running, and four live numbers: startups found, websites checked, emails found and Apollo credits used. The sidebar shows **Run in progress** from any screen.
+
+- **Stop run** stops cleanly. Everything found so far is saved and written to Excel.
+- If **Wellfound asks you to verify** or sign in again, a yellow banner appears. Click **Show the Wellfound window**, finish the check there, then **Continue**. The app never gets past a security check for you.
+- If the app closes in the middle, the next start offers **Resume run** to pick up where it stopped.
+
+### 3. When it finishes
+
+Click **Open Excel** or **Show in folder**. Files are saved in `Documents\Startup Finder` (change it in **Settings > Files**) as `Startup Finder.xlsx`. The next run never overwrites it: it saves `Startup Finder (1).xlsx`, then `(2)`, the way Windows names copies. The sheet has one row per verified email:
+
+| Startup | Domain | Name | Role | Email |
+|---|---|---|---|---|
+
+### 4. Write to them
+
+Open **Emails**. Fill in **Your profile** once: your name, the job you want, one or two lines about you, and a link to your work. Then on any row:
+
+1. **Write email** drafts a short email to that person, signed with your profile.
+2. Read it and change anything you like. **Write again** gives a new draft; **Copy** copies it.
+3. **Open in Gmail** opens Gmail's new-email window with To, Subject and Message filled in. Press **Send** there.
+
+### Other screens
+
+- **Startups:** every startup found, where it came from (Wellfound or Hacker News), its website check and email status. **Export all** writes them to Excel.
+- **Runs:** every run with what it found and spent. Click one for its details, Excel file and activity log.
+- **Use my own list instead** (bottom of Home): upload an `.xlsx`, `.csv` or `.json` with company names and websites, and only the email step runs.
+
+---
+
+## Apollo credits
+
+Startup Finder is careful with your credits:
+
+- **A run never spends more credits than the emails you asked for.** Ask for 10, spend at most 10.
+- **1 credit only when Apollo gives a work email.** Startups where Apollo has nobody cost nothing.
+- **Work email only.** It never asks for phone numbers or personal emails, which cost extra.
+- **No company is charged twice.** Every lookup is written to a ledger on your laptop before it is paid for.
+- **The key test is free.** It is a one-person search that spends no credit.
+
+<details>
+<summary>Exactly what is sent to Apollo</summary>
+
+The app calls `https://api.apollo.io/api/v1`:
+
+1. `POST /mixed_people/api_search` (free) to list people at the startup's domain.
+2. `POST /people/match` for one chosen person, with `reveal_personal_emails`, `reveal_phone_number` and the waterfall options all set to `false`.
+
+Before `/people/match` the ledger (`apollo.db`) marks the company `attempting` with one credit reserved. If Apollo returns no verified email the company is marked `unknown`; that credit still counts toward the run's limit, and the company is not tried again on its own. You can allow one more try under **Settings > Advanced: let Apollo check a company again**.
+
+</details>
+
+---
+
+## Screenshots
+
+<!-- media:screenshots:start -->
+![Home screenshot: a run at work: four steps and live numbers](docs/media/screenshots/home.png)
+
+*Home: a run at work: four steps and live numbers*
+
+![Startups screenshot: every startup found, where it came from and its website check](docs/media/screenshots/startups.png)
+
+*Startups: every startup found, where it came from and its website check*
+
+![Emails screenshot: every email found, ready to write to](docs/media/screenshots/emails.png)
+
+*Emails: every email found, ready to write to*
+
+![Write email screenshot: a drafted email you check, then open in Gmail](docs/media/screenshots/email-draft.png)
+
+*Write email: a drafted email you check, then open in Gmail*
+
+![Run details screenshot: what one run found and what it spent](docs/media/screenshots/run-details.png)
+
+*Run details: what one run found and what it spent*
+
+![Settings screenshot: search, email, browser and notification options](docs/media/screenshots/settings.png)
+
+*Settings: search, email, browser and notification options*
+
+*The screenshots in this repository use the app's built-in demo data; the company names and domains are made up.*
+<!-- media:screenshots:end -->
+
+---
+
+## Video guide
 
 <div align="center">
 
-[![Watch Full Setup Guide of Startup Finder on YouTube](https://i.ytimg.com/vi/0XhoUK0yf1I/maxresdefault.jpg)](https://youtu.be/0XhoUK0yf1I)
+[![Watch the full setup guide on YouTube](https://i.ytimg.com/vi/0XhoUK0yf1I/maxresdefault.jpg)](https://youtu.be/0XhoUK0yf1I)
 
-**[Watch Full Setup Guide on YouTube (FULL SETUP GUIDE OF INTERNSHIP AUTOMATION)](https://youtu.be/0XhoUK0yf1I)**
+**[Watch the full setup guide on YouTube](https://youtu.be/0XhoUK0yf1I)**
 
 </div>
 
+> The video was recorded with version 1.0. Since 1.1, Apollo works through your API key only, so the Apollo sign-in step in the video is gone; follow [Get your Apollo API key](#get-your-apollo-api-key) instead. The screens also look different now.
+
 <details>
-<summary>Repository demo clip (69.7s MP4, 2.5 MB)</summary>
+<summary>Short demo clip in this repository (MP4, 2.5 MB)</summary>
 
 <div align="center">
 
@@ -38,234 +225,119 @@ Watch the complete first-time setup and end-to-end walkthrough on YouTube — fr
 
 </div>
 
-> GitHub does not play repository `.mp4` files inline. Click the thumbnail or **Watch product walkthrough** above to open the video file.
-
 </details>
 
 ---
 
-## Quick Start
+## Settings
 
-Needs **Windows 10 or 11 (64-bit)** and **Microsoft Edge or Google Chrome**. Pick one option, copy the single command, and paste it into **PowerShell**:
+Open **Settings**, change what you need, and click **Save settings**. The bar at the bottom shows **Unsaved changes** until you do. Keys and tokens are stored encrypted on your laptop (Windows DPAPI) and are never shown again in clear text.
 
-### Option 1: Download & open the Windows app (no Python needed)
-
-Downloads the `v1.0.0` portable release (`StartupFinder-1.0.0-windows.zip`), extracts it, enters `StartupFinder\`, and launches `StartupFinder.exe`:
-
-```powershell
-$ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest -Uri "https://github.com/AtulSharmx/Internship-Automation/releases/download/v1.0.0/StartupFinder-1.0.0-windows.zip" -OutFile "StartupFinder-1.0.0-windows.zip"; Expand-Archive .\StartupFinder-1.0.0-windows.zip -DestinationPath . -Force; Set-Location .\StartupFinder; .\StartupFinder.exe
-```
-
-- **First launch warning:** `StartupFinder.exe` is not code-signed, so Windows SmartScreen may pop up. Click **More info** -> **Run anyway**.
-- **Keep `_internal\` next to `StartupFinder.exe`:** Both live inside the extracted `StartupFinder\` folder.
-- **No installer is published in `v1.0.0`:** Only the portable ZIP (`67,690,846` bytes, SHA-256 `5abba70608f0c2807bb4e235ebaf145f6666eea2a61697e6210b67c2e71859bb`) is published. You can verify the hash with `Get-FileHash .\StartupFinder-1.0.0-windows.zip -Algorithm SHA256`.
-
-### Option 2: Clone, set up & run from source (1 command)
-
-Requires **Git** and **Python 3.14** (if missing, run `winget install Python.Python.3.14 Git.Git` first). This clones the repo, enters it, creates `.venv`, installs locked dependencies, and opens the app:
-
-```powershell
-git clone https://github.com/AtulSharmx/Internship-Automation.git; Set-Location Internship-Automation; py -3.14 -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt -c requirements-lock.txt; .\.venv\Scripts\python.exe -m app
-```
-
-<details>
-<summary>Option 3: Clone & build your own standalone EXE or installer locally (1 command)</summary>
-
-This clones the repo, installs runtime + build dependencies, runs `packaging\build.ps1` (pytest + PyInstaller), and launches the locally built EXE at `dist\StartupFinder\StartupFinder.exe`:
-
-```powershell
-git clone https://github.com/AtulSharmx/Internship-Automation.git; Set-Location Internship-Automation; py -3.14 -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt -c requirements-lock.txt; powershell -ExecutionPolicy Bypass -File packaging\build.ps1; .\dist\StartupFinder\StartupFinder.exe
-```
-
-If [Inno Setup 6](https://jrsoftware.org/isdl.php) (`ISCC.exe`) is installed, `packaging\build.ps1` also creates a per-user installer at `dist\StartupFinder-Setup.exe` (installs to `%LOCALAPPDATA%\Programs\Startup Finder` without an admin prompt).
-
-| Package | Location |
-|---|---|
-| Released portable ZIP (`v1.0.0`) | `StartupFinder\StartupFinder.exe` + `_internal\` |
-| Locally built PyInstaller EXE | `dist\StartupFinder\StartupFinder.exe` + `_internal\` |
-| Locally built Inno Setup 6 installer | `dist\StartupFinder-Setup.exe` |
-
-</details>
-
----
-
-## What it does
-
-```mermaid
-flowchart LR
-    A[Wellfound profile] --> B[Find new startups]
-    B --> C[Check official websites]
-    C --> D{Find emails?}
-    D -- yes --> E[Apollo browser or API]
-    E --> F[Guess team emails + MX check]
-    D -- no --> G[Compact Wellfound sheet]
-    F --> H[Full Apollo Excel workbook]
-```
-
-- **Finds small startups on Wellfound:** Searches your selected team-size range (`1-10` by default) and skips startups already verified in earlier runs.
-- **Checks every website:** Confirms each company's published website responds with real HTML on the same domain (or subdomain) before sending anything to Apollo.
-- **Finds one verified email per company in Apollo:** Works either in your own Edge/Chrome window or via Apollo's official API (`api.apollo.io/api/v1`) when you save an API key.
-- **Guesses teammate emails:** Learns the email format from the verified address, applies it to teammates, checks syntax and DNS MX records, and marks every guess clearly.
-- **Never charges twice automatically:** Writes every lookup to a SQLite credit ledger (`apollo.db`) before clicking **Access email** or calling `/people/match`.
-- **Writes ready-to-use Excel files:** Produces a colour-coded 4-sheet workbook (or a compact 4-column Wellfound sheet when emails are skipped).
-
----
-
-## Screenshots
-
-Captured using the app's built-in demo data (`STARTUP_FINDER_FAKE_ENGINES=1`, with example `*.example` domains).
-
-<!-- media:screenshots:start -->
-![Home screenshot: a finished run and what it found](docs/media/screenshots/home.png)
-
-*Home: a finished run and what it found*
-
-![Run details screenshot: what one run found and what it spent](docs/media/screenshots/run-details.png)
-
-*Run details: what one run found and what it spent*
-
-![Settings screenshot: search, email, browser and notification options](docs/media/screenshots/settings.png)
-
-*Settings: search, email, browser and notification options*
-
-![Startups screenshot: every startup found, with its website check](docs/media/screenshots/startups.png)
-
-*Startups: every startup found, with its website check*
-
-*The screenshots in this repository use the app's built-in demo data; the company names and domains are made up.*
-<!-- media:screenshots:end -->
-
----
-
-## How to Use
-
-### 1. First-time setup (sign in once)
-1. On **Set up Startup Finder**, click **Open Wellfound**, sign in inside the browser window, then click **I have signed in**.
-2. Click **Open Apollo**, sign in, and click **I have signed in** (skip Apollo if you plan to use an API key in Settings).
-3. Close any sign-in window (clicking **I have signed in** or **Cancel** closes it automatically) and click **Continue to Startup Finder**.
-
-Your logins stay saved in Startup Finder's own Edge/Chrome profiles under `%LOCALAPPDATA%\Startup Finder\profiles\`.
-
-### 2. Start a run
-1. On **Home**, enter **New startups** (`1–200`, default `25`) and leave **Find emails in Apollo** checked if you want emails.
-2. Click **Start run**.
-3. Follow live progress across the four stages (`Find startups`, `Check websites`, `Find emails`, `Excel file`), **Apollo credits used**, and the **Activity** log.
-4. Click **Stop run** anytime to stop cleanly after the current page/company without losing saved results.
-
-With **First retry startups whose website was missing last time** enabled in Settings, the scan gives up to half of its budget (`min(candidates, max(1, N // 2))`) to incomplete/unverified-website startups before finding new ones.
-
-### 3. Browser mode vs. API mode & Apollo credits
-
-| Mode | How it works |
-|---|---|
-| **Browser mode** *(default, no key)* | Opens `app.apollo.io` in Startup Finder's browser profile (hidden off-screen unless **Show the Apollo window while a run works** is on). Reads up to `People pages per company` (`1–5`) plus leadership/talent titles, skips masked last names, clicks **Access email** on one contact, and reads remaining credits when shown. |
-| **API mode** *(API key saved in Settings)* | Calls `https://api.apollo.io/api/v1` (`/mixed_people/api_search` + `/people/match`); no browser opens. Can pick contacts whose search last name is obfuscated (`has_email=true`) and requests **work email only** (`reveal_personal_emails`, `reveal_phone_number`, and waterfall flags all `false`). Remove the key in Settings to return to browser mode. |
-
-> [!IMPORTANT]
-> **How Apollo credits and the ledger work**
-> - **Credit cap:** A Home run for `N` startups caps Apollo credit attempts at `N`. An own-list run caps at the limit you enter (`0–100`). A resumed run uses **New startups per run** from Settings.
-> - **Reserved before lookup:** Right before clicking **Access email** or calling `/people/match`, the ledger writes `status = 'attempting'` with `credit_spent = 1`.
-> - **Failed/uncertain reveals are NOT refunded:** If a browser click fails to capture an email or hits a login/challenge mid-click, or if API `/people/match` returns no `verified` email, the company is marked `unknown`. That reserved credit still counts against the run's cap and is not retried automatically.
-> - **No candidate costs `0` credits:** If Apollo has no revealable candidate, the company is marked `no_candidate` (`0` credits) and skipped for 7 days.
-
-### 4. Security checks, Continue & Resume
-- **Never bypassed:** Startup Finder never solves or bypasses CAPTCHAs, Cloudflare Turnstile checks, logins, or plan walls.
-- **Wellfound check / login:** The scan pauses at its checkpoint; click **Show the Wellfound window**, complete the check/sign-in, then click **Continue**.
-- **Apollo "Verify you are human":** Browser mode brings up the Apollo window and waits (up to 15 minutes) while you tick the box, then resumes automatically (up to 3 checks per company). If Apollo shows a `"widget error"` (`Security challenge did not complete`), the run stops cleanly.
-- **Apollo sign-in or plan wall:** Sign in or pick the free plan in the Apollo window, then click **Continue**.
-- **Resume after crash/close:** If the app closes while a Wellfound scan is active, the next launch shows **Your last search stopped before it finished** with **Resume that run**, continuing from the saved checkpoint.
-
-### 5. Excel outputs, Startups, Runs & Own-list import
-- **Open Excel / Show in folder:** Opens the generated `.xlsx` workbook or its folder (`Documents\Startup Finder` by default).
-  - **Full Apollo workbook (`*_apollo_<run-id>.xlsx`):** Written whenever the email step runs. Includes `employees` (or `employee_list`) first with colour coding (**Green** = verified by Apollo, **Yellow** = high-confidence guess, **Orange** = low-confidence/partial guess, **Grey** = deliberate blank with hover reason), original input sheet with `email`/`email_source`/`notes`, `team_emails` (syntax + DNS MX validation), and `Run summary`. Text starting with `=` is saved as plain text. If the file is locked in Excel, a timestamped `_HHMMSS.xlsx` fallback is saved beside it.
-  - **Compact Wellfound sheet (`wellfound-sheet-<timestamp>.xlsx`):** Written when emails are turned off, no verified startups qualify for Apollo, or via **Startups > Export all** (`Startup Name`, `Website`, `Platform`, `Members`).
-- **Startups & Runs tabs:** Browse/search all discovered startups and their website/email status, or inspect up to 500 past runs and their 150-line activity logs.
-- **Use my own list instead:** Expand on **Home** to upload `.xlsx`, `.xlsm`, `.csv`, or `.json` (≤ 25 MB) with company name and website/domain columns, set a credit limit (`0–100`), and run only the email step (`0` rebuilds from existing ledger data with no lookups). Uploaded files are pruned after 90 days.
-
-### 6. Optional Telegram & Company Reset
-- **Telegram:** Create a bot with `@BotFather`, paste the token in **Settings > Telegram**, click **Find my chat**, and send `/start` in private chat within 60s (or enter your numeric **Chat id** and click **Test**), then **Save settings**. While Startup Finder is open, it sends run alerts + finished Excel attachments (when notifications are on) and accepts `/status`, `/run`, and `/stop` only from your configured chat id.
-- **Reset a company:** In **Settings > Advanced: let Apollo check a company again**, enter a domain and type `RESET` (blocked while a run is active). This deletes that domain from `apollo.db` (`companies` and `people`), allowing a future run to spend **another Apollo credit** on it (does not delete Wellfound `startups.db`).
-
-<details>
-<summary>All Settings reference</summary>
-
-Open **Settings** and click **Save settings** (disabled during active runs). Saved API keys and Telegram tokens are encrypted with Windows DPAPI and never sent back to the UI in clear text.
-
-| Setting | Default | Range / Options |
+| Setting | Default | What it does |
 |---|---|---|
-| Team size | `1` to `10` | `1-10`, `11-50`, `51-200`, `201-500`, `501-1000`, `1001-5000`, `5000+` |
-| New startups per run | `25` | `1–200` (also credit cap on Resume and `/run`) |
-| Pause between pages | `2` s | `0.5–60` |
-| Retries per page | `2` | `0–5` |
-| First retry startups whose website was missing last time | On | On / Off |
-| Find emails after finding startups | On | On / Off |
-| People pages per company | `2` | `1–5` |
-| Apollo API key | Blank | Optional (DPAPI-encrypted) |
-| Browser to use | `msedge` | `msedge` or `chrome` |
-| Show the Apollo window while a run works | Off | On / Off |
-| Telegram bot token / chat id | Blank | Optional (token DPAPI-encrypted; numeric chat id) |
-| Message me when a run finishes or needs me | On | On / Off (controls outbound alerts) |
-| Excel folder | `Documents\Startup Finder` | Any folder (`%STARTUP_FINDER_HOME%\Excel` in dev override) |
-
-</details>
+| Team size | 1 to 10 | Only Wellfound startups with this many people |
+| Number per run | 25 | The number Home starts with (1 to 200) |
+| Pause between pages | 2 s | Longer is gentler on Wellfound (0.5 to 60) |
+| Retries per page | 2 | How often to retry a page that fails (0 to 5) |
+| First retry startups whose website was missing | On | Gives those another chance before new ones |
+| Also take companies hiring on Hacker News | On | Adds HN "Who is hiring?" companies (team size not listed there) |
+| Find emails after finding startups | On | The Apollo step |
+| People pages per company | 2 | More pages find more people but take longer (1 to 5) |
+| Apollo API key | | Needed for emails; **Test key** checks it for free |
+| Browser to use | Edge | Edge or Chrome, for Wellfound |
+| Telegram bot token and chat id | | Optional run messages; **Find my chat** fills in the id |
+| Excel folder | `Documents\Startup Finder` | Where each run's file goes |
 
 ---
 
 ## Troubleshooting
 
-- **EXE doesn't open / exits right away:** Only one instance can run at a time (`Local\StartupFinder` mutex). Also keep `_internal\` beside `StartupFinder.exe` and ensure Microsoft Edge WebView2 Runtime is installed.
-- **SmartScreen warning:** `v1.0.0` is unsigned; verify the ZIP hash, then choose **More info > Run anyway**.
-- **Python / dependency errors:** Source runs require **Python 3.14** (`py -3.14 --version`).
-- **Browser won't launch:** Ensure Edge or Chrome is installed, switch **Browser to use** in Settings, or close stray browser windows using Startup Finder's profile.
-- **Expired Wellfound or Apollo login:** Open the site window when prompted (or via **Settings > Browser and sign-ins**), sign in, and click **Continue**.
-- **Apollo API errors (`401` / `403` / `429`):** `401` = invalid key; `403` = plan/key lacks endpoint access (check Apollo API Key settings or click **Remove key** for browser mode); `429` = rate limit persisted after up to 3 waits/retries—wait before trying again.
-- **Security challenge / widget error:** Complete Wellfound checks and click **Continue**; tick Apollo's Turnstile box when the window opens. If Apollo displays `"widget error"`, wait and try later.
-- **Excel file locked / missing:** If a full Apollo workbook is open in Excel, a complete `_HHMMSS.xlsx` fallback is saved next to it. Check **Settings > Files > Excel folder**.
-- **Empty startup results:** All startups in your team-size range may already be verified, or the range is too narrow; inspect the **Startups** tab or widen **Team size**.
-- **`unknown` email status:** An Apollo lookup attempt failed or returned no verified email after reserving a credit; review manually in Apollo (never retried automatically unless you use **Advanced reset**).
-- **Resume banner missing:** Appears only when an active scan (`running`, `paused`, `stopping`, `interrupted`) was interrupted by closing/crashing; manually stopped, finished, or failed runs just start fresh.
-- **Telegram silent:** App must be open; verify **Test** and **Find my chat** in Settings and confirm **Message me when a run finishes or needs me** is enabled.
+| Problem | What to do |
+|---|---|
+| SmartScreen blocks the app | Click **More info**, then **Run anyway**. See [Download](#download). |
+| App does not open | Only one copy can run at a time; check the taskbar. For the portable ZIP, keep `_internal` next to the exe. Make sure the Microsoft Edge WebView2 Runtime is installed. |
+| Apollo says `401` | The key is wrong. Copy it again with no spaces and press **Test key**. |
+| Apollo says `403` | The key is not a master key, or the free account was made with Gmail. See [Get your Apollo API key](#get-your-apollo-api-key). |
+| Apollo says `429` | Apollo's rate limit. Wait a few minutes and run again. |
+| "Apollo credits ran out" | Your plan's credits for this month are used up. Wait for the reset or upgrade in Apollo. |
+| "No new startups left" | Wellfound has no startup of your team size the app has not seen. Widen **Team size** in Settings, or try again in a few days. |
+| Fewer emails than asked | Many tiny startups have nobody in Apollo. The run stops after 12 rounds or when Wellfound runs out; widen **Team size** and run again. |
+| Wellfound asks to verify | Click **Show the Wellfound window**, finish the check, then **Continue**. |
+| Browser does not open | Make sure Edge or Chrome is installed, or switch **Browser to use** in Settings. |
+| Drafted email is plain | Add a free Groq key in **Emails > Your profile** to mention what each startup does. |
+| No Telegram message | The app must be open. Use **Test** in Settings and check **Message me when a run finishes or needs me** is on. |
 
-Logs live at `%LOCALAPPDATA%\Startup Finder\logs\app.log` (secrets redacted; check for company names before sharing).
+Logs are in `%LOCALAPPDATA%\Startup Finder\logs\app.log`. Keys are removed from them, but check for company names before you share one.
+
+---
+
+## FAQ
+
+**Is it free?** Yes, the app is free and open source (MIT). Apollo, Wellfound and Groq have free plans; Apollo credits are yours to spend.
+
+**Does it send emails for me?** No. It drafts each email and opens it in Gmail. You read it and press Send.
+
+**Where is my data?** Only on your laptop, in `%LOCALAPPDATA%\Startup Finder`. Uninstalling keeps it; delete that folder to remove everything.
+
+**Will it get my Wellfound account blocked?** It reads pages slowly in your own signed-in browser and stops for every security check. Still, automation is at your own risk under each site's terms.
+
+**Does it work on Mac?** Not yet.
 
 ---
 
 <details>
-<summary>Developer guide (architecture, tests, media sync, env vars, data paths)</summary>
+<summary><b>For developers</b>: run from source, build, tests, architecture</summary>
 
-### Architecture & stack
-- **Desktop shell:** `pywebview` (Edge WebView2) + local FastAPI/Uvicorn server on `127.0.0.1` (`X-App-Token`, strict CSP, Windows mutex).
-- **UI:** Plain HTML/CSS/JS in [`app/ui/`](app/ui/).
-- **Engines:** [`wellfound/startup_agent/`](wellfound/startup_agent/) (Playwright collector, checkpointed `ScanManager`, `httpx` `WebsiteVerifier`, SQLite `Store`, OOXML exporter) and [`Apollo/apollo_tool/`](Apollo/apollo_tool/) (Playwright driver, `ApolloApi`, `RunManager`, SQLite credit ledger, pattern inference, `dnspython` MX check, `openpyxl` writer).
+### Run from source
 
-### Run checks & fake-engine mode
-Install dev tools with `.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt -r requirements-dev.txt -c requirements-lock.txt` and `npm install -g pyright`, then run:
+Needs Git and Python 3.14 (`winget install Python.Python.3.14 Git.Git`).
 
 ```powershell
-# Run lint, format check, pyright, and all 3 pytest suites (app, Apollo, wellfound)
+git clone https://github.com/AtulSharmx/Internship-Automation.git; Set-Location Internship-Automation; py -3.14 -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt -c requirements-lock.txt; .\.venv\Scripts\python.exe -m app
+```
+
+### Build the exe and installer
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt -c requirements-lock.txt; powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+```
+
+This runs the tests, builds `dist\StartupFinder\StartupFinder.exe` with PyInstaller and, when [Inno Setup 6](https://jrsoftware.org/isdl.php) is installed, `dist\StartupFinder-Setup.exe` (per-user install to `%LOCALAPPDATA%\Programs\Startup Finder`). Close the app before building.
+
+### Checks and demo mode
+
+```powershell
+# lint, format, pyright and all three test suites
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 
-# Run UI safely with built-in demo data in an isolated temp folder
+# the full UI with made-up data, no Wellfound or Apollo, in a scratch folder
 $env:STARTUP_FINDER_HOME = "$env:TEMP\startup-finder-dev"; $env:STARTUP_FINDER_FAKE_ENGINES = "1"; .\.venv\Scripts\python.exe -m app
 
-# Sync README media blocks after adding files to docs/media/
+# refresh the screenshot and video blocks in this README
 py -3.14 scripts\update_readme_media.py
 ```
 
-- **CLI flags:** `python -m app --no-window --port 8765` serves the local UI without a desktop window.
-- **Env vars:** `STARTUP_FINDER_HOME`, `STARTUP_FINDER_FAKE_ENGINES=1`, `STARTUP_FINDER_FAKE_TROUBLE` (`resume`, `challenge`, `check_failed`, `closed`, `errors`), `APOLLO_CHROME_PATH`, plus internal `APOLLO_*` overrides set by [`app/engines.py`](app/engines.py).
-- **Local data (`%LOCALAPPDATA%\Startup Finder`):** `settings.json` (DPAPI-encrypted secrets), `setup.json`, `data\startups.db`, `data\apollo.db`, `data\runs.jsonl` (max 500 runs), `profiles\wellfound`, `profiles\apollo`, `imports\` (90-day pruning), `logs\app.log` (2 MB rotating, 30-day diagnostic pruning).
+`python -m app --no-window --port 8765` serves the UI without a window. `STARTUP_FINDER_FAKE_TROUBLE` (`resume`, `errors`, `badkey`) adds test problems to demo mode.
+
+### Architecture
+
+- **Shell:** `pywebview` (Edge WebView2) showing a local FastAPI server on `127.0.0.1`, guarded by a per-launch token and a strict content security policy.
+- **UI:** plain HTML, CSS and JavaScript in [`app/ui/`](app/ui/), no build step.
+- **Pipeline:** [`app/pipeline.py`](app/pipeline.py) runs rounds of Hacker News + Wellfound discovery, website checks and Apollo lookups until the email target is met.
+- **Sources:** [`wellfound/startup_agent/`](wellfound/startup_agent/) (Playwright, checkpointed scans, SQLite store) and [`app/hn_hiring.py`](app/hn_hiring.py) (HN Algolia API).
+- **Emails:** [`Apollo/apollo_tool/`](Apollo/apollo_tool/) (Apollo API over `httpx`, SQLite credit ledger, `openpyxl` writer).
+- **Local data:** `settings.json` (DPAPI-encrypted secrets), `data\startups.db`, `data\apollo.db`, `data\runs.jsonl`, `profiles\wellfound`, `logs\app.log`.
 
 </details>
 
 ---
 
-## Privacy & Legal Disclaimers
+## Privacy and legal
 
-- **Local only:** Credentials (`apollo_api_key_protected`, `telegram_token_protected`) are encrypted with Windows DPAPI; people and company data stay on your machine. Uninstalling or deleting the portable folder leaves `%LOCALAPPDATA%\Startup Finder` intact—delete it manually to remove all local data.
-- **No affiliation & Terms of Service:** Independent project, **not affiliated with or endorsed by Wellfound or Apollo.io**. Using automation on your accounts is at your own risk and subject to each platform's Terms of Service. Validate pattern-guessed emails and follow applicable privacy/outreach laws.
-- **Security & Contributing:** Report security bugs privately via [`SECURITY.md`](SECURITY.md). See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CHANGELOG.md`](CHANGELOG.md).
+- **Local only.** Keys and tokens are encrypted with Windows DPAPI. People and company data never leave your laptop except in the calls to Apollo, Groq (when you add a key) and Telegram (when you set it up).
+- **Not affiliated** with Wellfound, Apollo.io, Hacker News or Groq. Using automation on your accounts is at your own risk and subject to each site's terms. Follow privacy and anti-spam laws when you email anyone.
+- **Security issues:** report them privately, see [`SECURITY.md`](SECURITY.md). Contributions: [`CONTRIBUTING.md`](CONTRIBUTING.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).
 
-### License
+## License
 
-[MIT License](LICENSE) — Copyright (c) 2026 Atul Sharma.
+[MIT](LICENSE), copyright (c) 2026 Atul Sharma. The bundled [Inter](https://rsms.me/inter/) font is under the [SIL Open Font License](app/ui/fonts/Inter-OFL.txt).

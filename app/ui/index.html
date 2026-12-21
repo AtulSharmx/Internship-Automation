@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Startup Finder</title>
   <link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/ui/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/ui/app.css">
 </head>
 <body>
@@ -26,6 +27,8 @@
     <symbol id="i-back" viewBox="0 0 20 20"><path d="M11.75 5 6.75 10l5 5"/></symbol>
     <symbol id="i-retry" viewBox="0 0 20 20"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M15.5 3.75v3h-3"/></symbol>
     <symbol id="i-close" viewBox="0 0 20 20"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 20 20"><rect x="2.75" y="4.5" width="14.5" height="11" rx="1.25"/><path d="m3.25 5.25 6.75 5.5 6.75-5.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 20 20"><rect x="6.75" y="6.75" width="10" height="10" rx="1.25"/><path d="M13.25 4.25v-.5a1 1 0 0 0-1-1h-8.5a1 1 0 0 0-1 1v8.5a1 1 0 0 0 1 1h.5"/></symbol>
     <symbol id="i-play" viewBox="0 0 20 20"><path d="M6.5 4.75v10.5L15 10 6.5 4.75Z"/></symbol>
   </svg>
 
@@ -37,9 +40,14 @@
       </div>
       <button class="nav-item" data-view="home" aria-current="page"><svg><use href="#i-home"/></svg><span>Home</span></button>
       <button class="nav-item" data-view="startups"><svg><use href="#i-list"/></svg><span>Startups</span></button>
+      <button class="nav-item" data-view="emails"><svg><use href="#i-mail"/></svg><span>Emails</span></button>
       <button class="nav-item" data-view="runs"><svg><use href="#i-clock"/></svg><span>Runs</span></button>
       <div class="rail-spacer"></div>
       <button class="nav-item" data-view="settings"><svg><use href="#i-gear"/></svg><span>Settings</span></button>
+      <div class="rail-status" id="rail-status" aria-live="polite">
+        <span class="rail-dot" aria-hidden="true"></span>
+        <span class="rail-status-text"><b id="rail-status-title">No active run</b><span id="rail-status-sub">Ready to start</span></span>
+      </div>
     </nav>
 
     <main class="main" id="main" tabindex="-1">
@@ -47,7 +55,7 @@
       <section class="view" id="view-setup" hidden aria-labelledby="setup-title">
         <header class="page-head">
           <h1 id="setup-title">Set up Startup Finder</h1>
-          <p class="page-sub">Sign in once to each site in its own browser window. The app keeps these sign-ins on this laptop and reuses them for every run.</p>
+          <p class="page-sub">Sign in to Wellfound once and add your Apollo API key. Both stay on this laptop and are reused for every run.</p>
         </header>
         <ol class="setup-steps panel">
           <li class="setup-step" data-site="wellfound">
@@ -58,11 +66,11 @@
             </div>
             <div class="setup-actions" data-state="idle"></div>
           </li>
-          <li class="setup-step" data-site="apollo">
+          <li class="setup-step" id="setup-apollo">
             <span class="step-mark" aria-hidden="true">2</span>
             <div class="setup-text">
-              <h2>Sign in to Apollo</h2>
-              <p>Used to find one email per company. No API key needed; a credit is spent at most once per company.</p>
+              <h2>Add your Apollo API key</h2>
+              <p>Used to find one founder email per startup, 1 credit per email. In Apollo open Settings &gt; Integrations &gt; API Keys, create a key with <strong>Set as master key</strong> turned on, and paste it here. On Apollo's free plan this works only for accounts made with a work email, not Gmail.</p>
             </div>
             <div class="setup-actions" data-state="idle"></div>
           </li>
@@ -77,7 +85,7 @@
         </ol>
         <div class="callout callout-info setup-notice">
           <svg class="callout-icon"><use href="#i-info"/></svg>
-          <div class="callout-body"><p>Startup Finder uses your own Wellfound and Apollo accounts in a normal browser window. It never gets past a security check for you: when a site asks you to verify, the run waits until you do. You are responsible for following each site's terms.</p></div>
+          <div class="callout-body"><p>Startup Finder uses your own Wellfound account in a normal browser window and your own Apollo API key. It never gets past a security check for you: when Wellfound asks you to verify, the run waits until you do. You are responsible for following each site's terms.</p></div>
         </div>
         <div class="row-end"><button class="btn btn-primary" id="setup-done">Continue to Startup Finder</button></div>
       </section>
@@ -86,28 +94,56 @@
       <section class="view" id="view-home" hidden aria-labelledby="home-title">
         <header class="page-head">
           <h1 id="home-title">Find new startups</h1>
-          <p class="page-sub">Finds startups you have not seen on Wellfound, checks their websites, then looks up one email per company in Apollo.</p>
+          <p class="page-sub">Finds startups you have not seen on Wellfound and Hacker News, checks their websites, then gets one email per startup from Apollo. It keeps going until it has the emails you asked for.</p>
         </header>
+        <div class="callout callout-warning callout-strong" id="attention" hidden role="alert">
+          <svg class="callout-icon"><use href="#i-warn"/></svg>
+          <div class="callout-body">
+            <p class="callout-title" id="attention-title"></p>
+            <p id="attention-message"></p>
+          </div>
+          <div class="callout-actions">
+            <button class="btn" id="attention-open"></button>
+            <button class="btn btn-primary" id="attention-continue">Continue</button>
+          </div>
+        </div>
 
-        <form class="panel runbar" id="run-form" novalidate aria-label="New run">
-          <div class="field">
-            <label class="field-label" for="run-new">New startups</label>
-            <input type="number" id="run-new" min="1" max="200" step="1" inputmode="numeric" required aria-describedby="run-new-help run-new-error">
-            <p class="field-help" id="run-new-help">1 to 200 per run</p>
-            <p class="field-error" id="run-new-error" hidden></p>
+
+        <form class="panel run-card" id="run-form" novalidate aria-labelledby="run-card-title">
+          <h2 class="card-title" id="run-card-title">Start a new run</h2>
+          <div class="run-fields">
+            <div class="field">
+              <label class="field-label" for="run-new">Emails to find</label>
+              <input type="number" id="run-new" min="1" max="200" step="1" inputmode="numeric" required aria-describedby="run-new-help run-new-error">
+              <p class="field-help" id="run-new-help">1 to 200 per run</p>
+              <p class="field-error" id="run-new-error" hidden></p>
+            </div>
+            <div class="field" id="run-role-field">
+              <label class="field-label" for="run-role">Whose email</label>
+              <select id="run-role" aria-describedby="run-role-help">
+                <option value="founder">Founder or CEO</option>
+                <option value="tech">Tech lead or CTO</option>
+                <option value="hiring">Hiring or HR</option>
+              </select>
+              <p class="field-help" id="run-role-help">No one in this role? Then the founder</p>
+            </div>
+            <div class="field field-switch">
+              <label class="switch">
+                <input type="checkbox" role="switch" id="run-emails" aria-describedby="run-emails-help">
+                <span class="switch-text">Find emails in Apollo</span>
+              </label>
+              <p class="field-help" id="run-emails-help">1 credit per email found, never more than the number asked for</p>
+            </div>
           </div>
-          <div class="field field-toggle">
-            <span class="field-label" id="run-emails-label">Emails</span>
-            <label class="check">
-              <input type="checkbox" id="run-emails" aria-describedby="run-emails-help">
-              <span>Find emails in Apollo</span>
-            </label>
-            <p class="field-help" id="run-emails-help">At most 1 credit per startup, only when an email is found</p>
-          </div>
-          <div class="runbar-action">
-            <button class="btn btn-primary btn-start" id="run-start" type="submit"><svg><use href="#i-play"/></svg>Start run</button>
-          </div>
+          <button class="btn btn-primary btn-start" id="run-start" type="submit"><svg><use href="#i-play"/></svg>Start run</button>
         </form>
+
+        <ul class="flow" id="flow" aria-label="What a run does">
+          <li><svg aria-hidden="true"><use href="#i-search"/></svg><span><b>Find startups</b>On Wellfound and Hacker News</span></li>
+          <li><svg aria-hidden="true"><use href="#i-mail"/></svg><span><b>Get work emails</b>One per startup, from Apollo</span></li>
+          <li><svg aria-hidden="true"><use href="#i-file"/></svg><span><b>Save to Excel</b>Every result in one sheet</span></li>
+          <li><svg aria-hidden="true"><use href="#i-external"/></svg><span><b>Write to them</b>A drafted email, opened in Gmail</span></li>
+        </ul>
         <div class="callout callout-error" id="run-error-box" role="alert" hidden>
           <svg class="callout-icon"><use href="#i-alert"/></svg>
           <div class="callout-body"><p id="run-error"></p></div>
@@ -119,14 +155,20 @@
             <p class="callout-title">Your last search stopped before it finished</p>
             <p>Everything it found is saved. Resume to pick up where it left off.</p>
           </div>
-          <div class="callout-actions"><button class="btn" id="resume-btn"><svg><use href="#i-retry"/></svg>Resume that run</button></div>
+          <div class="callout-actions">
+            <button class="btn btn-primary" id="resume-btn"><svg><use href="#i-retry"/></svg>Resume run</button>
+            <button class="icon-btn" type="button" id="resume-dismiss" aria-label="Hide this until next time"><svg><use href="#i-close"/></svg></button>
+          </div>
         </div>
 
-        <div class="panel meter" id="meter" aria-label="Run progress">
+        <div class="panel meter" id="meter" aria-labelledby="meter-title" hidden>
           <div class="meter-head">
-            <span class="meter-title">This run</span>
-            <span class="meter-date" id="pm-date"></span>
+            <div class="meter-heading">
+              <h2 class="card-title" id="meter-title">This run</h2>
+              <p class="meter-sub"><span id="pm-date"></span><span id="pm-elapsed"></span></p>
+            </div>
             <span class="pill" id="pm-state"></span>
+            <button class="btn btn-danger" id="run-stop" hidden>Stop run</button>
           </div>
           <ol class="stages">
             <li class="stage" data-stage="discover"><span class="stage-mark" aria-hidden="true"></span><span class="stage-name">Find startups</span><span class="stage-detail">Waiting</span><span class="stage-bar" aria-hidden="true"></span></li>
@@ -134,28 +176,13 @@
             <li class="stage" data-stage="emails"><span class="stage-mark" aria-hidden="true"></span><span class="stage-name">Find emails</span><span class="stage-detail">Waiting</span><span class="stage-bar" aria-hidden="true"></span></li>
             <li class="stage" data-stage="excel"><span class="stage-mark" aria-hidden="true"></span><span class="stage-name">Excel file</span><span class="stage-detail">Waiting</span><span class="stage-bar" aria-hidden="true"></span></li>
           </ol>
-          <div class="register" aria-live="polite">
-            <span class="register-label">Apollo credits used</span>
-            <span class="register-digits"><span id="reg-used">0</span><span class="register-of">of</span><span id="reg-cap">0</span></span>
-            <span class="register-note">Never more than one per company</span>
-          </div>
-        </div>
-
-        <div class="run-controls" id="run-controls" hidden>
-          <span class="now" id="now-line"></span>
-          <button class="btn btn-quiet" id="run-stop">Stop run</button>
-        </div>
-
-        <div class="callout callout-warning callout-strong" id="attention" hidden role="alert">
-          <svg class="callout-icon"><use href="#i-warn"/></svg>
-          <div class="callout-body">
-            <p class="callout-title" id="attention-title"></p>
-            <p id="attention-message"></p>
-          </div>
-          <div class="callout-actions">
-            <button class="btn" id="attention-open"></button>
-            <button class="btn btn-primary" id="attention-continue">Continue</button>
-          </div>
+          <p class="now" id="run-controls" hidden><span id="now-line"></span></p>
+          <dl class="stats tiles" aria-live="polite">
+            <div class="stat"><dt>Startups found</dt><dd id="t-found">0</dd></div>
+            <div class="stat"><dt>Websites checked</dt><dd id="t-checked">0</dd></div>
+            <div class="stat"><dt>Emails found</dt><dd id="t-emails">0</dd></div>
+            <div class="stat"><dt>Apollo credits used</dt><dd><span id="reg-used">0</span><small>of <span id="reg-cap">0</span></small></dd></div>
+          </dl>
         </div>
 
         <div class="callout" id="result" hidden>
@@ -215,7 +242,7 @@
         </header>
         <div class="table-wrap">
           <table class="table" id="startup-table">
-            <thead><tr><th scope="col">Name</th><th scope="col">Website</th><th scope="col">Team</th><th scope="col">Website check</th><th scope="col">Email</th><th scope="col" class="num">Found</th></tr></thead>
+            <thead><tr><th scope="col">Name</th><th scope="col">Website</th><th scope="col">Team</th><th scope="col">Source</th><th scope="col">Website check</th><th scope="col">Email</th><th scope="col" class="num">Found</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -226,6 +253,59 @@
           <button class="btn" id="startups-empty-action" type="button"></button>
         </div>
         <div class="row-center"><button class="btn btn-quiet" id="startup-more" hidden>Show more</button></div>
+      </section>
+
+      <!-- Emails -->
+      <section class="view" id="view-emails" hidden aria-labelledby="emails-title">
+        <header class="page-head">
+          <h1 id="emails-title">Emails</h1>
+          <p class="page-sub" id="emails-count">Write to each founder. Startup Finder fills in a new email in Gmail; you read it and press Send.</p>
+        </header>
+
+        <details class="panel profile" id="profile">
+          <summary><span class="profile-title">Your profile</span><span class="profile-sum" id="profile-sum">Used to write and sign your emails</span></summary>
+          <form id="profile-form" class="profile-form" novalidate>
+            <div class="field">
+              <label class="field-label" for="p-name">Your name</label>
+              <input id="p-name" type="text" name="profile_name" maxlength="80" autocomplete="name" placeholder="Riya Sharma">
+            </div>
+            <div class="field">
+              <label class="field-label" for="p-want">The job you want</label>
+              <input id="p-want" type="text" name="profile_want" maxlength="80" placeholder="backend developer intern">
+            </div>
+            <div class="field field-wide">
+              <label class="field-label" for="p-about">About you, in one or two lines</label>
+              <textarea id="p-about" name="profile_about" maxlength="400" rows="2" placeholder="Final-year CS student. I built a job tracker that 300 students at my college use."></textarea>
+              <p class="field-help">Something real you did beats a list of skills.</p>
+            </div>
+            <div class="field">
+              <label class="field-label" for="p-link">Link to your work</label>
+              <input id="p-link" type="url" name="profile_link" maxlength="300" placeholder="https://github.com/you">
+            </div>
+            <div class="field">
+              <label class="field-label" for="p-groq">Groq key <span class="muted">(optional, free)</span></label>
+              <input id="p-groq" type="password" name="groq_api_key" autocomplete="off" spellcheck="false">
+              <p class="field-help">With it, each email mentions what that startup does. Get one free at console.groq.com &gt; API Keys. Without it, a plain email is used.</p>
+            </div>
+            <div class="profile-actions">
+              <p class="inline-status" id="profile-status" role="status"></p>
+              <button class="btn btn-primary" type="submit" id="profile-save">Save profile</button>
+            </div>
+          </form>
+        </details>
+
+        <div class="table-wrap">
+          <table class="table" id="emails-table">
+            <thead><tr><th scope="col">Startup</th><th scope="col">Person</th><th scope="col">Email</th><th scope="col" class="num">Found</th><th scope="col">Gmail</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="empty" id="emails-empty" hidden>
+          <svg aria-hidden="true"><use href="#i-mail"/></svg>
+          <p class="empty-title">No emails yet</p>
+          <p class="empty-text">Start a run with Find emails turned on. Every email Apollo finds shows up here, ready to write to.</p>
+          <button class="btn" type="button" data-go="home">Go to Home</button>
+        </div>
       </section>
 
       <!-- Runs -->
@@ -286,12 +366,24 @@
 
       <!-- Settings -->
       <section class="view" id="view-settings" hidden aria-labelledby="settings-title">
-        <header class="page-head">
-          <h1 id="settings-title">Settings</h1>
-          <p class="page-sub">Changes apply from the next run. Press Save settings to keep them.</p>
+        <header class="page-head page-head-row">
+          <div>
+            <h1 id="settings-title">Settings</h1>
+            <p class="page-sub">Changes apply from the next run. Press Save settings to keep them.</p>
+          </div>
+          <button class="btn" type="button" id="tour-replay">Take the tour</button>
         </header>
+        <div class="settings-layout">
+        <nav class="settings-nav" aria-label="Settings sections">
+          <button type="button" data-section="set-search" aria-current="true">Search</button>
+          <button type="button" data-section="set-email">Email discovery</button>
+          <button type="button" data-section="set-browser">Browser and sign-in</button>
+          <button type="button" data-section="set-telegram">Telegram</button>
+          <button type="button" data-section="set-files">Files</button>
+        </nav>
+        <div class="settings-body">
         <form id="settings-form" novalidate>
-          <fieldset class="panel group">
+          <fieldset class="panel group" id="set-search">
             <legend class="group-title">Search</legend>
             <p class="group-sub">Which startups to look for on Wellfound and how gently to read the site.</p>
             <div class="setting">
@@ -305,8 +397,8 @@
               </div>
             </div>
             <div class="setting">
-              <div class="setting-text"><label class="setting-label" for="s-new">New startups per run</label><span class="setting-help">The Home screen starts with this number. 1 to 200.</span></div>
-              <div class="setting-control"><input id="s-new" type="number" name="new_per_run" min="1" max="200" step="1" data-label="New startups per run"><p class="field-error" hidden></p></div>
+              <div class="setting-text"><label class="setting-label" for="s-new">Number per run</label><span class="setting-help">Emails to find, or new startups when emails are off. The Home screen starts with this number. 1 to 200.</span></div>
+              <div class="setting-control"><input id="s-new" type="number" name="new_per_run" min="1" max="200" step="1" data-label="Number per run"><p class="field-error" hidden></p></div>
             </div>
             <div class="setting">
               <div class="setting-text"><label class="setting-label" for="s-delay">Pause between pages</label><span class="setting-help">Seconds. Longer is gentler on the site. 0.5 to 60.</span></div>
@@ -319,11 +411,15 @@
             <div class="setting setting-check">
               <label class="check"><input type="checkbox" name="retry_incomplete"><span>First retry startups whose website was missing last time</span></label>
             </div>
+            <div class="setting setting-check">
+              <label class="check"><input type="checkbox" name="use_hn_hiring" aria-describedby="hn-help"><span>Also take companies hiring on Hacker News</span></label>
+              <p class="setting-help" id="hn-help">From this month's and last month's "Who is hiring?" posts, read with Hacker News' free public API. These companies are hiring now, but their team size is not listed, so the team size above does not apply to them. Used only when finding emails.</p>
+            </div>
           </fieldset>
 
-          <fieldset class="panel group">
+          <fieldset class="panel group" id="set-email">
             <legend class="group-title">Email discovery</legend>
-            <p class="group-sub">Apollo looks up one person per company and spends a credit only when it reveals an email.</p>
+            <p class="group-sub">Apollo looks up the founder of each startup and spends a credit only when it gives a work email.</p>
             <div class="setting setting-check">
               <label class="check"><input type="checkbox" name="find_emails"><span>Find emails after finding startups</span></label>
             </div>
@@ -332,36 +428,34 @@
               <div class="setting-control"><input id="s-pages" type="number" name="people_pages" min="1" max="5" step="1" data-label="People pages per company"><p class="field-error" hidden></p></div>
             </div>
             <div class="setting">
-              <div class="setting-text"><label class="setting-label" for="s-apollo-key">Apollo API key <span class="muted">(optional)</span></label><span class="setting-help">With a key, emails come from Apollo's API and no browser opens. Work email only, 1 credit each. Stored on this laptop only.</span></div>
+              <div class="setting-text"><label class="setting-label" for="s-apollo-key">Apollo API key</label><span class="setting-help">Needed to find emails. In Apollo open Settings &gt; Integrations &gt; API Keys, create a key with <strong>Set as master key</strong> turned on, and paste it here. On Apollo's free plan this works only for accounts made with a work email, not Gmail. Stored on this laptop only.</span></div>
               <div class="setting-control">
                 <div class="inline-pair">
                   <input id="s-apollo-key" class="wide" type="password" name="apollo_api_key" autocomplete="off" spellcheck="false">
+                  <button id="apollo-key-test" class="btn" type="button">Test key</button>
                   <button id="apollo-key-remove" class="btn" type="button" hidden>Remove key</button>
                 </div>
+                <p class="inline-status" id="apollo-key-status" role="status"></p>
               </div>
             </div>
           </fieldset>
 
-          <fieldset class="panel group">
-            <legend class="group-title">Browser and sign-ins</legend>
-            <p class="group-sub">The app opens its own browser window, separate from your everyday browser, and keeps your sign-ins there.</p>
+          <fieldset class="panel group" id="set-browser">
+            <legend class="group-title">Browser and sign-in</legend>
+            <p class="group-sub">Wellfound opens in the app's own browser window, separate from your everyday browser, and keeps your sign-in there.</p>
             <div class="setting">
               <div class="setting-text"><label class="setting-label" for="s-browser">Browser to use</label><span class="setting-help">Must be installed on this laptop</span></div>
               <div class="setting-control"><select id="s-browser" name="browser"><option value="msedge">Microsoft Edge</option><option value="chrome">Google Chrome</option></select></div>
             </div>
-            <div class="setting setting-check">
-              <label class="check"><input type="checkbox" name="show_browser"><span>Show the Apollo window while a run works</span></label>
-            </div>
             <div class="setting">
-              <div class="setting-text"><span class="setting-label">Sign-ins</span><span class="setting-help">Open a site to sign in again or to check your account</span></div>
+              <div class="setting-text"><span class="setting-label">Sign-in</span><span class="setting-help">Open Wellfound to sign in again or to check your account</span></div>
               <div class="setting-control signins">
                 <button class="btn" type="button" data-signin="wellfound">Sign in to Wellfound</button>
-                <button class="btn" type="button" data-signin="apollo">Sign in to Apollo</button>
               </div>
             </div>
           </fieldset>
 
-          <fieldset class="panel group">
+          <fieldset class="panel group" id="set-telegram">
             <legend class="group-title">Telegram <span class="muted">(optional)</span></legend>
             <p class="group-sub">Create a bot with @BotFather in Telegram, paste its token here, then press Find my chat and send /start to your bot.</p>
             <div class="setting">
@@ -385,7 +479,7 @@
             </div>
           </fieldset>
 
-          <fieldset class="panel group">
+          <fieldset class="panel group" id="set-files">
             <legend class="group-title">Files</legend>
             <p class="group-sub">Each run saves its Excel file here.</p>
             <div class="setting">
@@ -404,6 +498,7 @@
           <div class="savebar">
             <p class="form-error" id="settings-error" role="alert" hidden></p>
             <p class="inline-status" id="settings-status" role="status"></p>
+            <button class="btn" type="button" id="settings-discard" hidden>Discard changes</button>
             <button class="btn btn-primary" type="submit" id="settings-save">Save settings</button>
           </div>
         </form>
@@ -426,12 +521,18 @@
             <p class="inline-status" id="reset-status" role="status"></p>
           </form>
         </details>
+        </div>
+        </div>
       </section>
     </main>
   </div>
 
   <dialog id="quit-dialog" aria-labelledby="quit-title">
-    <h2 id="quit-title">Stop the run and quit?</h2>
+    <div class="dialog-head">
+      <span class="dialog-icon" data-tone="warning"><svg aria-hidden="true"><use href="#i-warn"/></svg></span>
+      <h2 id="quit-title">Stop the run and quit?</h2>
+      <button class="icon-btn dialog-x" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    </div>
     <p>Everything found so far is saved. You can resume the startup search next time.</p>
     <div class="dialog-actions">
       <button class="btn" id="quit-cancel" autofocus>Keep running</button>
@@ -439,6 +540,63 @@
     </div>
   </dialog>
 
+  <dialog id="draft-dialog" class="dialog-wide" aria-labelledby="draft-title">
+    <div class="dialog-head">
+      <span class="dialog-icon" data-tone="accent"><svg aria-hidden="true"><use href="#i-mail"/></svg></span>
+      <h2 id="draft-title">Email</h2>
+      <button class="icon-btn dialog-x" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="draft-writing" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <p><b>Writing the email</b><span id="draft-writing-sub">Reading your profile and what this startup does</span></p>
+    </div>
+    <form id="draft-form" class="draft-form" novalidate>
+      <p class="draft-to">To <strong id="draft-to"></strong></p>
+      <label class="field-label" for="draft-subject">Subject</label>
+      <input id="draft-subject" type="text" maxlength="300">
+      <label class="field-label" for="draft-body">Message</label>
+      <textarea id="draft-body" rows="12" maxlength="6000"></textarea>
+      <p class="draft-note" id="draft-note" role="status"></p>
+      <div class="dialog-actions draft-actions">
+        <button class="btn btn-quiet" type="button" id="draft-close">Close</button>
+        <span class="spacer"></span>
+        <button class="btn" type="button" id="draft-again"><svg><use href="#i-retry"/></svg>Write again</button>
+        <button class="btn" type="button" id="draft-copy"><svg><use href="#i-copy"/></svg>Copy</button>
+        <button class="btn btn-primary" type="submit" id="draft-gmail"><svg><use href="#i-external"/></svg>Open in Gmail</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="exhausted-dialog" aria-labelledby="exhausted-title">
+    <div class="dialog-head">
+      <span class="dialog-icon" data-tone="info"><svg aria-hidden="true"><use href="#i-info"/></svg></span>
+      <h2 id="exhausted-title">No new startups left</h2>
+      <button class="icon-btn dialog-x" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <p id="exhausted-text">Wellfound has no startup of this size that Startup Finder has not already checked. Running again now will not find more.</p>
+    <p>Widen <strong>Team size</strong> in Settings to find more, or try again in a few days when new startups join Wellfound.</p>
+    <div class="dialog-actions">
+      <button class="btn" id="exhausted-close" autofocus>Close</button>
+      <button class="btn btn-primary" id="exhausted-settings">Open Settings</button>
+    </div>
+  </dialog>
+
+  <div class="tour" id="tour" hidden>
+    <div class="tour-spot" id="tour-spot" aria-hidden="true"></div>
+    <div class="tour-card" id="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">
+      <div class="tour-head">
+        <h2 id="tour-title"></h2>
+        <button class="icon-btn" type="button" id="tour-close" aria-label="Close the tour"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <p id="tour-text"></p>
+      <div class="tour-foot">
+        <span class="tour-dots" id="tour-dots" aria-hidden="true"></span>
+        <span class="tour-count" id="tour-count"></span>
+        <button class="btn btn-quiet" type="button" id="tour-back">Back</button>
+        <button class="btn btn-primary" type="button" id="tour-next">Next</button>
+      </div>
+    </div>
+  </div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <script src="/ui/app.js"></script>
 </body>

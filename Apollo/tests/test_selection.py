@@ -1,8 +1,7 @@
 from apollo_tool.email_check import MXResult
-from apollo_tool.models import CompanyFacts, CompanyResult, Person
+from apollo_tool.models import Person
 from apollo_tool.selection import (
     guess_from_pattern,
-    reenrich_result,
     rendered_email_counts,
     select_candidate,
     title_tier,
@@ -151,45 +150,6 @@ def test_masked_name_needing_full_last_name_is_explained():
     assert "needs the full last name" in person_row.validation
 
 
-def test_reenrich_saved_result_uses_stored_reveal_without_credits():
-    result = CompanyResult(
-        domain="albaraka.bh",
-        company_name="Al Baraka",
-        wellfound_company_id="",
-        status="processed",
-        email="hmohammed@albaraka.bh",
-        email_source="verified",
-        revealed_name="Mohammed Halabi",
-        pattern="",
-        credit_spent=1,
-        facts=CompanyFacts(employees="70"),
-        people=[
-            Person(
-                person_key="verified",
-                name_raw="Mohammed Halabi",
-                full_name="Mohammed Halabi",
-                masked=False,
-                title="Manager",
-                email="hmohammed@albaraka.bh",
-                source="verified",
-                validation="real email revealed via Apollo",
-                confidence="high",
-                reason="revealed",
-            ),
-            masked_person("Ahmed A", key="ahmed"),
-            masked_person("Sara B", key="sara"),
-        ],
-    )
-    filled = reenrich_result(result, _GoodMX())
-    assert filled == 2
-    assert result.people[1].email == "aahmed@albaraka.bh"
-    assert result.people[2].email == "bsara@albaraka.bh"
-    assert result.people[1].confidence == "low"
-    assert result.pattern == "lfirst"
-    assert "re-enriched 2" in result.notes
-    assert result.credit_spent == 1
-
-
 def test_api_people_are_masked_but_can_still_be_chosen():
     # The API search hides last names; the reveal brings the full one, so masking does not block.
     people = [
@@ -200,3 +160,29 @@ def test_api_people_are_masked_but_can_still_be_chosen():
     assert select_candidate(people)[0] is None  # the browser rule is unchanged
     chosen, _note = select_candidate(people, masked_ok=True)
     assert chosen is not None and chosen.person_key == "p2"
+
+
+def test_the_chosen_role_comes_first():
+    # A user who wants to reach the tech lead gets the CTO, not the founder.
+    people = [person("Fay Founder", "Founder & CEO"), person("Tom Tech", "CTO")]
+    chosen, _ = select_candidate(people, role="tech")
+    assert chosen is not None and chosen.full_name == "Tom Tech"
+    people = [person("Fay Founder", "Founder"), person("Hana Hire", "Talent Acquisition Lead")]
+    chosen, _ = select_candidate(people, role="hiring")
+    assert chosen is not None and chosen.full_name == "Hana Hire"
+
+
+def test_a_missing_role_falls_back_to_the_founder():
+    # A 3-person startup with no recruiter still gives an email, not a wasted run.
+    people = [person("Fay Founder", "Co-Founder"), person("Dev One", "Software Engineer")]
+    chosen, _ = select_candidate(people, role="hiring")
+    assert chosen is not None and chosen.full_name == "Fay Founder"
+
+
+def test_role_tiers():
+    assert title_tier("VP Engineering", "tech") == 1
+    assert title_tier("Head of Engineering", "tech") == 1
+    assert title_tier("Founder", "tech") == 2
+    assert title_tier("Head of People", "hiring") == 0
+    assert title_tier("Founder", "hiring") == 1
+    assert title_tier("Software Engineer", "tech") == 4

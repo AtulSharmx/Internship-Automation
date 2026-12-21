@@ -226,3 +226,11 @@ def test_api_telegram_error_is_400(tmp_path):
     assert response.status_code == 400
     assert TOKEN not in json.dumps(response.json())
     assert client.post("/api/telegram/test", json={"token": ""}).status_code == 400
+
+
+def test_status_text_says_when_wellfound_ran_out():
+    from app.telegram import status_text
+
+    text = status_text({"stage": "done", "exhausted": True})
+    assert "No new startups left" in text
+    assert "No new startups" not in status_text({"stage": "done", "exhausted": False})

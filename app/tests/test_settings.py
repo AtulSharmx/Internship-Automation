@@ -121,3 +121,36 @@ def test_a_settings_file_from_before_the_credit_setting_was_removed_still_loads(
     s = load_settings(paths)
     assert s.new_per_run == 12
     assert "credits_per_run" not in s.public_dict()
+
+
+def test_contact_role_must_be_one_of_the_choices():
+    import pytest
+
+    from app.settings import AppSettings
+
+    assert AppSettings().contact_role == "founder"
+    AppSettings(contact_role="tech").validate()
+    with pytest.raises(ValueError, match="Whose email"):
+        AppSettings(contact_role="intern").validate()
+
+
+def test_groq_key_is_stored_encrypted(tmp_path, monkeypatch):
+    from app.paths import AppPaths
+    from app.settings import AppSettings, load_settings, save_settings
+
+    monkeypatch.setenv("STARTUP_FINDER_HOME", str(tmp_path))
+    paths = AppPaths.default()
+    save_settings(paths, AppSettings(groq_api_key="gsk_secret", profile_name="Riya"))
+    assert "gsk_secret" not in paths.settings_file.read_text(encoding="utf-8")
+    loaded = load_settings(paths)
+    assert loaded.groq_api_key == "gsk_secret" and loaded.profile_name == "Riya"
+
+
+def test_profile_link_must_be_a_web_address():
+    import pytest
+
+    from app.settings import AppSettings
+
+    AppSettings(profile_link="https://github.com/riya").validate()
+    with pytest.raises(ValueError, match="link"):
+        AppSettings(profile_link="javascript:alert(1)").validate()

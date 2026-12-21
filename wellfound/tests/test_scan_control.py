@@ -279,6 +279,37 @@ class StrictSizeFilterTests(ScanManagerTestCase):
             if company.name != "Tiny Studio":
                 self.assertNotEqual(company.lead_status, LeadStatus.VERIFIED)
 
+    async def test_a_startup_seen_before_is_not_opened_again(self) -> None:
+        # One user's run looked at 2 profiles, both 11-50 people, one rejected the run before:
+        # 0 new startups and 0 Apollo credits. Seen startups must not use a run's budget.
+        big, tiny = _card("Big Corp", "11-50 Employees"), _card("Tiny Studio", "1-10 Employees")
+        self.profiles = {
+            big.profile_url: _profile("Big Corp", "https://big.test", "11-50 Employees"),
+            tiny.profile_url: _profile("Tiny Studio", "https://tiny.test"),
+        }
+        self.cards = [big]
+        first = await self.jobs.start(MODE_NEW, max_profiles=1)
+        await self.wait_for_status(first.job_id, {JOB_COMPLETED, JOB_FAILED})
+        self.cards = [big, tiny]
+        second = await self.jobs.start(MODE_NEW, max_profiles=1)
+        snapshot = await self.wait_for_status(second.job_id, {JOB_COMPLETED, JOB_FAILED})
+        assert self.collector is not None
+        self.assertEqual(self.collector.visited, [tiny.profile_url])
+        self.assertEqual(snapshot["new_verified"], 1)
+
+    async def test_a_rejected_startup_comes_back_when_the_size_range_widens(self) -> None:
+        big = _card("Big Corp", "11-50 Employees")
+        self.cards = [big]
+        self.profiles = {
+            big.profile_url: _profile("Big Corp", "https://big.test", "11-50 Employees")
+        }
+        first = await self.jobs.start(MODE_NEW, max_profiles=1)
+        await self.wait_for_status(first.job_id, {JOB_COMPLETED, JOB_FAILED})
+        self.jobs.cfg.target_size_max = 50
+        second = await self.jobs.start(MODE_NEW, max_profiles=1)
+        snapshot = await self.wait_for_status(second.job_id, {JOB_COMPLETED, JOB_FAILED})
+        self.assertEqual(snapshot["new_verified"], 1)
+
     async def test_profile_size_wins_over_card_size(self) -> None:
         card = _card("Mixed Co", "1-10 Employees")
         self.cards = [card]

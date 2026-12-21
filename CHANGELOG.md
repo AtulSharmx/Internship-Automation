@@ -6,6 +6,8 @@ All notable changes to Startup Finder. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-21
+
 ### Added
 
 - **Emails** screen: every email found, across all runs. **Write email** fills in a short email to that founder, signed with **Your profile**. **Copy** puts it on the clipboard and **Open in Gmail** opens Gmail's new-email window with To, Subject and Message filled in, so you only press Send. The app never sends mail itself.
@@ -63,5 +65,7 @@ tools.
 - Clear stops: closing the Wellfound window ends the scan and keeps what it found, and a
   failed Apollo security check stops the run with a message instead of retrying.
 
-[Unreleased]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AtulSharmx/Internship-Automation/releases/tag/v1.0.0

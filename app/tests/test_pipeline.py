@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.engines import add_engine_paths
-from app.paths import AppPaths
+from app.paths import AppPaths, free_name
 from app.runlog import RunLog
 from app.settings import AppSettings
 
@@ -206,9 +206,10 @@ class FakeDiscovery:
         self.tmp = tmp
         self.calls = 0
 
-    async def export_sheet(self, kind, *, platform=""):
+    async def export_sheet(self, kind, *, platform="", path=None):
         self.calls += 1
-        path = self.tmp / "startups.xlsx"
+        path = path or self.tmp / "startups.xlsx"
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x")
         return SimpleNamespace(path=path)
 
@@ -370,6 +371,21 @@ def test_email_input_skips_missing_domain(tmp_path):
     assert written == 1
 
 
+def test_excel_files_get_the_app_name_and_a_number_like_windows_copies(tmp_path):
+    assert free_name(tmp_path, "Startup Finder") == tmp_path / "Startup Finder.xlsx"
+    (tmp_path / "Startup Finder.xlsx").touch()
+    (tmp_path / "Startup Finder (1).xlsx").touch()
+    assert free_name(tmp_path, "Startup Finder") == tmp_path / "Startup Finder (2).xlsx"
+
+
+def test_a_second_run_keeps_the_first_runs_excel(env):
+    first = Path(run(env, n=5)["output_path"])
+    env.discovery.calls = 0
+    second = Path(run(env, n=5)["output_path"])
+    assert first.name == "Startup Finder.xlsx" and first.exists()
+    assert second.name == "Startup Finder (1).xlsx"
+
+
 def test_stages_run_in_order(env):
     status = run(env, n=5)
     assert status["stage"] == "done"
@@ -379,7 +395,7 @@ def test_stages_run_in_order(env):
     assert limit == 5 and dry_run is False
     assert output == path.with_suffix(".xlsx")  # Apollo's own workbook stays internal
     assert path.read_text(encoding="utf-8").count("\n") == 3  # header + 2 companies
-    assert Path(status["output_path"]).name.startswith("startup_emails_")
+    assert Path(status["output_path"]).name == "Startup Finder.xlsx"
     assert [row[1] for row in sheet_rows(status["output_path"])] == ["alpha.io", "beta.io"]
     assert env.events == ["started", "finished"]
     entry = env.runlog.recent()[0]
@@ -467,7 +483,7 @@ def test_a_run_without_emails_needs_no_key(env):
     assert status["stage"] == "done"
     assert env.emails.calls == []
     assert env.discovery.calls == 1
-    assert status["output_path"].endswith("startups.xlsx")
+    assert Path(status["output_path"]).name == "Startup Finder startups.xlsx"
 
 
 def test_own_list_without_a_key_is_refused(env, tmp_path):

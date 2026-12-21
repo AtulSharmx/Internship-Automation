@@ -262,8 +262,8 @@ def test_startups_export_opens_the_written_sheet(client, ctx, tmp_path, monkeypa
     opened, calls = [], []
     sheet = tmp_path / "startups.xlsx"
 
-    async def export_sheet(kind, *, platform=""):
-        calls.append((kind, platform))
+    async def export_sheet(kind, *, platform="", path=None):
+        calls.append((kind, platform, path))
         return SimpleNamespace(path=sheet)
 
     ctx.discovery = SimpleNamespace(export_sheet=export_sheet)
@@ -271,7 +271,9 @@ def test_startups_export_opens_the_written_sheet(client, ctx, tmp_path, monkeypa
     response = client.post("/api/startups/export")
     assert response.status_code == 200
     assert response.json() == {"ok": True, "path": str(sheet)}
-    assert calls == [("xlsx", "wellfound")]
+    assert calls == [
+        ("xlsx", "wellfound", Path(ctx.settings.exports_dir) / "Startup Finder startups.xlsx")
+    ]
     assert opened == [sheet.resolve()]
 
 

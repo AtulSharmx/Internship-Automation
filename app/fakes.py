@@ -174,9 +174,11 @@ class DevDiscovery:
         self.store = store
         self.exporter = SimpleNamespace(cfg=SimpleNamespace(export_dir=exports_dir))
 
-    async def export_sheet(self, kind, *, platform=""):
+    async def export_sheet(self, kind, *, platform="", path=None):
         rows = [[c.name, c.website, "Wellfound", c.employee_count] for c in self.store.companies]
-        path = self.exporter.cfg.export_dir / f"startups_{time.strftime('%Y%m%d-%H%M%S')}.xlsx"
+        path = (
+            path or self.exporter.cfg.export_dir / f"startups_{time.strftime('%Y%m%d-%H%M%S')}.xlsx"
+        )
         return SimpleNamespace(
             path=_write_xlsx(path, [["Name", "Website", "Platform", "Members"], *rows])
         )

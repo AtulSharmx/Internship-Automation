@@ -123,7 +123,7 @@ The run card shows four steps (**Find startups**, **Check websites**, **Find ema
 
 ### 3. When it finishes
 
-Click **Open Excel** or **Show in folder**. Files are saved in `Documents\Startup Finder` (change it in **Settings > Files**). The sheet has one row per verified email:
+Click **Open Excel** or **Show in folder**. Files are saved in `Documents\Startup Finder` (change it in **Settings > Files**) as `Startup Finder.xlsx`. The next run never overwrites it: it saves `Startup Finder (1).xlsx`, then `(2)`, the way Windows names copies. The sheet has one row per verified email:
 
 | Startup | Domain | Name | Role | Email |
 |---|---|---|---|---|
@@ -264,7 +264,6 @@ Open **Settings**, change what you need, and click **Save settings**. The bar at
 | Fewer emails than asked | Many tiny startups have nobody in Apollo. The run stops after 12 rounds or when Wellfound runs out; widen **Team size** and run again. |
 | Wellfound asks to verify | Click **Show the Wellfound window**, finish the check, then **Continue**. |
 | Browser does not open | Make sure Edge or Chrome is installed, or switch **Browser to use** in Settings. |
-| Excel file is locked | If the file is open in Excel, the app saves a copy next to it with the time added to the name. |
 | Drafted email is plain | Add a free Groq key in **Emails > Your profile** to mention what each startup does. |
 | No Telegram message | The app must be open. Use **Test** in Settings and check **Message me when a run finishes or needs me** is on. |
 

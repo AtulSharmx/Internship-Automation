@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 
 from . import outreach
 from .logins import SITES
-from .paths import AppPaths
+from .paths import STARTUPS_FILE, AppPaths, free_name
 from .runlog import RunLog
 from .settings import AppSettings, save_settings
 from .telegram import TelegramClient, TelegramError, detect_chat_id
@@ -348,7 +348,11 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
 
     @app.post("/api/startups/export")
     async def export_startups() -> dict:
-        result = await ctx.discovery.export_sheet("xlsx", platform="wellfound")
+        result = await ctx.discovery.export_sheet(
+            "xlsx",
+            platform="wellfound",
+            path=free_name(Path(ctx.settings.exports_dir), STARTUPS_FILE),
+        )
         open_path(Path(result.path).resolve())
         return {"ok": True, "path": str(result.path)}
 

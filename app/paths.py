@@ -20,6 +20,19 @@ def documents_dir() -> Path:
     return Path.home() / "Documents"
 
 
+EMAILS_FILE = APP_NAME  # each run's emails: Startup Finder.xlsx
+STARTUPS_FILE = f"{APP_NAME} startups"  # the startup list, when emails are off or exported
+
+
+def free_name(folder: Path, stem: str, suffix: str = ".xlsx") -> Path:
+    """The first unused name, numbered the way Windows names copies: X.xlsx, X (1).xlsx, ..."""
+    path, n = folder / f"{stem}{suffix}", 0
+    while path.exists():
+        n += 1
+        path = folder / f"{stem} ({n}){suffix}"
+    return path
+
+
 @dataclass(frozen=True)
 class AppPaths:
     home: Path

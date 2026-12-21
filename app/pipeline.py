@@ -33,7 +33,7 @@ from startup_agent.jobs import (
     ScanSettings,
 )
 
-from .paths import AppPaths
+from .paths import EMAILS_FILE, STARTUPS_FILE, AppPaths, free_name
 from .runlog import RunLog
 from .settings import AppSettings
 
@@ -498,7 +498,11 @@ class Pipeline:
     async def _excel(self) -> None:
         self._state["stage"] = "excel"
         if not self._find_emails:
-            result = await self.discovery.export_sheet("xlsx", platform="wellfound")
+            result = await self.discovery.export_sheet(
+                "xlsx",
+                platform="wellfound",
+                path=free_name(Path(self.get_settings().exports_dir), STARTUPS_FILE),
+            )
             self._state["output_path"] = str(result.path)
             return
         await self._write_sheet()
@@ -522,9 +526,7 @@ class Pipeline:
                     result = self.ledger.result_for(row.domain, row.wellfound_company_id)
                     if result is not None:
                         results.append(result)
-        target = (
-            Path(self.get_settings().exports_dir) / f"startup_emails_{self._state['run_id']}.xlsx"
-        )
+        target = free_name(Path(self.get_settings().exports_dir), EMAILS_FILE)
         output = await asyncio.to_thread(write_emails_sheet, target, rows_from_results(results))
         self._state["output_path"] = str(output)
 

@@ -232,13 +232,18 @@ class ExportService:
             )
         return rows
 
-    def export_sheet(self, kind: str, *, platform: str = "") -> ExportResult:
+    def export_sheet(
+        self, kind: str, *, platform: str = "", path: Path | None = None
+    ) -> ExportResult:
         """Write the compact startup sheet (CSV or XLSX)."""
         kind = kind.lower()
         if kind not in {"csv", "xlsx"}:
             raise ValueError(f"unsupported sheet format: {kind}")
         rows = self.sheet_rows(platform=platform)
-        path = self._unique_sheet_path(kind, platform)
+        if path is None:
+            path = self._unique_sheet_path(kind, platform)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
         if kind == "csv":
             self._write_sheet_csv(path, rows)
         else:

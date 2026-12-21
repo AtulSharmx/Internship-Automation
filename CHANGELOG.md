@@ -17,6 +17,10 @@ All notable changes to Startup Finder. The format follows
 - A new look: slate and indigo colours with a dark sidebar that shows whether a run is going, a run card with steps and live numbers, a Source column on Startups, a section list in Settings, and the Inter font (SIL Open Font License, bundled in `app/ui/fonts`).
 - A **No new startups left** message when Wellfound has no startup of your team size that the app has not checked, with a shortcut to Settings to widen it.
 
+### Changed
+
+- Excel files are named `Startup Finder.xlsx`, then `Startup Finder (1).xlsx`, `(2)` and so on, the way Windows names copies; a run never overwrites an earlier file. The startup list is `Startup Finder startups.xlsx`.
+
 ### Fixed
 
 - A run could find nothing and spend no credit: startups rejected for their team size were opened again every run and used up its budget. Every startup the app has opened is now skipped, unless a wider team size makes it a match.

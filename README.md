@@ -18,7 +18,7 @@
 
 <br>
 
-<a href="https://youtu.be/CzZgp8IPOKw"><img src="docs/media/video-guide.png" width="860" alt="Watch the Startup Finder video guide on YouTube: from download to your first email, 12 minutes"></a>
+<a href="https://youtu.be/CzZgp8IPOKw"><img src="docs/media/video-thumbnail.png" width="860" alt="Watch the Startup Finder video guide on YouTube: from download to your first email, 12 minutes"></a>
 
 **[Watch the full video guide on YouTube](https://youtu.be/CzZgp8IPOKw)** (12 min): install, add your Apollo key, connect Telegram, run a search and get the emails in Excel.
 

@@ -339,4 +339,3 @@ py -3.14 scripts\update_readme_media.py
 ## License
 
 [MIT](LICENSE), copyright (c) 2026 Atul Sharma. The bundled [Inter](https://rsms.me/inter/) font is under the [SIL Open Font License](app/ui/fonts/Inter-OFL.txt).
-[Download for Windows](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-Setup.exe) · [Download for Mac](https:/

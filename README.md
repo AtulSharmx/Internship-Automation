@@ -10,6 +10,8 @@
 [![Windows and macOS](https://img.shields.io/badge/Windows%20%7C%20macOS-4F46E5?style=flat)](#download)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4F46E5?style=flat)](LICENSE)
 
+[Download for Windows](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-Setup.exe) · [Download for Mac](https://github.com/AtulSharmx/Internship-Automation/releases/latest)
+
 [Video guide](https://youtu.be/CzZgp8IPOKw) | [Download](#download) | [Set up](#first-time-setup) | [How to use](#how-to-use) | [Credits](#apollo-credits) | [Troubleshooting](#troubleshooting) | [FAQ](#faq)
 
 <br>
@@ -337,3 +339,4 @@ py -3.14 scripts\update_readme_media.py
 ## License
 
 [MIT](LICENSE), copyright (c) 2026 Atul Sharma. The bundled [Inter](https://rsms.me/inter/) font is under the [SIL Open Font License](app/ui/fonts/Inter-OFL.txt).
+[Download for Windows](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-Setup.exe) · [Download for Mac](https:/

@@ -12,6 +12,8 @@
 
 [Download for Windows](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-Setup.exe) · [Download for Mac](https://github.com/AtulSharmx/Internship-Automation/releases/latest)
 
+![Startup Finder demo](docs/media/demo.gif)
+
 [Video guide](https://youtu.be/CzZgp8IPOKw) | [Download](#download) | [Set up](#first-time-setup) | [How to use](#how-to-use) | [Credits](#apollo-credits) | [Troubleshooting](#troubleshooting) | [FAQ](#faq)
 
 <br>

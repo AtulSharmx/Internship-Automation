@@ -9,6 +9,8 @@
 [![Latest release](https://img.shields.io/github/v/release/AtulSharmx/Internship-Automation?style=flat&color=4F46E5&label=release)](https://github.com/AtulSharmx/Internship-Automation/releases/latest)
 [![Windows and macOS](https://img.shields.io/badge/Windows%20%7C%20macOS-4F46E5?style=flat)](#download)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4F46E5?style=flat)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/AtulSharmx/Internship-Automation?style=flat&color=f5c518&label=stars)](https://github.com/AtulSharmx/Internship-Automation/stargazers)
+[![Downloads](https://img.shields.io/github/downloads/AtulSharmx/Internship-Automation/total?style=flat&color=2ea44f&label=downloads)](https://github.com/AtulSharmx/Internship-Automation/releases)
 
 [Download for Windows](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-Setup.exe) · [Download for Mac](https://github.com/AtulSharmx/Internship-Automation/releases/latest)
 

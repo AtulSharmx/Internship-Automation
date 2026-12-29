@@ -530,6 +530,19 @@ input[type="url"]:focus-visible { outline: none; border-color: var(--focus); box
 .profile-actions { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
 .cell-sub { display: block; margin-top: 2px; font-size: 0.8125rem; font-weight: 400; color: var(--text-2); }
 .cell-action { text-align: right; white-space: nowrap; }
+.cell-action .btn + .btn { margin-left: 8px; }
+.select-sm { min-height: 30px; font-size: 0.8125rem; }
+.due { margin-bottom: 20px; padding: 16px 20px 6px; }
+.due .field-help { margin-top: 4px; }
+.due-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.due-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+.due-who { flex: 1; min-width: 120px; }
+@media (max-width: 1360px) {
+  #emails-table :is(th, td) { padding-inline: 10px; }
+  #emails-table :is(th, td):nth-child(4) { display: none; }  /* Found: the actions need the room */
+  .cell-action .btn { display: flex; width: 100%; }
+  .cell-action .btn + .btn { margin: 6px 0 0; }
+}
 .btn-sm { min-height: 30px; padding: 0 12px; font-size: 0.8125rem; }
 .btn-sm svg { width: 14px; height: 14px; }
 dialog.dialog-wide { width: min(640px, calc(100vw - 40px)); max-width: none; }

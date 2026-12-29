@@ -15,6 +15,7 @@ add_engine_paths()
 
 from app.server import AppContext, build_app
 from app.telegram import Notifier, TelegramClient, TelegramError, detect_chat_id
+from app.tracker import Tracker
 
 TOKEN = "123456:SECRET-token"
 
@@ -185,6 +186,7 @@ def api(tmp_path):
         discovery=None,
         emails=None,
         settings=AppSettings(telegram_token=TOKEN, exports_dir=str(tmp_path)),
+        tracker=Tracker(paths.data / "tracker.db"),
         telegram_client=bot.client,
     )
     return TestClient(build_app(ctx, "t"), headers={"X-App-Token": "t"})
@@ -219,6 +221,7 @@ def test_api_telegram_error_is_400(tmp_path):
         discovery=None,
         emails=None,
         settings=AppSettings(exports_dir=str(tmp_path)),
+        tracker=Tracker(paths.data / "tracker.db"),
         telegram_client=Bot(fail=True).client,
     )
     client = TestClient(build_app(ctx, "t"), headers={"X-App-Token": "t"})
@@ -232,5 +235,5 @@ def test_status_text_says_when_wellfound_ran_out():
     from app.telegram import status_text
 
     text = status_text({"stage": "done", "exhausted": True})
-    assert "No new startups left" in text
+    assert "No new startups left." in text and "Team size" in text
     assert "No new startups" not in status_text({"stage": "done", "exhausted": False})

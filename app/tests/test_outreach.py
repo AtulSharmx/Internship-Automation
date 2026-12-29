@@ -6,11 +6,16 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
+from app.engines import add_engine_paths
+
+add_engine_paths()
+
 from app.outreach import (
     Contact,
     DraftError,
     Profile,
     ai_draft,
+    follow_up_draft,
     gmail_url,
     list_contacts,
     template_draft,
@@ -76,6 +81,38 @@ def test_contacts_are_the_verified_emails_newest_first(tmp_path):
     assert contacts[1].about == ""
 
 
+def test_a_founder_or_startup_found_twice_is_listed_once(tmp_path):
+    # Databases from before the duplicate check can hold the same email or startup twice.
+    _apollo_db(tmp_path / "apollo.db")
+    conn = sqlite3.connect(tmp_path / "apollo.db")
+    conn.executescript(
+        """
+        INSERT INTO companies VALUES ('quill.app', 'Quill App', 'processed', 'Asha Rao',
+            'Asha@quill.io', '2026-12-22T10:00:00+00:00', '');
+        INSERT INTO companies VALUES ('app.old.io', 'Old Co', 'processed', 'Zed Old',
+            'zed@old.io', '2026-12-23T10:00:00+00:00', '');
+        """
+    )
+    conn.commit()
+    conn.close()
+    contacts = list_contacts(tmp_path / "apollo.db", tmp_path / "startups.db")
+    assert [c.domain for c in contacts] == ["quill.io", "old.io"]  # the first one found stays
+
+
+def test_of_two_founders_at_one_startup_the_one_already_written_to_stays(tmp_path):
+    _apollo_db(tmp_path / "apollo.db")
+    conn = sqlite3.connect(tmp_path / "apollo.db")
+    conn.execute(
+        "INSERT INTO companies VALUES ('app.old.io', 'Old Co', 'processed', 'Zed Old',"
+        " 'Zed@old.io', '2026-12-23T10:00:00+00:00', '')"
+    )
+    conn.commit()
+    conn.close()
+    dbs = (tmp_path / "apollo.db", tmp_path / "startups.db")
+    assert [c.email for c in list_contacts(*dbs, {"zed@old.io"})] == ["Zed@old.io", "asha@quill.io"]
+    assert [c.email for c in list_contacts(*dbs)] == ["asha@quill.io", "ben@old.io"]
+
+
 def test_no_databases_yet_means_no_contacts(tmp_path):
     assert list_contacts(tmp_path / "apollo.db", tmp_path / "startups.db") == []
 
@@ -94,6 +131,21 @@ def test_template_draft_without_a_name_or_link_still_reads_well():
     draft = template_draft(contact, Profile(name="Riya", want="intern", about="", link=""))
     assert draft.body.startswith("Hi there,")
     assert "None" not in draft.body and "\n\n\n" not in draft.body
+
+
+def test_follow_up_draft_names_the_day_and_the_job():
+    draft = follow_up_draft(QUILL, PROFILE, "2026-12-03")
+    assert draft.subject == "Following up: Backend intern at Quill"
+    assert draft.body.startswith("Hi Asha,")
+    assert "3 December" in draft.body and "a backend intern" in draft.body
+    assert "Riya Sharma" in draft.body and "https://github.com/riya" in draft.body
+    assert "\u2014" not in draft.body
+
+
+def test_drafts_without_a_job_ask_if_the_startup_is_hiring():
+    profile = Profile(name="Riya", want="", about="", link="")
+    for draft in (template_draft(QUILL, profile), follow_up_draft(QUILL, profile, "2026-12-03")):
+        assert "hiring right now" in draft.body and "a a role" not in draft.body
 
 
 def _groq(handler):

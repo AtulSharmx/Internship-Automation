@@ -59,7 +59,7 @@ def test_settings_saved_reconfigures_engines(tmp_path):
     ctx, _ = build_context(_paths(), AppSettings(exports_dir=str(tmp_path / "a")))
     try:
         assert (
-            ctx.pipeline.hn.verifier is ctx.pipeline.scan.verifier
+            ctx.pipeline.yc.verifier is ctx.pipeline.scan.verifier
         )  # same website check as Wellfound
         updated = AppSettings(
             browser="chrome", people_pages=4, size_to="SIZE_11_50", exports_dir=str(tmp_path / "b")

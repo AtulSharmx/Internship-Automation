@@ -15,6 +15,7 @@ import time
 import webbrowser
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -29,6 +30,7 @@ from .paths import STARTUPS_FILE, AppPaths, free_name
 from .runlog import RunLog
 from .settings import AppSettings, save_settings
 from .telegram import TelegramClient, TelegramError, detect_chat_id
+from .tracker import Tracked, Tracker
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +50,7 @@ class AppContext:
     discovery: Any
     emails: Any
     settings: AppSettings
+    tracker: Tracker
     on_settings_saved: Callable[[AppSettings], None] = lambda _s: None
     telegram_client: Callable[[str], Any] = TelegramClient
     quit: Callable[[], None] = lambda: None
@@ -76,12 +79,23 @@ class KeyRequest(BaseModel):
 
 class DraftRequest(BaseModel):
     domain: str = Field(min_length=1, max_length=253)
+    follow_up: bool = False
+
+
+class TrackRequest(BaseModel):
+    domain: str = Field(min_length=1, max_length=253)
+    status: str = Field(pattern="^(none|sent|replied|interview|rejected)$")
+
+
+class FollowUpRequest(BaseModel):
+    domain: str = Field(min_length=1, max_length=253)
 
 
 class GmailRequest(BaseModel):
     to: str = Field(min_length=3, max_length=254)
     subject: str = Field(default="", max_length=300)
     body: str = Field(default="", max_length=6000)
+    follow_up: bool = False
 
 
 SECRETS = {"telegram_token", "apollo_api_key", "groq_api_key"}
@@ -343,11 +357,11 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
                     "email_status": ledger_row["status"] if ledger_row else "",
                     "found": (c.discovered_at or "")[:10],
                     "wellfound_url": c.wellfound_url,
-                    "source": "Hacker News"
-                    if c.source_name == "hacker news"
+                    "source": "Y Combinator"
+                    if c.source_name == "y combinator"
                     else "Wellfound"
                     if c.wellfound_url
-                    else "Your list",
+                    else "Other",
                 }
             )
         return {"items": items, "offset": offset, "limit": limit}
@@ -356,7 +370,6 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     async def export_startups() -> dict:
         result = await ctx.discovery.export_sheet(
             "xlsx",
-            platform="wellfound",
             path=free_name(Path(ctx.settings.exports_dir), STARTUPS_FILE),
         )
         open_path(Path(result.path).resolve())
@@ -388,15 +401,59 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         return ctx.paths.data / "opened.json"
 
     def contacts() -> list[outreach.Contact]:
-        return outreach.list_contacts(ctx.paths.apollo_db, ctx.paths.wellfound_db)
+        written = outreach.read_opened(opened_file()).keys() | ctx.tracker.all().keys()
+        return outreach.list_contacts(ctx.paths.apollo_db, ctx.paths.wellfound_db, written)
+
+    async def contact_of(domain: str) -> outreach.Contact:
+        found = await asyncio.to_thread(contacts)
+        contact = next((c for c in found if c.domain == domain), None)
+        if contact is None:
+            raise HTTPException(status_code=404, detail="That startup has no email yet.")
+        return contact
+
+    def check_tracker(email: str, follow_up: bool) -> Tracked | None:
+        """A founder gets one first email, and a follow-up only after it."""
+        tracked = ctx.tracker.get(email)
+        if follow_up and tracked is None:
+            raise HTTPException(status_code=409, detail="Mark the first email as sent first.")
+        if tracked is not None and not follow_up:
+            raise HTTPException(status_code=409, detail=f"You already emailed {tracked.company}.")
+        return tracked
 
     @app.get("/api/emails")
     async def emails() -> dict:
         opened = outreach.read_opened(opened_file())
-        items = await asyncio.to_thread(contacts)
-        return {
-            "items": [{**asdict(c), "opened_at": opened.get(c.email.lower(), "")} for c in items]
-        }
+        tracked = ctx.tracker.all()
+        items = []
+        for c in await asyncio.to_thread(contacts):
+            sent = tracked.get(c.email.lower())
+            items.append(
+                {
+                    **asdict(c),
+                    "opened_at": opened.get(c.email.lower(), ""),
+                    "status": sent.status if sent else "",
+                    "sent_on": sent.sent_on if sent else "",
+                    "followed_up_on": sent.followed_up_on if sent else "",
+                    "follow_up_due": bool(sent and sent.due(date.today())),
+                }
+            )
+        return {"items": items}
+
+    @app.post("/api/tracker")
+    async def track_email(request: TrackRequest) -> dict:
+        contact = await contact_of(request.domain)
+        if request.status == "none":
+            ctx.tracker.remove(contact.email)
+        else:
+            ctx.tracker.mark(contact.email, contact.domain, contact.startup, request.status)
+        return {"ok": True}
+
+    @app.post("/api/tracker/follow-up")
+    async def track_follow_up(request: FollowUpRequest) -> dict:
+        contact = await contact_of(request.domain)
+        check_tracker(contact.email, follow_up=True)
+        ctx.tracker.followed_up(contact.email)
+        return {"ok": True}
 
     @app.post("/api/emails/draft")
     async def draft_email(request: DraftRequest) -> dict:
@@ -406,11 +463,12 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
                 status_code=400,
                 detail="Add your name in Your profile first, so the email can be signed.",
             )
-        found = await asyncio.to_thread(contacts)
-        contact = next((c for c in found if c.domain == request.domain), None)
-        if contact is None:
-            raise HTTPException(status_code=404, detail="That startup has no email yet.")
+        contact = await contact_of(request.domain)
+        sent = check_tracker(contact.email, request.follow_up)
         profile = outreach.Profile(s.profile_name, s.profile_want, s.profile_about, s.profile_link)
+        if sent is not None:
+            draft = outreach.follow_up_draft(contact, profile, sent.sent_on)
+            return {**asdict(draft), "to": contact.email, "note": ""}
         note = ""
         draft = outreach.template_draft(contact, profile)
         if s.groq_api_key.strip():
@@ -426,6 +484,7 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             url = outreach.gmail_url(request.to.strip(), request.subject, request.body)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        check_tracker(request.to.strip(), request.follow_up)
         if not webbrowser.open(url):
             raise HTTPException(status_code=500, detail="No web browser could be opened.")
         outreach.mark_opened(opened_file(), request.to.strip())
@@ -533,7 +592,7 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     # ------------------------------------------------------------ recovery
     @app.post("/api/reset-company")
     async def reset_company(request: ResetRequest) -> dict:
-        from apollo_tool.excel_input import normalize_domain
+        from apollo_tool.excel_input import company_key, normalize_domain
 
         if request.confirm.strip().upper() != "RESET":
             raise HTTPException(status_code=400, detail="Type RESET to confirm.")
@@ -542,6 +601,11 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         if not domain or "." not in domain:
             raise HTTPException(
                 status_code=400, detail="Enter a valid domain, for example linear.app"
+            )
+        if company_key(domain) in {company_key(d) for d in ctx.tracker.domains()}:
+            raise HTTPException(
+                status_code=409,
+                detail="You already emailed this startup. Set it to Not sent in Emails first.",
             )
         removed = await asyncio.to_thread(ctx.ledger.reset_domain, domain)
         return {"ok": True, "domain": domain, "removed": removed}

@@ -212,7 +212,10 @@ function go(view) {
   window.scrollTo(0, 0);
   if (view === "startups") loadStartups(true);
   if (view === "runs") loadRuns();
-  if (view === "emails") loadEmails();
+  if (view === "emails") {
+    if (!fillProfile()) $("#profile").open = true;
+    loadEmails();
+  }
   if (view === "settings") fillSettings();
 }
 
@@ -383,6 +386,7 @@ function renderResult(s) {
     if (Object.keys(em).length) parts.push(plural(em.verified || 0, "email", "emails"));
     title.textContent = "Run finished";
     line.textContent = parts.length ? `Found ${parts.join(" and ")}.` : "Nothing new this time. Every startup found was already in your list.";
+    if (s.already_known) line.textContent += ` Skipped ${plural(s.already_known, "startup", "startups")} from your list that you already have; see Emails.`;
     if (em.errors) {
       box.className = "callout callout-info";
       $("#result-icon").setAttribute("href", "#i-info");
@@ -407,6 +411,8 @@ function renderResult(s) {
 }
 
 function renderControls(s) {
+  $("#source-notice").hidden = !s.source_notice;
+  $("#source-notice-text").textContent = s.source_notice || "";
   $("#run-controls").hidden = !s.running;
   $("#run-stop").hidden = !s.running;
   $("#run-form").hidden = s.running;
@@ -425,7 +431,7 @@ function renderControls(s) {
 }
 
 const STAGE_EVENT = {
-  discover: "Looking for new startups on Wellfound",
+  discover: "Looking for new startups",
   websites: "Checking each startup's website",
   emails: "Finding emails in Apollo",
   excel: "Writing the Excel file",
@@ -628,6 +634,7 @@ const EMAIL_LABEL = {
   no_candidate: ["No one to look up", ""],
   attempting: ["Interrupted", "is-warn"],
   unknown: ["Interrupted", "is-warn"],
+  duplicate: ["Founder already found", ""],
   stopped: ["Not looked up", ""],
   "": ["Not yet", ""],
 };
@@ -763,6 +770,7 @@ async function showRun(runId) {
     when && `Started ${when}`,
     r.finished_at && r.finished_at !== when && `ended ${r.finished_at.slice(-5)}`,
     r.input_file && r.input_file,
+    r.source_notice && "Y Combinator was unavailable",
   ].filter(Boolean).join(", ");
   setPill($("#run-pill"), RUN_PILL[r.status] || "idle");
 
@@ -1106,9 +1114,9 @@ const TOUR = [
   { target: "#run-form", title: "Start a run",
     text: "Choose how many work emails you want and whose email to find, then press Start run. It keeps finding new startups until it has that many." },
   { target: '.nav-item[data-view="startups"]', title: "Startups",
-    text: "Every startup found on Wellfound and Hacker News, with the result of its website check." },
+    text: "Every startup found on Wellfound and Y Combinator, with the result of its website check." },
   { target: '.nav-item[data-view="emails"]', title: "Emails",
-    text: "Every email found. Write email drafts a short note signed with your profile, and Open in Gmail opens it ready to send." },
+    text: "Every email found. Write email drafts a short note and opens it in Gmail. Mark it as sent, and after 5 days a follow-up is ready for you." },
   { target: '.nav-item[data-view="runs"]', title: "Runs",
     text: "Each run, what it found and what it spent. Its Excel file is saved as Startup Finder.xlsx, the next one as Startup Finder (1).xlsx." },
   { target: '.nav-item[data-view="settings"]', title: "Settings",
@@ -1197,11 +1205,14 @@ $("#tour").addEventListener("keydown", (ev) => {
 /* --------------------------------------------------------------- emails */
 const PROFILE_FIELDS = ["profile_name", "profile_want", "profile_about", "profile_link"];
 const dayText = (iso) => {
-  const d = new Date(iso);
+  // A bare day is read as midnight UTC, which is still the day before in America.
+  const d = new Date(iso.length === 10 ? `${iso}T00:00` : iso);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 };
 const draftDialog = $("#draft-dialog");
 let draftContact = null;
+let draftFollowUp = false;
+let draftTurn = 0;  // goes up with every draft asked for, so a late reply can be told apart
 
 function fillProfile() {
   const s = state.settings || {};
@@ -1216,29 +1227,131 @@ function fillProfile() {
   return ready;
 }
 
-async function loadEmails() {
-  const ready = fillProfile();
-  if (!ready) $("#profile").open = true;
+const SENT_STATUS = [["sent", "Sent"], ["replied", "Replied"], ["interview", "Interview"], ["rejected", "Rejected"]];
+
+// Saves what happened to an email, then shows the lists again from the saved state.
+async function track(path, body, message) {
+  try {
+    await api("POST", path, body);
+    toast(message, "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+  await loadEmails(body.domain);
+}
+
+// Arrow keys on a closed list change it one step at a time, so they count only after Enter or on leaving.
+function statusSelect(c) {
+  const select = el("select", { className: "select-sm", ariaLabel: `Status of the email to ${c.startup}` },
+    ...SENT_STATUS.map(([value, textContent]) => el("option", { value, textContent })));
+  select.value = c.status;
+  let byKeys = false;
+  const save = () => {
+    if (select.disabled || select.value === c.status) return;
+    const [, label] = SENT_STATUS.find(([v]) => v === select.value);
+    select.disabled = true;
+    track("/api/tracker", { domain: c.domain, status: select.value }, `${c.startup}: ${label}.`);
+  };
+  select.addEventListener("pointerdown", () => { byKeys = false; });
+  select.addEventListener("keydown", (ev) => {
+    byKeys = true;
+    if (ev.key === "Enter") { ev.preventDefault(); save(); }
+    if (ev.key === "Escape") select.value = c.status;
+  });
+  select.addEventListener("change", () => { if (!byKeys) save(); });
+  select.addEventListener("blur", save);
+  return select;
+}
+
+function sentCell(c) {
+  if (!c.status) return [c.opened_at ? `Opened ${dayText(c.opened_at)}` : "Not sent"];
+  const days = `Sent ${dayText(c.sent_on)}${c.followed_up_on ? `, followed up ${dayText(c.followed_up_on)}` : ""}`;
+  return [statusSelect(c), el("span", { className: "cell-sub", textContent: days })];
+}
+
+function actionButton(name, label, onClick) {
+  const button = el("button", { type: "button", className: "btn btn-sm" }, icon(name), label);
+  button.addEventListener("click", () => onClick(button));
+  return button;
+}
+
+const unsentDialog = $("#unsent-dialog");
+let unsentContact = null;
+function askUnsent(c) {
+  unsentContact = c;
+  $("#unsent-title").textContent = `Mark ${c.startup} as not sent?`;
+  unsentDialog.showModal();
+}
+$("#unsent-cancel").addEventListener("click", () => unsentDialog.close());
+$("#unsent-confirm").addEventListener("click", () => {
+  unsentDialog.close();
+  track("/api/tracker", { domain: unsentContact.domain, status: "none" }, `${unsentContact.startup}: Not sent.`);
+});
+
+function emailActions(c) {
+  if (c.status) return [actionButton("close", "Not sent", () => askUnsent(c))];
+  return [
+    actionButton("mail", c.opened_at ? "Write again" : "Write email", (b) => openDraft(c, b)),
+    actionButton("check", "Mark as sent", (b) => busy(b, () =>
+      track("/api/tracker", { domain: c.domain, status: "sent" }, `${c.startup}: marked as sent. A follow-up is ready in 5 days.`))),
+  ];
+}
+
+function domainRow(tag, c, ...cells) {
+  const row = el(tag, {}, ...cells);
+  row.dataset.domain = c.domain;
+  return row;
+}
+
+// The lists are built again after every change: puts the focus back on the same startup's control.
+function keepFocus(domain) {
+  const at = document.activeElement;
+  const row = at.closest("[data-domain]");
+  const index = row ? $$("select, button", row).indexOf(at) : 0;
+  const list = row && row.closest("#due-list") ? "#due-list" : "#emails-table";
+  const wanted = `[data-domain="${CSS.escape(row ? row.dataset.domain : domain)}"]`;
+  return () => {
+    if (document.activeElement !== document.body) return;
+    const found = $(`${list} ${wanted}`) || $(`#emails-table ${wanted}`);
+    const controls = found ? $$("select, button", found) : [];
+    if (controls.length) (controls[index] || controls[0]).focus();
+  };
+}
+
+function renderDue(items) {
+  $("#due").hidden = !items.length;
+  $("#due-title").textContent = `Follow-up due (${fmt(items.length)})`;
+  $("#due-list").replaceChildren(...items.map((c) => domainRow("li", c,
+    el("div", { className: "due-who" }, el("b", { textContent: c.startup }),
+      el("span", { className: "cell-sub", textContent: `${c.name ? `${c.name}, ` : ""}sent ${dayText(c.sent_on)}` })),
+    statusSelect(c),
+    actionButton("mail", "Write follow-up", (b) => openDraft(c, b, true)),
+    actionButton("check", "Follow-up sent", (b) => busy(b, () =>
+      track("/api/tracker/follow-up", { domain: c.domain }, `${c.startup}: follow-up saved.`))))));
+}
+
+async function loadEmails(domain = "") {
   try {
     const { items } = await api("GET", "/api/emails");
+    const refocus = keepFocus(domain);
     const none = !items.length;
     $("#emails-empty").hidden = !none;
     $("#emails-table").closest(".table-wrap").hidden = none;
-    const opened = items.filter((c) => c.opened_at).length;
+    const sent = items.filter((c) => c.status).length;
+    renderDue(items.filter((c) => c.follow_up_due));
     $("#emails-count").textContent = none
       ? "Write to each founder. Startup Finder fills in a new email in Gmail; you read it and press Send."
-      : `${plural(items.length, "email", "emails")} found, ${fmt(opened)} opened in Gmail. Startup Finder fills in each email; you read it and press Send.`;
+      : `${plural(items.length, "email", "emails")} found, ${fmt(sent)} sent. Startup Finder fills in each email; you read it and press Send.`;
     $("#emails-table tbody").replaceChildren(...items.map((c) => {
-      const write = el("button", { type: "button", className: "btn btn-sm" }, icon("mail"), c.opened_at ? "Write again" : "Write email");
-      write.addEventListener("click", () => openDraft(c, write));
-      return el("tr", {},
+      return domainRow("tr", c,
         el("td", { className: "name" }, c.startup, el("span", { className: "cell-sub", textContent: c.domain })),
         el("td", {}, c.name || "Unknown", el("span", { className: "cell-sub", textContent: c.role })),
         el("td", { className: "mono-ish", textContent: c.email }),
         el("td", { className: "num", textContent: dayText(c.found_at) }),
-        el("td", { textContent: c.opened_at ? `Opened ${dayText(c.opened_at)}` : "Not yet" }),
-        el("td", { className: "cell-action" }, write));
+        el("td", {}, ...sentCell(c)),
+        el("td", { className: "cell-action" }, ...emailActions(c)));
     }));
+    refocus();
   } catch (err) {
     toast(err.message, "error");
   }
@@ -1276,20 +1389,26 @@ function showDraft(d) {
   $("#draft-subject").value = d.subject;
   $("#draft-body").value = d.body;
   $("#draft-note").textContent = d.note
+    || (draftFollowUp && "Open in Gmail starts a new email. To keep both in one conversation, copy this and reply to your first email instead.")
     || (d.source === "ai" ? "Written for this startup. Read it once and change anything that is not true."
       : "A plain email. Add a free Groq key in Your profile to mention what each startup does.");
 }
 
 async function writeDraft(button) {
   await busy(button, async () => {
+    const turn = ++draftTurn;
+    const closed = () => turn !== draftTurn || !draftDialog.open;
     draftDialog.dataset.state = "writing";
-    $("#draft-writing-sub").textContent = state.settings.groq_api_key === "set"
+    $("#draft-writing-sub").textContent = state.settings.groq_api_key === "set" && !draftFollowUp
       ? `Reading your profile and what ${draftContact.startup || "this startup"} does` : "Filling in your profile";
     if (!draftDialog.open) draftDialog.showModal();
     try {
-      showDraft(await api("POST", "/api/emails/draft", { domain: draftContact.domain }));
+      const draft = await api("POST", "/api/emails/draft", { domain: draftContact.domain, follow_up: draftFollowUp });
+      if (closed()) return;
+      showDraft(draft);
       draftDialog.dataset.state = "ready";
     } catch (err) {
+      if (closed()) return;
       draftDialog.close();
       toast(err.message, "error");
       if (/your name/i.test(err.message)) { $("#profile").open = true; $("#p-name").focus(); }
@@ -1297,9 +1416,11 @@ async function writeDraft(button) {
   });
 }
 
-function openDraft(contact, button) {
+function openDraft(contact, button, followUp = false) {
   draftContact = contact;
-  $("#draft-title").textContent = `Email to ${contact.name || contact.startup}${contact.name ? `, ${contact.startup}` : ""}`;
+  draftFollowUp = followUp;
+  $("#draft-again").hidden = followUp;  // a follow-up is always the same text
+  $("#draft-title").textContent = `${followUp ? "Follow-up" : "Email"} to ${contact.name || contact.startup}${contact.name ? `, ${contact.startup}` : ""}`;
   writeDraft(button);
 }
 
@@ -1320,12 +1441,14 @@ $("#draft-copy").addEventListener("click", async () => {
 $("#draft-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   busy($("#draft-gmail"), async () => {
+    const turn = draftTurn, followUp = draftFollowUp;
     try {
       await api("POST", "/api/emails/gmail", {
         to: $("#draft-to").textContent, subject: $("#draft-subject").value, body: $("#draft-body").value,
+        follow_up: followUp,
       });
-      draftDialog.close();
-      toast("Gmail opened in your browser. Check the email and press Send.", "success");
+      if (turn === draftTurn) draftDialog.close();
+      toast(`Gmail opened in your browser. Press Send there, then ${followUp ? "Follow-up sent" : "Mark as sent"} here.`, "success");
       loadEmails();
     } catch (err) {
       toast(err.message, "error");
@@ -1341,7 +1464,7 @@ function sizeRangeText() {
   return `${from} to ${SIZE_TOP[s.size_to] || "10"} people`;
 }
 function showExhausted() {
-  $("#exhausted-text").textContent = `Wellfound has no startup of ${sizeRangeText()} that Startup Finder has not already checked. Running again now will not find more.`;
+  $("#exhausted-text").textContent = `There is no startup of ${sizeRangeText()} left that Startup Finder has not already checked. Running again now will not find more.`;
   if (!exhaustedDialog.open) exhaustedDialog.showModal();
 }
 $("#exhausted-close").addEventListener("click", () => exhaustedDialog.close());

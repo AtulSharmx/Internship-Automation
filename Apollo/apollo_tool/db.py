@@ -16,6 +16,10 @@ from .models import CompanyFacts, CompanyResult, Person, RunSummary
 
 log = logging.getLogger(__name__)
 
+# Statuses that must never be sent to Apollo again. "duplicate": the founder was already found
+# at another startup.
+HANDLED = frozenset({"processed", "attempting", "unknown", "duplicate"})
+
 
 def now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
@@ -130,6 +134,26 @@ class Database:
         if by_domain is not None:
             return by_domain
         return by_id
+
+    def handled_domains(self) -> list[str]:
+        marks = ",".join("?" * len(HANDLED))
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT domain FROM companies WHERE status IN ({marks})",  # noqa: S608
+                tuple(HANDLED),
+            ).fetchall()
+        return [row["domain"] for row in rows]
+
+    def domain_of_founder(self, domain: str, *, person_id: str = "", email: str = "") -> str:
+        """The other startup that lists this Apollo person or email, or "". Duplicates list none."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT domain FROM people WHERE domain != ? AND source = 'verified'"
+                " AND domain NOT IN (SELECT domain FROM companies WHERE status = 'duplicate')"
+                " AND ((? != '' AND href = ?) OR (? != '' AND lower(email) = lower(?))) LIMIT 1",
+                (domain, person_id, person_id, email, email),
+            ).fetchone()
+        return row["domain"] if row else ""
 
     def get_people(self, domain: str) -> list[Person]:
         with self._connect() as conn:

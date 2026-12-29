@@ -14,6 +14,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import httpx
 from startup_agent.config import Config
@@ -392,6 +393,37 @@ class WebsiteVerificationTests(unittest.IsolatedAsyncioTestCase):
         check = await verifier.verify("http://127.0.0.1/")
         self.assertEqual(check.status, WebsiteStatus.UNREACHABLE)
         self.assertIn("private", check.reason)
+
+    async def _follow(self, location: str) -> tuple[WebsiteCheck, list[str]]:
+        """Check acme.test, which redirects to ``location``; return every host contacted."""
+        contacted: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            contacted.append(request.url.host)
+            if len(contacted) == 1:
+                return httpx.Response(302, headers={"location": location})
+            return httpx.Response(200, headers={"content-type": "text/html"}, text="<html></html>")
+
+        async def addresses(host: str, *_args, **_kwargs) -> list[tuple]:
+            ip = "192.168.1.1" if host == "router.test" else "93.184.216.34"
+            return [(2, 1, 6, "", (ip, 443))]
+
+        verifier = WebsiteVerifier(timeout=5.0, transport=httpx.MockTransport(handler))
+        with mock.patch.object(asyncio.get_running_loop(), "getaddrinfo", addresses):
+            return await verifier.verify("https://acme.test"), contacted
+
+    async def test_a_redirect_to_a_private_address_is_never_requested(self) -> None:
+        for location in ("http://192.168.1.1/", "http://[::1]/", "http://router.test/"):
+            with self.subTest(location):
+                check, contacted = await self._follow(location)
+                self.assertEqual(contacted, ["acme.test"])
+                self.assertEqual(check.status, WebsiteStatus.UNREACHABLE)
+                self.assertIn("private", check.reason)
+
+    async def test_a_redirect_to_a_public_address_is_followed(self) -> None:
+        check, contacted = await self._follow("https://www.acme.test/")
+        self.assertEqual(contacted, ["acme.test", "www.acme.test"])
+        self.assertEqual(check.status, WebsiteStatus.VERIFIED)
 
 
 # ---------------------------------------------------------------------------

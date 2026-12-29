@@ -9,7 +9,9 @@ import json
 import re
 import sqlite3
 import time
+from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -87,8 +89,15 @@ def _abouts(wellfound_db: Path) -> dict[str, str]:
     return {row["website_key"]: (row["description"] or "").strip() for row in rows}
 
 
-def list_contacts(apollo_db: Path, wellfound_db: Path) -> list[Contact]:
-    """Every email Apollo verified, across all runs, newest first."""
+def list_contacts(
+    apollo_db: Path, wellfound_db: Path, written: Collection[str] = ()
+) -> list[Contact]:
+    """Every email Apollo verified, across all runs, newest first; no founder or startup twice.
+
+    `written` holds the lower-case emails the user already wrote to.
+    """
+    from apollo_tool.excel_input import company_key
+
     if not apollo_db.exists():
         return []
     with _read_only(apollo_db) as conn:
@@ -97,9 +106,19 @@ def list_contacts(apollo_db: Path, wellfound_db: Path) -> list[Contact]:
             " (SELECT p.title FROM people p WHERE p.domain = c.domain"
             "  AND lower(p.email) = lower(c.revealed_email) LIMIT 1) AS title"
             " FROM companies c WHERE coalesce(c.revealed_email, '') != ''"
-            " ORDER BY c.completed_at DESC"
+            " ORDER BY c.completed_at"
         ).fetchall()
     abouts = _abouts(wellfound_db)
+    # Older databases can hold one founder or startup twice: the one written to stays, else the
+    # first one found.
+    rows.sort(key=lambda row: row["revealed_email"].lower() not in written)
+    seen: set[str] = set()
+    kept = []
+    for row in rows:
+        keys = {row["revealed_email"].lower(), company_key(row["domain"])}
+        if not keys & seen:
+            kept.append(row)
+        seen |= keys
     return [
         Contact(
             domain=row["domain"],
@@ -110,7 +129,7 @@ def list_contacts(apollo_db: Path, wellfound_db: Path) -> list[Contact]:
             found_at=row["completed_at"] or "",
             about=abouts.get(row["domain"], "")[:600],
         )
-        for row in rows
+        for row in sorted(kept, key=lambda row: row["completed_at"] or "", reverse=True)
     ]
 
 
@@ -124,6 +143,12 @@ def _plain(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def _question(profile: Profile) -> str:
+    """Follows "is <startup>": what the sender wants to know."""
+    want = profile.want.strip()
+    return f"looking for a {want}" if want else "hiring right now"
+
+
 def template_draft(contact: Contact, profile: Profile) -> Draft:
     want = profile.want.strip() or "a role"
     first = _first_name(contact.name) or "there"
@@ -134,7 +159,7 @@ def template_draft(contact: Contact, profile: Profile) -> Draft:
         f"Hi {first},",
         f"{intro}.",
         (
-            f"Is {contact.startup} looking for a {want}? "
+            f"Is {contact.startup} {_question(profile)}? "
             "I'd be glad to start with a small task so you can see how I work."
         ),
         f"Some of my work: {profile.link.strip()}" if profile.link.strip() else "",
@@ -145,6 +170,28 @@ def template_draft(contact: Contact, profile: Profile) -> Draft:
     return Draft(
         subject=f"{want[0].upper()}{want[1:]} at {contact.startup}",
         body=_plain(body),
+        source="template",
+    )
+
+
+def follow_up_draft(contact: Contact, profile: Profile, sent_on: str) -> Draft:
+    """A short nudge for a founder who has not answered."""
+    day = date.fromisoformat(sent_on)
+    first = _first_name(contact.name) or "there"
+    paragraphs = [
+        f"Hi {first},",
+        (
+            f"I wrote to you on {day.day} {day:%B} to ask if {contact.startup} is "
+            f"{_question(profile)}. I know you're busy, so this is just a quick reminder."
+        ),
+        "I'm still interested, and I'd be glad to start with a small task.",
+        f"Some of my work: {profile.link.strip()}" if profile.link.strip() else "",
+        "If it's not the right time, a one-line no is fine too.",
+        f"Thanks,\n{profile.name.strip()}",
+    ]
+    return Draft(
+        subject=f"Following up: {template_draft(contact, profile).subject}",
+        body=_plain("\n\n".join(p for p in paragraphs if p)),
         source="template",
     )
 

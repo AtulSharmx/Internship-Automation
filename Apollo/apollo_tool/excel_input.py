@@ -32,6 +32,21 @@ def normalize_domain(value: Any) -> str:
     return text
 
 
+# acme.com, www.acme.com and app.acme.com are one company.
+APP_PREFIXES = {"app", "get", "try", "join", "go", "web", "home", "jobs", "careers"}
+# "get.co.uk" is a company, "co.uk" is not.
+COUNTRY_SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu"}
+
+
+def company_key(website: str) -> str:
+    """One key per company: its domain without www or an app-style first label."""
+    domain = normalize_domain(website)
+    label, _, rest = domain.partition(".")
+    if label in APP_PREFIXES and "." in rest and rest.split(".")[0] not in COUNTRY_SECOND_LEVEL:
+        return rest
+    return domain
+
+
 def _stringify_header(value: Any) -> str:
     return str(value).strip().lstrip("\ufeff") if value is not None else ""
 

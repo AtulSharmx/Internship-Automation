@@ -94,7 +94,7 @@
       <section class="view" id="view-home" hidden aria-labelledby="home-title">
         <header class="page-head">
           <h1 id="home-title">Find new startups</h1>
-          <p class="page-sub">Finds startups you have not seen on Wellfound and Hacker News, checks their websites, then gets one email per startup from Apollo. It keeps going until it has the emails you asked for.</p>
+          <p class="page-sub">Finds startups you have not seen on Wellfound and Y Combinator, checks their websites, then gets one email per startup from Apollo. It keeps going until it has the emails you asked for.</p>
         </header>
         <div class="callout callout-warning callout-strong" id="attention" hidden role="alert">
           <svg class="callout-icon"><use href="#i-warn"/></svg>
@@ -139,7 +139,7 @@
         </form>
 
         <ul class="flow" id="flow" aria-label="What a run does">
-          <li><svg aria-hidden="true"><use href="#i-search"/></svg><span><b>Find startups</b>On Wellfound and Hacker News</span></li>
+          <li><svg aria-hidden="true"><use href="#i-search"/></svg><span><b>Find startups</b>On Wellfound and Y Combinator</span></li>
           <li><svg aria-hidden="true"><use href="#i-mail"/></svg><span><b>Get work emails</b>One per startup, from Apollo</span></li>
           <li><svg aria-hidden="true"><use href="#i-file"/></svg><span><b>Save to Excel</b>Every result in one sheet</span></li>
           <li><svg aria-hidden="true"><use href="#i-external"/></svg><span><b>Write to them</b>A drafted email, opened in Gmail</span></li>
@@ -147,6 +147,11 @@
         <div class="callout callout-error" id="run-error-box" role="alert" hidden>
           <svg class="callout-icon"><use href="#i-alert"/></svg>
           <div class="callout-body"><p id="run-error"></p></div>
+        </div>
+
+        <div class="callout callout-warning" id="source-notice" role="status" hidden>
+          <svg class="callout-icon"><use href="#i-warn"/></svg>
+          <div class="callout-body"><p class="callout-title">Y Combinator is unavailable</p><p id="source-notice-text"></p></div>
         </div>
 
         <div class="callout callout-info" id="resume-banner" hidden>
@@ -294,9 +299,15 @@
           </form>
         </details>
 
+        <section class="panel due" id="due" aria-labelledby="due-title" hidden>
+          <h2 class="card-title" id="due-title">Follow-up due</h2>
+          <p class="field-help">Sent 5 or more days ago with no answer marked. Got a reply? Change the status here and it leaves the list.</p>
+          <ul class="due-list" id="due-list"></ul>
+        </section>
+
         <div class="table-wrap">
           <table class="table" id="emails-table">
-            <thead><tr><th scope="col">Startup</th><th scope="col">Person</th><th scope="col">Email</th><th scope="col" class="num">Found</th><th scope="col">Gmail</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Startup</th><th scope="col">Person</th><th scope="col">Email</th><th scope="col" class="num">Found</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -412,8 +423,8 @@
               <label class="check"><input type="checkbox" name="retry_incomplete"><span>First retry startups whose website was missing last time</span></label>
             </div>
             <div class="setting setting-check">
-              <label class="check"><input type="checkbox" name="use_hn_hiring" aria-describedby="hn-help"><span>Also take companies hiring on Hacker News</span></label>
-              <p class="setting-help" id="hn-help">From this month's and last month's "Who is hiring?" posts, read with Hacker News' free public API. These companies are hiring now, but their team size is not listed, so the team size above does not apply to them. Used only when finding emails.</p>
+              <label class="check"><input type="checkbox" name="use_yc" aria-describedby="yc-help"><span>Also take hiring startups from Y Combinator</span></label>
+              <p class="setting-help" id="yc-help">Active startups that are hiring, from batches of the last two years, with 1 to 50 people. The team size above is only for Wellfound. The list comes from yc-oss, a free community project; the Y Combinator website is not opened.</p>
             </div>
           </fieldset>
 
@@ -540,6 +551,19 @@
     </div>
   </dialog>
 
+  <dialog id="unsent-dialog" aria-labelledby="unsent-title">
+    <div class="dialog-head">
+      <span class="dialog-icon" data-tone="warning"><svg aria-hidden="true"><use href="#i-warn"/></svg></span>
+      <h2 id="unsent-title">Mark as not sent?</h2>
+      <button class="icon-btn dialog-x" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <p>This deletes the day you sent it, its status and its follow-up reminder. Nothing changes in Gmail.</p>
+    <div class="dialog-actions">
+      <button class="btn" id="unsent-cancel" autofocus>Keep it</button>
+      <button class="btn btn-danger" id="unsent-confirm">Mark as not sent</button>
+    </div>
+  </dialog>
+
   <dialog id="draft-dialog" class="dialog-wide" aria-labelledby="draft-title">
     <div class="dialog-head">
       <span class="dialog-icon" data-tone="accent"><svg aria-hidden="true"><use href="#i-mail"/></svg></span>
@@ -573,8 +597,8 @@
       <h2 id="exhausted-title">No new startups left</h2>
       <button class="icon-btn dialog-x" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button>
     </div>
-    <p id="exhausted-text">Wellfound has no startup of this size that Startup Finder has not already checked. Running again now will not find more.</p>
-    <p>Widen <strong>Team size</strong> in Settings to find more, or try again in a few days when new startups join Wellfound.</p>
+    <p id="exhausted-text">There is no startup of this size left that Startup Finder has not already checked. Running again now will not find more.</p>
+    <p>Widen <strong>Team size</strong> in Settings to find more on Wellfound, or try again in a few days when new startups are listed.</p>
     <div class="dialog-actions">
       <button class="btn" id="exhausted-close" autofocus>Close</button>
       <button class="btn btn-primary" id="exhausted-settings">Open Settings</button>

@@ -8,7 +8,8 @@ actually observed.
 Safety rules:
     * only http(s), never credentials in the URL;
     * localhost / private / link-local / reserved addresses are refused
-      (prevents the bot being used to probe the local network);
+      (prevents the bot being used to probe the local network), also when a
+      redirect points at one;
     * at most five redirects, a hard timeout, and a small body sample;
     * no crawling: exactly one request to the published site.
 
@@ -39,6 +40,10 @@ _MAX_REDIRECTS = 5
 _HONEST_UA = (
     "Mozilla/5.0 (compatible; StartupDiscoveryAgent/1.0; +personal-research; website-verification)"
 )
+
+
+class _Refused(Exception):
+    """The next request, first or redirected, must not be sent."""
 
 
 @dataclass(slots=True)
@@ -132,6 +137,14 @@ class WebsiteVerifier:
             return False, "private address"
         return True, ""
 
+    async def _refuse_private(self, request: httpx.Request) -> None:
+        """httpx calls this before every request, so each redirect is checked too."""
+        # shortcut: httpx looks the name up again to connect, so a DNS answer that changes
+        # in between gets through; connect to the checked address if that ever matters.
+        public, why = await self._resolves_public(request.url.raw_host.decode("ascii"))
+        if not public:
+            raise _Refused(why)
+
     async def verify(self, url: str, *, company_name: str = "") -> WebsiteCheck:
         target = normalize_url(url)
         if not target:
@@ -146,9 +159,6 @@ class WebsiteVerifier:
                 WebsiteStatus.BLOCKED,
                 reason="social/directory profile, not an official company website",
             )
-        public, why = await self._resolves_public(host)
-        if not public:
-            return WebsiteCheck(WebsiteStatus.UNREACHABLE, reason=f"not checked: {why}")
 
         headers = {
             "User-Agent": self.user_agent,
@@ -162,6 +172,7 @@ class WebsiteVerifier:
                     timeout=httpx.Timeout(self.timeout, connect=min(10.0, self.timeout)),
                     follow_redirects=True,
                     max_redirects=_MAX_REDIRECTS,
+                    event_hooks={"request": [self._refuse_private]},
                     headers=headers,
                 ) as client,
                 client.stream("GET", target) as response,
@@ -177,6 +188,8 @@ class WebsiteVerifier:
                         break
                 body = b"".join(chunks)[:_MAX_BODY]
                 status_code = response.status_code
+        except _Refused as exc:
+            return WebsiteCheck(WebsiteStatus.UNREACHABLE, reason=f"not checked: {exc}")
         except httpx.TooManyRedirects:
             return WebsiteCheck(WebsiteStatus.REDIRECTED, reason="too many redirects")
         except TimeoutError, httpx.TimeoutException:

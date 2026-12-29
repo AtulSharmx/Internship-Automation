@@ -34,24 +34,27 @@ Website: https://startupfinder.pages.dev/
 
 You say how many emails you want. Startup Finder does the rest:
 
-1. **Finds new startups** on [Wellfound](https://wellfound.com) in the team size you choose, plus companies hiring in Hacker News' monthly **"Who is hiring?"** posts. A startup it has opened once is never opened again, so every run brings new ones.
+1. **Finds new startups** on [Wellfound](https://wellfound.com) in the team size you choose, plus **Y Combinator** startups that are hiring: active, 1 to 50 people, from batches of the last two years. A startup you already have is skipped, so every run brings new ones.
 2. **Checks each website** really works before anything is spent on that company.
 3. **Gets one work email per startup** from Apollo, using your own API key: the founder, the tech lead or the hiring person, as you choose.
 4. **Saves an Excel file** with one simple sheet: Startup, Domain, Name, Role, Email.
 5. **Writes the email for you.** On the Emails screen, **Write email** drafts a short note signed with your profile. **Open in Gmail** opens it ready to send. You read it and press Send yourself; the app never sends mail.
+6. **Reminds you to follow up.** Mark an email as sent, and after 5 days with no answer a follow-up is ready to open in Gmail.
 
-It keeps going round by round until it has the emails you asked for. When Wellfound has no new startups left, it tells you and shows how to find more.
+It keeps going round by round until it has the emails you asked for. When there are no new startups left, it tells you and shows how to find more.
 
 ```mermaid
 flowchart LR
     W[Wellfound] --> F[New startups]
-    H[Hacker News<br>Who is hiring] --> F
-    F --> C[Check websites]
+    Y[Y Combinator<br>hiring list] --> F
+    F --> D[Skip duplicates]
+    D --> C[Check websites]
     C --> A[Apollo API<br>one work email each]
     A --> E{Enough emails?}
     E -- no, next round --> F
     E -- yes --> X[Excel file]
     X --> G[Write email<br>Open in Gmail]
+    G --> U[Follow-up<br>after 5 days]
 ```
 
 ---
@@ -102,7 +105,7 @@ Open the `.dmg` and drag **Startup Finder** onto **Applications**. Then open it 
 
 | Account | Why | Cost |
 |---|---|---|
-| **Wellfound** account | Startups are found here, in your own signed-in browser window. | Free |
+| **Wellfound** account | Most startups are found here, in your own signed-in browser window. | Free |
 | **Apollo** account and **API key** | Finds the work email. Needs a **master key**, and on the free plan an account made with a **work email** (not Gmail). | Free plan has monthly credits; 1 credit per email found |
 | **Groq** key *(optional)* | Makes each drafted email mention what that startup does. Without it you get a plain, good email. | Free |
 | **Telegram** bot *(optional)* | Get a message when a run finishes or needs you. | Free |
@@ -164,11 +167,20 @@ Open **Emails**. Fill in **Your profile** once: your name, the job you want, one
 2. Read it and change anything you like. **Write again** gives a new draft; **Copy** copies it.
 3. **Open in Gmail** opens Gmail's new-email window with To, Subject and Message filled in. Press **Send** there.
 
+### 5. Follow up
+
+1. After you press Send in Gmail, click **Mark as sent** on that row. The app saves the date, the startup and the email.
+2. After 5 days with no answer, the startup shows under **Follow-up due** at the top of **Emails**. **Write follow-up** has a short reminder ready, and **Open in Gmail** opens it filled in. You press Send.
+3. Click **Follow-up sent** when it is done. Each startup gets one follow-up.
+4. Set the status to **Replied**, **Interview** or **Rejected** when you hear back; it then leaves the list. **Not sent** undoes a mistake.
+
+The app cannot see your Gmail, so it only knows what you mark here.
+
 ### Other screens
 
-- **Startups:** every startup found, where it came from (Wellfound or Hacker News), its website check and email status. **Export all** writes them to Excel.
+- **Startups:** every startup found, where it came from (Wellfound or Y Combinator), its website check and email status. **Export all** writes them to Excel.
 - **Runs:** every run with what it found and spent. Click one for its details, Excel file and activity log.
-- **Use my own list instead** (bottom of Home): upload an `.xlsx`, `.csv` or `.json` with company names and websites, and only the email step runs.
+- **Use my own list instead** (bottom of Home): upload an `.xlsx`, `.csv` or `.json` with company names and websites, and only the email step runs. Startups you already have are skipped.
 
 ---
 
@@ -180,6 +192,8 @@ Startup Finder is careful with your credits:
 - **1 credit only when Apollo gives a work email.** Startups where Apollo has nobody cost nothing.
 - **Work email only.** It never asks for phone numbers or personal emails, which cost extra.
 - **No company is charged twice.** Every lookup is written to a ledger on your laptop before it is paid for.
+- **No duplicates.** A startup already looked up or already emailed is skipped before Apollo is called, across all runs and both sources. `acme.com`, `www.acme.com` and `app.acme.com` count as one startup. A startup where Apollo had nobody cost nothing, so it is checked again after 7 days.
+- **No founder twice.** If Apollo's free search shows a founder you already have from another startup, no credit is spent. Apollo shows the email only after the paid lookup, so if it lists one founder under two ids, that credit is spent, but the email is not listed again.
 - **The key test is free.** It is a one-person search that spends no credit.
 
 <details>
@@ -239,7 +253,7 @@ Open **Settings**, change what you need, and click **Save settings**. The bar at
 | Pause between pages | 2 s | Longer is gentler on Wellfound (0.5 to 60) |
 | Retries per page | 2 | How often to retry a page that fails (0 to 5) |
 | First retry startups whose website was missing | On | Gives those another chance before new ones |
-| Also take companies hiring on Hacker News | On | Adds HN "Who is hiring?" companies (team size not listed there) |
+| Also take hiring startups from Y Combinator | On | Active, hiring, 1 to 50 people, batches of the last two years |
 | Find emails after finding startups | On | The Apollo step |
 | People pages per company | 2 | More pages find more people but take longer (1 to 5) |
 | Apollo API key | | Needed for emails; **Test key** checks it for free |
@@ -260,8 +274,9 @@ Open **Settings**, change what you need, and click **Save settings**. The bar at
 | Apollo says `403` | The key is not a master key, or the free account was made with Gmail. See [Get your Apollo API key](#get-your-apollo-api-key). |
 | Apollo says `429` | Apollo's rate limit. Wait a few minutes and run again. |
 | "Apollo credits ran out" | Your plan's credits for this month are used up. Wait for the reset or upgrade in Apollo. |
-| "No new startups left" | Wellfound has no startup of your team size the app has not seen. Widen **Team size** in Settings, or try again in a few days. |
-| Fewer emails than asked | Many tiny startups have nobody in Apollo. The run stops after 12 rounds or when Wellfound runs out; widen **Team size** and run again. |
+| "No new startups left" | Neither source has a startup the app has not seen. Widen **Team size** in Settings, or try again in a few days. |
+| Fewer emails than asked | Many tiny startups have nobody in Apollo. The run stops after 12 rounds or when the sources run out; widen **Team size** and run again. |
+| "Y Combinator is unavailable" | The free yc-oss list could not be read. The run goes on with Wellfound; the next run tries again. |
 | Wellfound asks to verify | Click **Show the Wellfound window**, finish the check, then **Continue**. |
 | Browser does not open | Make sure Edge or Chrome is installed, or switch **Browser to use** in Settings. |
 | Drafted email is plain | Add a free Groq key in **Emails > Your profile** to mention what each startup does. |
@@ -321,16 +336,17 @@ $env:STARTUP_FINDER_HOME = "$env:TEMP\startup-finder-dev"; $env:STARTUP_FINDER_F
 py -3.14 scripts\update_readme_media.py
 ```
 
-`python -m app --no-window --port 8765` serves the UI without a window. `STARTUP_FINDER_FAKE_TROUBLE` (`resume`, `errors`, `badkey`) adds test problems to demo mode.
+`python -m app --no-window --port 8765` serves the UI without a window. `STARTUP_FINDER_FAKE_TROUBLE` (`resume`, `errors`, `badkey`, `ycdown`) adds test problems to demo mode.
 
 ### Architecture
 
 - **Shell:** `pywebview` (Edge WebView2) showing a local FastAPI server on `127.0.0.1`, guarded by a per-launch token and a strict content security policy.
 - **UI:** plain HTML, CSS and JavaScript in [`app/ui/`](app/ui/), no build step.
-- **Pipeline:** [`app/pipeline.py`](app/pipeline.py) runs rounds of Hacker News + Wellfound discovery, website checks and Apollo lookups until the email target is met.
-- **Sources:** [`wellfound/startup_agent/`](wellfound/startup_agent/) (Playwright, checkpointed scans, SQLite store) and [`app/hn_hiring.py`](app/hn_hiring.py) (HN Algolia API).
+- **Pipeline:** [`app/pipeline.py`](app/pipeline.py) runs rounds of Y Combinator + Wellfound discovery, duplicate and website checks and Apollo lookups until the email target is met.
+- **Sources:** [`wellfound/startup_agent/`](wellfound/startup_agent/) (Playwright, checkpointed scans, SQLite store) and [`app/yc_hiring.py`](app/yc_hiring.py) (the yc-oss `companies/hiring.json` file).
 - **Emails:** [`Apollo/apollo_tool/`](Apollo/apollo_tool/) (Apollo API over `httpx`, SQLite credit ledger, `openpyxl` writer).
-- **Local data:** `settings.json` (secrets DPAPI-encrypted on Windows, in the Keychain on a Mac), `data\startups.db`, `data\apollo.db`, `data\runs.jsonl`, `profiles\wellfound`, `logs\app.log`.
+- **Follow-ups:** [`app/tracker.py`](app/tracker.py) (SQLite: who was emailed, when, and the status).
+- **Local data:** `settings.json` (secrets DPAPI-encrypted on Windows, in the Keychain on a Mac), `data\startups.db`, `data\apollo.db`, `data\tracker.db`, `data\runs.jsonl`, `profiles\wellfound`, `logs\app.log`.
 
 </details>
 
@@ -339,8 +355,12 @@ py -3.14 scripts\update_readme_media.py
 ## Privacy and legal
 
 - **Local only.** Keys and tokens are encrypted with Windows DPAPI or kept in the Mac Keychain. People and company data never leave your laptop except in the calls to Apollo, Groq (when you add a key) and Telegram (when you set it up).
-- **Not affiliated** with Wellfound, Apollo.io, Hacker News or Groq. Using automation on your accounts is at your own risk and subject to each site's terms. Follow privacy and anti-spam laws when you email anyone.
+- **Not affiliated** with Wellfound, Y Combinator, Apollo.io or Groq. Using automation on your accounts is at your own risk and subject to each site's terms. Follow privacy and anti-spam laws when you email anyone.
 - **Security issues:** report them privately, see [`SECURITY.md`](SECURITY.md). Contributions: [`CONTRIBUTING.md`](CONTRIBUTING.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Credits
+
+Y Combinator startups come from [yc-oss/api](https://github.com/yc-oss/api), a free, unofficial API for Y Combinator companies that is updated every day. Startup Finder reads its public `companies/hiring.json` file and never opens the Y Combinator website. Thank you to its maintainers.
 
 ## License
 

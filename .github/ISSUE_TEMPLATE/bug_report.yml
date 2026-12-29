@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: App version
-      placeholder: "1.0.0"
+      placeholder: "1.4.0"
     validations:
       required: true
   - type: dropdown
@@ -36,12 +36,11 @@ body:
     attributes:
       label: Email step
       options:
-        - Apollo in the browser
-        - Apollo API key
-        - Emails turned off
+        - Turned on (Apollo API key)
+        - Turned off
   - type: textarea
     id: log
     attributes:
       label: Log lines
-      description: The last lines of %LOCALAPPDATA%\Startup Finder\logs\app.log, with personal data removed.
+      description: The last lines of app.log, with personal data removed.
       render: text

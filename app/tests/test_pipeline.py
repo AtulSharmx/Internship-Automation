@@ -1,8 +1,10 @@
 import asyncio
 import csv
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from app.engines import add_engine_paths
@@ -12,10 +14,14 @@ from app.settings import AppSettings
 
 add_engine_paths()
 
+from apollo_tool.db import HANDLED
+from apollo_tool.excel_input import company_key
 from apollo_tool.models import CompanyResult
 from startup_agent.models import Company
+from startup_agent.store import Store
 
 from app.pipeline import Pipeline, write_email_input
+from app.yc_hiring import YCombinatorSource
 
 
 # --------------------------------------------------------------------- fakes
@@ -165,6 +171,9 @@ class FakeLedger:
     def result_for(self, domain, wfid=""):
         return self.results.get(domain)
 
+    def handled_domains(self):
+        return [d for d, status in self.statuses.items() if status in HANDLED]
+
 
 class FakeStore:
     def __init__(self, companies=None):
@@ -177,8 +186,8 @@ class FakeStore:
         self.added = [*getattr(self, "added", []), company]
 
 
-class FakeHN:
-    """Hacker News hiring posts: hands out its companies, skipping the ones the run says to."""
+class FakeYC:
+    """The Y Combinator list: hands out its companies, skipping the ones the run says to."""
 
     def __init__(self, companies=(), fail=False):
         self.pool = list(companies)
@@ -192,7 +201,7 @@ class FakeHN:
     async def next_batch(self, wanted, skip):
         self.asked.append(wanted)
         if self.fail:
-            raise OSError("Hacker News could not be reached")
+            raise OSError("yc-oss could not be reached")
         out = []
         while self.pool and len(out) < wanted:
             c = self.pool.pop(0)
@@ -208,6 +217,7 @@ class FakeDiscovery:
 
     async def export_sheet(self, kind, *, platform="", path=None):
         self.calls += 1
+        self.platform = platform
         path = path or self.tmp / "startups.xlsx"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x")
@@ -267,7 +277,8 @@ def env(tmp_path):
         logins=FakeLogins(),
         runlog=RunLog(paths.runs_file),
         events=[],
-        hn=None,
+        yc=None,
+        tracker=None,
     )
 
     def build():
@@ -281,7 +292,8 @@ def env(tmp_path):
             paths=paths,
             get_settings=lambda: ns.settings,
             logins=ns.logins,
-            hn=ns.hn,
+            yc=ns.yc,
+            tracker=ns.tracker,
             poll=0.01,
         )
 
@@ -733,62 +745,231 @@ def test_runlog_keeps_last_entries(tmp_path):
     assert log.recent()[0]["status"] == "done"
 
 
-# ------------------------------------------------------------ hacker news
-def hn_batch(*names):
-    return [company(n, f"https://{n.lower()}.dev", slug=f"hn-{n.lower()}") for n in names]
+# ------------------------------------------------------------ y combinator
+def yc_batch(*names):
+    return [company(n, f"https://{n.lower()}.dev", slug=f"yc-{n.lower()}") for n in names]
 
 
-def test_hacker_news_companies_go_to_apollo_with_wellfounds(env):
-    env.hn = FakeHN(hn_batch("Kite"))
+def test_yc_companies_go_to_apollo_with_wellfounds(env):
+    env.yc = FakeYC(yc_batch("Kite"))
     status = run(env, n=3)
     assert [row[1] for row in sheet_rows(status["output_path"])] == [
         "kite.dev",
         "alpha.io",
         "beta.io",
     ]
-    assert env.hn.resets == 1  # a new run reads this month's posts again
+    assert env.yc.resets == 1  # a new run reads the list again
     assert [c.name for c in env.store.added] == ["Kite"]  # listed on the Startups screen too
+    assert status["source_notice"] == ""
 
 
-def test_when_hacker_news_has_enough_wellfound_is_not_opened(env):
-    env.hn = FakeHN(hn_batch("Kite", "Moss", "Reed", "Sage"))
+def test_when_yc_has_enough_wellfound_is_not_opened(env):
+    env.yc = FakeYC(yc_batch("Kite", "Moss", "Reed", "Sage"))
     status = run(env, n=2)
     assert env.scan.started == []
     assert len(sheet_rows(status["output_path"])) == 2
     assert status["exhausted"] is False
 
 
-def test_hacker_news_is_not_used_when_turned_off(env):
-    env.hn = FakeHN(hn_batch("Kite"))
-    env.settings.use_hn_hiring = False
+def test_yc_is_not_used_when_turned_off(env):
+    env.yc = FakeYC(yc_batch("Kite"))
+    env.settings.use_yc = False
     run(env, n=2)
-    assert env.hn.asked == []
+    assert env.yc.asked == []
 
 
-def test_hacker_news_being_down_does_not_stop_the_run(env):
-    env.hn = FakeHN(fail=True)
+def test_yc_also_counts_when_only_startups_are_collected(env):
+    env.yc = FakeYC(yc_batch("Kite", "Moss"))
+    status = run(env, n=3, find_emails=False)
+    assert env.scan.started[0][1].max_profiles == 1  # Wellfound only for the one still missing
+    assert status["stage"] == "done"
+    assert env.discovery.platform == ""  # the Excel lists both sources
+
+
+def test_yc_being_down_is_shown_and_does_not_stop_the_run(env):
+    env.scan.batches = [batch("Alpha"), batch("Beta")]
+    env.yc = FakeYC(fail=True)
     status = run(env, n=2)
     assert status["stage"] == "done"
     assert [row[1] for row in sheet_rows(status["output_path"])] == ["alpha.io", "beta.io"]
+    assert "Y Combinator" in status["source_notice"] and "unavailable" in status["source_notice"]
+    assert env.runlog.recent()[0]["source_notice"] == status["source_notice"]
+    assert len(env.yc.asked) == 1  # not asked again in every round
 
 
-def test_hacker_news_skips_domains_apollo_already_handled(env):
-    env.hn = FakeHN(hn_batch("Kite", "Moss"))
-    env.ledger.statuses["kite.dev"] = "processed"
+def test_stop_works_between_two_yc_startups(env):
+    # Checking 50 websites takes minutes; Stop must not wait for all of them.
+    env.yc = FakeYC(yc_batch(*"ABCDEFGH"))
+    live = []
+
+    async def go():
+        p = env.build()
+        hand_out = env.yc.next_batch
+
+        async def stop_after_two(wanted, skip):
+            if len(getattr(env.store, "added", [])) == 2:
+                live.append(p.status()["scan"]["discovered"])
+                await p.stop()
+            return await hand_out(wanted, skip)
+
+        env.yc.next_batch = stop_after_two
+        await p.start(new_startups=4, find_emails=True)
+        return await finish(p)
+
+    status = asyncio.run(go())
+    assert status["stage"] == "stopped"
+    assert len(env.yc.pool) == 5 and env.emails.calls == []
+    assert live == [2]  # the number on Home goes up while it looks
+
+
+def test_stop_works_while_yc_websites_keep_failing(env):
+    checked = []
+
+    class DeadSites:
+        async def verify(self, url, *, company_name=""):
+            checked.append(company_name)
+            if len(checked) == 3:
+                await pipeline.stop()
+            return SimpleNamespace(ok=False, final_url=url, evidence="")
+
+    entries = [
+        {
+            "name": f"Dead{i}",
+            "website": f"https://dead{i}.dev",
+            "team_size": 5,
+            "batch": f"Winter {date.today().year}",
+            "status": "Active",
+            "isHiring": True,
+        }
+        for i in range(40)
+    ]
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=entries))
+    env.yc = YCombinatorSource(DeadSites(), transport=transport)
+    pipeline = env.build()
+
+    async def go():
+        await pipeline.start(new_startups=4, find_emails=True)
+        return await finish(pipeline)
+
+    status = asyncio.run(go())
+    assert status["stage"] == "stopped"
+    assert status["source_notice"] == ""  # stopping is not "Y Combinator is unavailable"
+    assert len(checked) == 3
+
+
+def test_yc_offers_a_startup_that_wellfound_passed_over(env, tmp_path):
+    # Wellfound saw Moss with 11-50 people while Settings asks for 1-10, so nobody looked it up.
+    env.store = Store(tmp_path / "startups.db")
+    passed_over = company("Moss", "https://moss.dev")
+    passed_over.website_key, passed_over.source_name = "moss.dev", "wellfound"
+    env.store.upsert_company(passed_over)
+    assert env.store.verified_companies() == []
+    env.yc = FakeYC(yc_batch("Moss"))
     status = run(env, n=1)
+    env.store.close()
     assert [row[1] for row in sheet_rows(status["output_path"])] == ["moss.dev"]
+
+
+def test_the_next_run_forgets_the_unavailable_notice(env):
+    env.yc = FakeYC(fail=True)
+
+    async def go():
+        p = env.build()
+        await p.start(new_startups=1, find_emails=True)
+        await finish(p)
+        env.yc.fail = False
+        await p.start(new_startups=1, find_emails=True)
+        return await finish(p)
+
+    assert asyncio.run(go())["source_notice"] == ""
 
 
 def test_exhausted_only_when_both_sources_have_nothing(env):
     env.scan.batches = []
-    env.hn = FakeHN(hn_batch("Kite"))
+    env.yc = FakeYC(yc_batch("Kite"))
     status = run(env, n=3)
     assert status["exhausted"] is True
     assert [row[1] for row in sheet_rows(status["output_path"])] == ["kite.dev"]
 
 
+# -------------------------------------------------------------- duplicates
+def sent_to_apollo(env):
+    rows = []
+    for call in env.emails.calls:
+        rows += csv.DictReader(call[0].read_text(encoding="utf-8").splitlines())
+    return [r["domain"] for r in rows]
+
+
+def test_company_key_ignores_www_and_app_addresses():
+    assert company_key("https://www.Acme.com/about") == "acme.com"
+    assert company_key("app.acme.com") == company_key("acme.com") == "acme.com"
+    assert company_key("app.hex.tech") == "hex.tech"
+    assert company_key("get.co.uk") == "get.co.uk"  # not a prefix of "co.uk"
+    assert company_key("acme.github.io") != company_key("other.github.io")
+
+
 def test_email_input_lists_a_domain_once(tmp_path):
-    # A Hacker News company Wellfound already found comes from both sources in one round.
+    # A Y Combinator company Wellfound already found comes from both sources in one round.
     path = tmp_path / "in.csv"
-    companies = [company("Kite", "https://kite.dev"), company("Kite", "https://www.kite.dev")]
-    assert write_email_input(companies, FakeLedger(), path) == 1
+    sites = ["https://kite.dev", "https://www.kite.dev", "https://app.kite.dev"]
+    assert write_email_input([company("Kite", s) for s in sites], FakeLedger(), path) == 1
+
+
+def test_a_startup_apollo_handled_under_another_address_is_not_paid_for_again(env):
+    env.ledger.statuses["app.alpha.io"] = "processed"
+    run(env, n=2)
+    assert sent_to_apollo(env) == ["beta.io"]
+
+
+def test_yc_skips_startups_apollo_or_the_list_already_has(env):
+    env.yc = FakeYC(yc_batch("Kite", "Moss", "Reed"))
+    env.ledger.statuses["kite.dev"] = "processed"
+    env.store.companies = [company("Moss", "https://moss.dev")]  # Wellfound found it last week
+    status = run(env, n=1)
+    assert [c.name for c in env.store.added] == ["Reed"]
+    assert len(sheet_rows(status["output_path"])) == 1
+
+
+def test_a_startup_the_user_already_emailed_never_reaches_apollo(env):
+    # Even when its ledger row is gone, for example after a reset.
+    env.tracker = SimpleNamespace(domains=lambda: {"alpha.io", "kite.dev"})
+    env.yc = FakeYC(yc_batch("Kite"))
+    run(env, n=3)
+    assert sent_to_apollo(env) == ["beta.io"]
+
+
+def test_an_own_list_skips_startups_already_handled_and_says_how_many(env, tmp_path):
+    env.ledger.statuses["alpha.io"] = "processed"
+    env.ledger.results["alpha.io"] = verified_result("alpha.io", "Alpha")
+    env.tracker = SimpleNamespace(domains=lambda: {"beta.io"})
+    path = tmp_path / "list.csv"
+    path.write_text(
+        "company_name,website\nAlpha,https://alpha.io\nBeta,https://beta.io\n"
+        "Gamma,https://gamma.io\nGamma,https://www.gamma.io\n",
+        encoding="utf-8",
+    )
+
+    async def go():
+        p = env.build()
+        await p.start_from_file(path, 5)
+        return await finish(p)
+
+    status = asyncio.run(go())
+    assert sent_to_apollo(env) == ["gamma.io"]
+    assert [row[1] for row in sheet_rows(status["output_path"])] == ["gamma.io"]
+    assert status["already_known"] == 2
+
+
+def test_an_own_list_with_nothing_new_never_calls_apollo(env, tmp_path):
+    env.ledger.statuses["alpha.io"] = "processed"
+    path = tmp_path / "list.csv"
+    path.write_text("company_name,website\nAlpha,https://alpha.io\n", encoding="utf-8")
+
+    async def go():
+        p = env.build()
+        await p.start_from_file(path, 5)
+        return await finish(p)
+
+    status = asyncio.run(go())
+    assert env.emails.calls == []
+    assert status["stage"] == "done" and status["already_known"] == 1

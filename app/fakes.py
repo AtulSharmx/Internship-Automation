@@ -40,6 +40,7 @@ def _company(i: int):
         website_status="verified",
         wellfound_url=f"https://wellfound.com/company/{slug}",
         source_id=slug,
+        source_name="wellfound",
         discovered_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
     )
 
@@ -72,15 +73,18 @@ class DevStore:
         return None
 
 
-class DevHN:
-    """Dev only: two hiring companies from "Hacker News", no network."""
+class DevYC:
+    """Dev only: two hiring companies from "Y Combinator", no network."""
 
     def reset(self) -> None:
         self.pool = [_company(1000), _company(1001)]
         for company in self.pool:
-            company.source_name, company.employee_count = "hacker news", ""
+            company.source_name, company.employee_count = "y combinator", "12 employees"
+            company.wellfound_url = ""
 
     async def next_batch(self, wanted: int, skip) -> list:
+        if os.environ.get("STARTUP_FINDER_FAKE_TROUBLE") == "ycdown":
+            raise OSError("yc-oss is down (dev only)")
         out = []
         while self.pool and len(out) < wanted:
             company = self.pool.pop(0)
@@ -174,8 +178,8 @@ class DevDiscovery:
         self.store = store
         self.exporter = SimpleNamespace(cfg=SimpleNamespace(export_dir=exports_dir))
 
-    async def export_sheet(self, kind, *, platform="", path=None):
-        rows = [[c.name, c.website, "Wellfound", c.employee_count] for c in self.store.companies]
+    async def export_sheet(self, kind, *, path=None):
+        rows = [[c.name, c.website, c.platform, c.employee_count] for c in self.store.companies]
         path = (
             path or self.exporter.cfg.export_dir / f"startups_{time.strftime('%Y%m%d-%H%M%S')}.xlsx"
         )
@@ -195,6 +199,9 @@ class DevLedger:
 
     def result_for(self, domain, wfid=""):
         return self.results.get(domain)
+
+    def handled_domains(self) -> list[str]:
+        return [d for d, status in self.statuses.items() if status != "no_candidate"]
 
     def record(self, domain: str, name: str) -> None:
         from apollo_tool.models import CompanyResult, Person

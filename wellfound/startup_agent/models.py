@@ -112,6 +112,9 @@ class SizeStatus:
     }
 
 
+#: source_name of the companies app/yc_hiring.py adds.
+Y_COMBINATOR = "y combinator"
+
 #: Human name of the platform a record came from.
 PLATFORM_NAMES = {
     "wellfound": "Wellfound",
@@ -121,6 +124,7 @@ PLATFORM_NAMES = {
     "angel_saved": "AngelList",
     "dbpedia": "DBpedia",
     "wikipedia": "Wikipedia",
+    Y_COMBINATOR: "Y Combinator",
     "web": "Web",
     "manual": "Manual import",
     "file": "Manual import",

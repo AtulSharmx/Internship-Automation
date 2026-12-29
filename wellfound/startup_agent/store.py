@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from .models import (
+    Y_COMBINATOR,
     Company,
     CompanyStatus,
     ImportSummary,
@@ -823,7 +824,19 @@ class Store:
                 merged.website_key = incoming.website_key
 
         size_conflict = False
-        if incoming.employee_count:
+        if Y_COMBINATOR in (existing.source_name, incoming.source_name):
+            # Y Combinator gives the exact head-count, so Wellfound's range never overrules it.
+            exact = incoming if incoming.source_name == Y_COMBINATOR else existing
+            merged.employee_count = exact.employee_count
+            merged.employee_min = exact.employee_min
+            merged.employee_max = exact.employee_max
+            merged.size_status = exact.size_status
+            merged.size_match = exact.size_match
+            # Remembered as a Y Combinator company, so the next Wellfound scan keeps this size.
+            merged.source_name = exact.source_name
+            merged.source_url = exact.source_url
+            merged.source_id = exact.source_id
+        elif incoming.employee_count:
             if not existing.employee_count:
                 merged.employee_count = incoming.employee_count
                 merged.employee_min = incoming.employee_min

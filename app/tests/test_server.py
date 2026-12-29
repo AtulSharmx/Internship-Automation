@@ -10,6 +10,7 @@ from app.engines import add_engine_paths
 from app.paths import AppPaths
 from app.runlog import RunLog
 from app.settings import AppSettings, load_settings
+from app.tracker import Tracker
 
 add_engine_paths()
 
@@ -89,8 +90,18 @@ class FakeStore:
                 website_status="verified",
                 discovered_at="2026-12-16T10:00:00",
                 wellfound_url="",
-                source_id="hn-beta.dev",
-                source_name="hacker news",
+                source_id="yc-beta.dev",
+                source_name="y combinator",
+            ),
+            SimpleNamespace(
+                name="Gamma",
+                website="https://gamma.dev",
+                employee_count="",
+                website_status="verified",
+                discovered_at="2026-12-10T10:00:00",
+                wellfound_url="",
+                source_id="",
+                source_name="an older source",
             ),
         ]
 
@@ -125,6 +136,7 @@ def ctx(tmp_path, saved):
         ledger=FakeLedger(),
         discovery=None,
         emails=None,
+        tracker=Tracker(paths.data / "tracker.db"),
         settings=AppSettings(exports_dir=str(tmp_path / "out")),
         on_settings_saved=saved.append,
     )
@@ -229,7 +241,7 @@ def test_startups_limit_capped_at_200(client, ctx):
 
 def test_startups_say_where_each_one_came_from(client):
     items = client.get("/api/startups").json()["items"]
-    assert [i["source"] for i in items] == ["Wellfound", "Hacker News"]
+    assert [i["source"] for i in items] == ["Wellfound", "Y Combinator", "Other"]
 
 
 def test_open_outside_exports_is_400(client, ctx, tmp_path, monkeypatch):
@@ -267,8 +279,8 @@ def test_startups_export_opens_the_written_sheet(client, ctx, tmp_path, monkeypa
     opened, calls = [], []
     sheet = tmp_path / "startups.xlsx"
 
-    async def export_sheet(kind, *, platform="", path=None):
-        calls.append((kind, platform, path))
+    async def export_sheet(kind, *, path=None):
+        calls.append((kind, path))
         return SimpleNamespace(path=sheet)
 
     ctx.discovery = SimpleNamespace(export_sheet=export_sheet)
@@ -276,9 +288,7 @@ def test_startups_export_opens_the_written_sheet(client, ctx, tmp_path, monkeypa
     response = client.post("/api/startups/export")
     assert response.status_code == 200
     assert response.json() == {"ok": True, "path": str(sheet)}
-    assert calls == [
-        ("xlsx", "wellfound", Path(ctx.settings.exports_dir) / "Startup Finder startups.xlsx")
-    ]
+    assert calls == [("xlsx", Path(ctx.settings.exports_dir) / "Startup Finder startups.xlsx")]
     assert opened == [sheet.resolve()]
 
 
@@ -515,7 +525,7 @@ def contacts(monkeypatch):
     from app import outreach
 
     found = [_contact()]
-    monkeypatch.setattr(outreach, "list_contacts", lambda apollo_db, wellfound_db: list(found))
+    monkeypatch.setattr(outreach, "list_contacts", lambda *_: list(found))
     return found
 
 
@@ -532,6 +542,17 @@ def test_emails_lists_every_contact_found(client, contacts):
     items = client.get("/api/emails").json()["items"]
     assert [i["email"] for i in items] == ["asha@quill.io"]
     assert items[0]["opened_at"] == ""
+
+
+def test_the_list_keeps_the_founders_already_written_to(client, ctx, monkeypatch):
+    from app import outreach
+
+    asked = []
+    monkeypatch.setattr(outreach, "list_contacts", lambda *args: asked.append(args[2]) or [])
+    ctx.tracker.mark("asha@quill.io", "quill.io", "Quill", "sent")
+    outreach.mark_opened(ctx.paths.data / "opened.json", "Ben@old.io")
+    client.get("/api/emails")
+    assert asked == [{"asha@quill.io", "ben@old.io"}]
 
 
 def test_a_draft_needs_the_users_name_first(client, contacts):
@@ -580,6 +601,85 @@ def test_open_in_gmail_refuses_a_bad_address(client, contacts, browser):
     body = {"to": "a@b.io&bcc=me@x.io", "subject": "Hi", "body": "Hello"}
     assert client.post("/api/emails/gmail", json=body).status_code == 400
     assert browser == []
+
+
+# ----------------------------------------------------------------- follow-ups
+def track(client, status="sent", domain="quill.io"):
+    return client.post("/api/tracker", json={"domain": domain, "status": status})
+
+
+def sent_days_ago(ctx, days):
+    from datetime import date, timedelta
+
+    ctx.tracker.mark(
+        "asha@quill.io", "quill.io", "Quill", "sent", date.today() - timedelta(days=days)
+    )
+
+
+def test_marking_an_email_sent_saves_today_and_the_status(client, ctx, contacts):
+    from datetime import date
+
+    assert client.get("/api/emails").json()["items"][0]["status"] == ""
+    assert track(client).status_code == 200
+    item = client.get("/api/emails").json()["items"][0]
+    assert (item["status"], item["sent_on"]) == ("sent", date.today().isoformat())
+    assert item["follow_up_due"] is False
+    assert ctx.tracker.get("asha@quill.io").company == "Quill"
+
+
+def test_every_status_can_be_set_and_sent_can_be_undone(client, contacts):
+    for status in ("sent", "replied", "interview", "rejected"):
+        assert track(client, status).status_code == 200
+        assert client.get("/api/emails").json()["items"][0]["status"] == status
+    assert track(client, "none").status_code == 200
+    assert client.get("/api/emails").json()["items"][0]["status"] == ""
+
+
+def test_the_tracker_refuses_unknown_statuses_and_startups(client, contacts):
+    assert track(client, "ghosted").status_code == 422
+    assert track(client, domain="nope.io").status_code == 404
+
+
+def test_a_due_follow_up_has_a_ready_draft_and_opens_in_gmail(client, ctx, contacts, browser):
+    sent_days_ago(ctx, 5)
+    ctx.settings.profile_name, ctx.settings.profile_want = "Riya", "backend intern"
+    ctx.settings.groq_api_key = "gsk_x"  # a follow-up is ready at once, without asking Groq
+    assert client.get("/api/emails").json()["items"][0]["follow_up_due"] is True
+    draft = client.post(
+        "/api/emails/draft", json={"domain": "quill.io", "follow_up": True}
+    ).json()
+    assert draft["subject"].startswith("Following up") and draft["to"] == "asha@quill.io"
+    mail = {k: draft[k] for k in ("to", "subject", "body")} | {"follow_up": True}
+    assert client.post("/api/emails/gmail", json=mail).status_code == 200
+    assert browser[0].startswith("https://mail.google.com/mail/?view=cm")
+    # Opening Gmail is not sending: it stays due until the user says it was sent.
+    assert client.get("/api/emails").json()["items"][0]["follow_up_due"] is True
+    assert client.post("/api/tracker/follow-up", json={"domain": "quill.io"}).status_code == 200
+    item = client.get("/api/emails").json()["items"][0]
+    assert item["follow_up_due"] is False and item["followed_up_on"]
+
+
+def test_a_founder_already_emailed_cannot_be_written_to_as_new(client, ctx, contacts, browser):
+    ctx.settings.profile_name = "Riya"
+    track(client)
+    assert client.post("/api/emails/draft", json={"domain": "quill.io"}).status_code == 409
+    mail = {"to": "Asha@quill.io", "subject": "Hi", "body": "Hello"}
+    assert client.post("/api/emails/gmail", json=mail).status_code == 409
+    assert browser == []
+
+
+def test_a_follow_up_needs_an_email_that_was_sent(client, ctx, contacts, browser):
+    ctx.settings.profile_name = "Riya"
+    draft = client.post("/api/emails/draft", json={"domain": "quill.io", "follow_up": True})
+    assert draft.status_code == 409
+    assert client.post("/api/tracker/follow-up", json={"domain": "quill.io"}).status_code == 409
+
+
+def test_a_startup_already_emailed_cannot_be_checked_in_apollo_again(client, ctx, contacts):
+    ctx.tracker.mark("asha@alpha.io", "alpha.io", "Alpha", "sent")
+    response = client.post("/api/reset-company", json={"domain": "alpha.io", "confirm": "RESET"})
+    assert response.status_code == 409 and "already emailed" in response.json()["detail"]
+    assert ctx.ledger.reset == []
 
 
 def test_profile_and_groq_key_can_be_saved_during_a_run(client, ctx):

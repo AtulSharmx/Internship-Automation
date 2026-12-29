@@ -23,7 +23,7 @@ from .apollo_api import (
     RevealCaptureError,
 )
 from .config import Settings, titles_for
-from .db import Database, now_iso
+from .db import HANDLED, Database, now_iso
 from .email_check import MXChecker
 from .excel_input import read_input
 from .excel_output import rows_from_results, write_emails_sheet
@@ -343,7 +343,7 @@ class RunManager:
             existing = self.db.find_company(row.domain, row.wellfound_company_id)
             if existing is not None:
                 status = existing["status"]
-                if status in {"processed", "attempting", "unknown"}:
+                if status in HANDLED:
                     continue
                 if status == "no_candidate":
                     checked = existing["last_checked_at"]
@@ -367,7 +367,7 @@ class RunManager:
         wfid = row.wellfound_company_id
 
         existing = self.db.result_for(domain, wfid)
-        if existing and existing.status in {"processed", "attempting", "unknown"}:
+        if existing and existing.status in HANDLED:
             self._log(f"Already in ledger ({existing.status}) - reusing, no credit spent")
             return
 
@@ -444,6 +444,20 @@ class RunManager:
             self.state.masked += masked_count
             self.state.people_found += len(people)
             self._log("No candidate - ledger marked no_candidate (0 credits)")
+            return
+
+        other = self.db.domain_of_founder(domain, person_id=candidate.href)
+        if other:
+            result = CompanyResult(
+                domain=domain,
+                company_name=company_name,
+                wellfound_company_id=wfid,
+                status="duplicate",
+                notes=f"same founder as {other}; no credit spent",
+            )
+            self.db.save_result(result, run_id)
+            self.state.skipped += 1
+            self._log(f"{candidate.full_name} was already found at {other} (0 credits)")
             return
 
         attempted = False
@@ -530,12 +544,15 @@ class RunManager:
                 notes += (
                     f"; revealed email domain {reveal_domain} differs from input domain {domain}"
                 )
+            other = self.db.domain_of_founder(domain, email=reveal.email)
+            if other:
+                notes += f"; same email as {other}, not shown again"
             result = CompanyResult(
                 domain=domain,
                 company_name=company_name,
                 wellfound_company_id=wfid,
-                status="processed",
-                email=reveal.email,
+                status="duplicate" if other else "processed",
+                email="" if other else reveal.email,
                 email_source="verified",
                 notes=notes,
                 revealed_name=reveal_name,
@@ -564,6 +581,10 @@ class RunManager:
 
         if credit_delta is not None:
             self.state.credits += credit_delta - 1
+        if other:
+            self.state.skipped += 1
+            self._log(f"the email was already found at {other}; not listed again")
+            return
         self.state.guessed += guessed
         self.state.verified += 1
         self.state.masked += masked

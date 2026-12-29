@@ -6,9 +6,32 @@ All notable changes to Startup Finder. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
+### Added
+
+- **Y Combinator startups.** Runs also take active, hiring Y Combinator startups with 1 to 50 people from batches of the last two years, read from the free [yc-oss](https://github.com/yc-oss/api) list. If the list is down, the app says so and goes on with Wellfound. Turn it off under **Settings > Also take hiring startups from Y Combinator**.
+- **Follow-ups.** **Mark as sent** on the Emails screen saves the date, startup and email. After 5 days with no answer the startup shows under **Follow-up due**, with a ready follow-up that opens in Gmail. Each email has a status: Sent, Replied, Interview or Rejected. Nothing is sent for you.
+- **No duplicates.** A startup already looked up or already emailed is skipped before Apollo is called, across runs, sources and your own lists. A founder already found at another startup is not paid for again when Apollo's free search shows it, and an email is never listed twice. A startup where Apollo had nobody cost nothing, so it is checked again after 7 days.
+
 ### Changed
 
-- The README opens with the new 12-minute video guide on YouTube (https://youtu.be/CzZgp8IPOKw), from download to the first email. The old version 1.0 video and the short demo clip in the repository are gone.
+- The startups Excel file lists both sources.
+- An email draft without a job in **Your profile** asks if the startup is hiring, instead of "looking for a a role".
+- The buttons on the Emails screen fit in the window size the app opens with.
+- The README has a new demo GIF and links to the 12-minute video guide on YouTube (https://youtu.be/CzZgp8IPOKw), from download to the first email. The old version 1.0 video is gone. All demo pictures use made-up people and companies.
+
+### Removed
+
+- The Hacker News "Who is hiring?" source.
+
+### Fixed
+
+- The website check no longer follows a redirect to a private address, such as your router. Before, a startup's website could make the app send a request inside your own network.
+- Closing an email draft while it is still being written no longer lets it replace the next draft you open.
+- Saving on the Emails screen no longer clears text in **Your profile** that is not saved yet.
+- A startup that was reset and looked up again gets its founder back, even if another startup lists the same founder.
+- When an older database has two founders for one startup, the Emails screen shows the one you already wrote to.
 
 ## [1.3.0] - 2026-12-21
 
@@ -86,7 +109,8 @@ tools.
 - Clear stops: closing the Wellfound window ends the scan and keeps what it found, and a
   failed Apollo security check stops the run with a message instead of retrying.
 
-[Unreleased]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/AtulSharmx/Internship-Automation/compare/v1.0.0...v1.1.0

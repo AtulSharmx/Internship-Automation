@@ -1,6 +1,6 @@
 # Media
 
-This folder holds the screenshots and the video guide thumbnail shown in the repository
+This folder holds the demo GIF, the screenshots and the video guide thumbnail shown in the repository
 [README](../../README.md). The README media sections are generated from these
 files; edit the files here, not the marker blocks in `README.md`.
 
@@ -16,11 +16,14 @@ lower-case and web-friendly, using hyphens instead of spaces (for example
 
 Current media:
 
-- `screenshots/home.png`, `startups.png`, `run-details.png`, `settings.png` —
-  2560×1600 screenshots of the app using its built-in demo data
-  (`STARTUP_FINDER_FAKE_ENGINES=1`), with example company names and domains and
-  a `_dev` Excel file name.
-- `video-guide.png` — 1280×720 thumbnail at the top of the README; it links to the video guide on YouTube (https://youtu.be/CzZgp8IPOKw). Made from the demo-data Home screenshot, not from a video frame.
+- `screenshots/home.png`, `startups.png`, `emails.png`, `email-draft.png`,
+  `run-details.png`, `settings.png`: 1280×800 screenshots of the app using its built-in demo data
+  (`STARTUP_FINDER_FAKE_ENGINES=1`), with made-up people and
+  companies on `*.example` domains.
+- `demo.gif`: the short demo at the top of the README, recorded from the same demo data.
+- `video-thumbnail.png`: the README picture that links to the video guide on YouTube (https://youtu.be/CzZgp8IPOKw).
+- `video-guide.png`: a spare 1280×720 thumbnail made from the Home screenshot; the README does not use it.
+- `social-preview.png`: 1280×640, uploaded by hand under **Settings > General > Social preview** on GitHub.
 
 ## Update the README
 

@@ -272,3 +272,70 @@ def test_run_stops_once_the_credit_limit_is_spent(tmp_path):
     assert matches == ["p@a.io", "p@b.io"]
     assert manager.state.credits == 2
     assert manager.db.result_for("c.io", "") is None  # left for the next run
+
+
+def _same_person_api(person_id_by_domain, email):
+    """Every company's founder is found; the reveal always gives the same email."""
+    import httpx
+
+    matches = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        if request.url.path.endswith("/people/match"):
+            matches.append(body["id"])
+            person = {
+                "name": "Asha Rao",
+                "title": "Founder",
+                "email": email,
+                "email_status": "verified",
+            }
+            return httpx.Response(200, json={"person": person})
+        person = {
+            "id": person_id_by_domain[body["q_organization_domains_list"][0]],
+            "first_name": "Asha",
+            "last_name_obfuscated": "Ra***o",
+            "title": "Founder",
+            "has_email": True,
+        }
+        return httpx.Response(200, json={"people": [person], "total_entries": 1})
+
+    return handler, matches
+
+
+def test_a_founder_already_found_at_another_startup_costs_no_credit(tmp_path):
+    handler, matches = _same_person_api({"acme.io": "p1", "acme-labs.io": "p1"}, "asha@acme.io")
+    manager = _run_with_cap(tmp_path, handler, ["acme.io", "acme-labs.io"], cap=5)
+    assert matches == ["p1"]  # the second startup was never paid for
+    assert manager.state.credits == 1 and manager.state.verified == 1
+    second = manager.db.result_for("acme-labs.io")
+    assert second.status == "duplicate" and second.email == "" and second.credit_spent == 0
+
+
+def test_an_email_already_found_at_another_startup_is_not_shown_again(tmp_path):
+    # Apollo sometimes keeps one founder under two ids; only the paid reveal shows it.
+    handler, matches = _same_person_api({"acme.io": "p1", "acme-labs.io": "p2"}, "Asha@acme.io")
+    manager = _run_with_cap(tmp_path, handler, ["acme.io", "acme-labs.io"], cap=5)
+    assert matches == ["p1", "p2"]
+    assert manager.state.credits == 2 and manager.state.verified == 1
+    second = manager.db.result_for("acme-labs.io")
+    assert second.status == "duplicate" and second.email == "" and second.credit_spent == 1
+    assert sorted(manager.db.handled_domains()) == ["acme-labs.io", "acme.io"]
+
+
+def test_a_duplicate_is_not_looked_up_again_in_the_next_run(tmp_path):
+    handler, matches = _same_person_api({"acme.io": "p1", "acme-labs.io": "p1"}, "asha@acme.io")
+    _run_with_cap(tmp_path, handler, ["acme.io", "acme-labs.io"], cap=5)
+    matches.clear()
+    manager = _run_with_cap(tmp_path, handler, ["acme-labs.io"], cap=5)
+    assert matches == [] and manager.state.credits == 0
+
+
+def test_a_startup_looked_up_again_after_a_reset_gets_its_founder_back(tmp_path):
+    # acme-labs.io only repeats acme.io's founder, so it must not block acme.io itself.
+    handler, _ = _same_person_api({"acme.io": "p1", "acme-labs.io": "p2"}, "asha@acme.io")
+    manager = _run_with_cap(tmp_path, handler, ["acme.io", "acme-labs.io"], cap=5)
+    assert manager.db.reset_domain("acme.io")
+    manager = _run_with_cap(tmp_path, handler, ["acme.io"], cap=5)
+    again = manager.db.result_for("acme.io")
+    assert (again.status, again.email) == ("processed", "asha@acme.io")

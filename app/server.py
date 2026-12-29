@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import outreach
+from . import __version__, outreach
 from .logins import SITES
 from .paths import STARTUPS_FILE, AppPaths, free_name
 from .runlog import RunLog
@@ -219,6 +219,7 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
     async def status() -> dict:
         data = ctx.pipeline.status()
         data["setup"] = read_setup(ctx.paths)
+        data["version"] = __version__
         return data
 
     @app.post("/api/run")

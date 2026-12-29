@@ -15,7 +15,7 @@ add_engine_paths()
 
 from apollo_tool.db import Database
 
-from app import outreach
+from app import __version__, outreach
 from app.main import build_context
 from app.paths import AppPaths
 from app.server import build_app
@@ -70,7 +70,7 @@ def ui(browser):
         page = context.new_page()
         page.set_default_timeout(5000)
         page.goto(f"http://127.0.0.1:{port}/#t")
-        page.wait_for_function("state.status")
+        page.wait_for_selector(".view:not([hidden])")
         page.evaluate("document.querySelector('#tour').hidden = true")
         page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
         page.click(".nav-item[data-view=emails]")
@@ -111,7 +111,7 @@ def test_arrow_keys_save_a_status_only_on_enter(ui):
     page.keyboard.press("Enter")
     page.wait_for_selector(".toast >> text=Interview")
     assert status_of(ctx) == "interview"
-    page.wait_for_function("document.activeElement.tagName === 'SELECT'")  # can go on from here
+    page.wait_for_selector("select:focus")  # can go on from here
 
 
 @arrow_keys
@@ -239,11 +239,145 @@ def test_the_sent_day_is_the_same_in_every_time_zone(ui, timezone):
     assert "sent 20 Dec" in page.inner_text("#due-list")
 
 
-def test_the_buttons_fit_in_the_window_the_app_opens_with(ui):
+def test_no_table_scrolls_sideways_at_any_window_size(ui):
     ctx, open_page = ui
     sent(ctx)
     page = open_page()
-    for width in (1164, 1280):  # app/main.py opens 1180 wide, borders included
-        page.set_viewport_size({"width": width, "height": 741})
-        hidden = "(w) => w.scrollWidth - w.clientWidth"
-        assert page.locator(".table-wrap:has(#emails-table)").evaluate(hidden) == 0
+    long = "Orbital Kitchen Systems International Holdings"
+    hidden = "(w) => w.scrollWidth - w.clientWidth"
+    page.route(
+        "**/api/startups?*",
+        lambda route: route.fulfill(json={"items": [{
+            "name": long, "website": f"https://{long.replace(' ', '-').lower()}.example",
+            "team_size": "1001-5000", "source": "Y Combinator", "website_status": "",
+            "email_status": "duplicate", "found": "2026-12-20"}], "limit": 50}),
+    )
+    page.route(
+        "**/api/runs",
+        lambda route: route.fulfill(json={"items": [{
+            "run_id": "r", "started_at": "2026-12-20 10:00", "status": "stopped",
+            "new_startups": 1200, "emails_verified": 200, "credits_used": 200, "credits_cap": 200}]}),
+    )
+    for view, table in (("emails", "#emails-table"), ("startups", "#startup-table"), ("runs", "#runs-table")):
+        page.click(f".nav-item[data-view={view}]")
+        page.wait_for_selector(f"{table} tbody tr:not(.skeleton)")
+        for width in (944, 1164, 1280, 1920):  # app/main.py: 960 is the smallest window, 1180 the first
+            page.set_viewport_size({"width": width, "height": 741})
+            assert page.locator(f".table-wrap:has({table})").evaluate(hidden) == 0, (view, width)
+            assert page.locator("html").evaluate(hidden) == 0, (view, width)
+            for cell in ("1001-5000", "Founder already found") if view == "startups" else ():
+                assert page.locator(f"{table} td", has_text=cell).evaluate(hidden) == 0, (cell, width)
+
+
+def test_the_number_buttons_work_like_the_built_in_ones(ui):
+    _, open_page = ui
+    page = open_page()
+    page.route("**/api/run", lambda route: route.fulfill(json={}))
+    page.click(".nav-item[data-view=home]")
+    plus = page.locator(".stepper-lg [aria-label=Increase]")
+    page.fill("#run-new", "199")
+    plus.dblclick()
+    page.wait_for_timeout(400)
+    assert page.input_value("#run-new") == "200"
+    seen = page.locator("#run-new").evaluate("(i) => getComputedStyle(i).color")
+    assert seen != "rgba(0, 0, 0, 0)"  # the number is not left hidden behind its animation
+
+    page.fill("#run-new", "5")
+    plus.hover()
+    page.mouse.down()
+    page.wait_for_timeout(900)
+    page.mouse.up()
+    held = int(page.input_value("#run-new"))
+    assert held > 7  # holding keeps counting
+    page.wait_for_timeout(200)
+    assert page.input_value("#run-new") == str(held)  # and stops with the button
+    with page.expect_request("**/api/run") as started:
+        page.keyboard.press("Enter")  # the field kept the focus, so Enter starts the run
+    assert started.value.post_data_json["new_startups"] == held
+
+
+def test_a_list_far_down_the_page_can_be_used(ui):
+    _, open_page = ui
+    page = open_page()
+    page.click(".nav-item[data-view=settings]")
+    browser_list = page.locator("#s-browser")
+    browser_list.scroll_into_view_if_needed()
+    before = browser_list.input_value()
+    if not browser_list.evaluate("() => CSS.supports('appearance', 'base-select')"):
+        pytest.skip("this browser opens the system's own list")
+    browser_list.click()
+    page.locator("#s-browser option:not(:checked)").first.click()  # fails when something covers it
+    assert browser_list.input_value() != before
+
+
+def test_a_finished_run_is_announced_once(ui):
+    _, open_page = ui
+    page = open_page()
+    same = page.evaluate("""() => {
+      const done = { ...state.status, stage: "done", run_id: "r", running: false,
+        scan: { new_verified: 2 }, emails: { verified: 1 }, output_path: "C:\\\\x\\\\a.xlsx" };
+      const nodes = () => ["title", "line", "file-name"].map((id) => $(`#result-${id}`).firstChild);
+      renderResult(done);
+      const first = nodes();
+      renderResult(done);
+      return first.every((node, i) => node && node === nodes()[i]);
+    }""")
+    assert same
+
+
+def test_a_run_opens_the_start_popup_and_it_closes_by_itself(ui):
+    _, open_page = ui
+    page = open_page()
+    page.route("**/api/run", lambda route: route.fulfill(json={}))
+    page.route("**/api/status", lambda route: route.fulfill(json={
+        "running": True, "stage": "discover", "run_id": "20261220-100000", "version": "1",
+        "scan": {"discovered": 3, "max_profiles": 9}, "emails": {}}))
+    page.click(".nav-item[data-view=home]")
+    page.click(".stepper-lg [aria-label=Increase]")
+    asked = int(page.input_value("#run-new"))
+    page.click("#run-start")
+    page.wait_for_selector("#launch-dialog[open]")
+    assert page.inner_text("#launch-title") == f"Finding {asked} emails"
+    page.wait_for_selector('#launch-dialog [data-step=discover][data-state="active"]')
+    page.wait_for_selector("#launch-dialog", state="hidden")
+    page.route("**/api/stop", lambda route: route.fulfill(json={}))
+    page.click("#run-stop")
+    assert page.inner_text("#run-stop") == "Stopping"
+    assert page.is_disabled("#run-stop")
+
+
+def test_the_save_bar_shows_only_while_something_is_unsaved(ui):
+    ctx, open_page = ui
+    ctx.settings.apollo_api_key = "test-key"
+    page = open_page()
+    page.click(".nav-item[data-view=settings]")
+    assert page.is_hidden("#savebar")
+    page.click("#apollo-key-remove")  # changes nothing on screen that counts as typing
+    page.wait_for_selector("#savebar", state="visible")
+    page.click("#settings-save")
+    page.wait_for_selector("#savebar", state="hidden")
+    assert ctx.settings.apollo_api_key == ""
+
+
+def test_picking_from_the_open_list_with_the_keyboard_saves(ui):
+    ctx, open_page = ui
+    sent(ctx)
+    page = open_page()
+    select = row(page).locator("select")
+    if not select.evaluate("() => CSS.supports('appearance', 'base-select')"):
+        pytest.skip("this browser opens the system's own list")
+    select.focus()
+    page.keyboard.press("Space")
+    page.keyboard.press("ArrowDown")
+    page.wait_for_timeout(200)
+    assert status_of(ctx) == "sent"
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".toast >> text=Replied")
+    assert status_of(ctx) == "replied"
+
+
+def test_settings_shows_the_app_version(ui):
+    _, open_page = ui
+    page = open_page()
+    page.click('[data-view="settings"]')
+    assert page.inner_text("#app-version") == f"Version {__version__}"

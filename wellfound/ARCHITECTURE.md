@@ -61,7 +61,7 @@ Exactly four columns, one row per confirmed 1-10 company:
 
 The collector (`startup_agent/sources/wellfound_browser.py`):
 
-1. opens a **visible** browser (Firefox on Linux, Chromium elsewhere) with your `browser_profile` (your sign-in)
+1. opens a **visible** browser with your `browser_profile` (your sign-in). From this CLI and from `run.py` that is **Chromium on every system**: these entry points do not read the desktop app's **Settings > Browser to use**, so on Linux run `.venv/bin/python -m playwright install chromium` (installing only Firefox does not cover this path). The desktop app on Linux opens **Firefox** from its Settings instead.
 2. opens `https://wellfound.com/jobs`, opens the filter drawer, switches off
    every other company size, switches on
    **`form-input--companySizes--SIZE_1_10`** and presses "View results"
@@ -144,7 +144,7 @@ draws a hard line:
 
 What it **does** have is a **browser collector in your own visible, signed-in
 session** (`startup_agent/sources/wellfound_browser.py`): it opens a normal
-browser window (Firefox on Linux, Chromium elsewhere), uses Wellfound's own **"1-10 employees"** filter, reads the
+browser window (the desktop app on Linux: Firefox from its Settings; the CLI path and every other system: Chromium), uses Wellfound's own **"1-10 employees"** filter, reads the
 startup cards and opens each company profile to get its website. It is paced
 like a person, it is bounded by a configurable maximum, and **a verification
 page stops the run** instead of being worked around. That is your account and
@@ -158,7 +158,7 @@ and in the setup wizard.
 
 | Source | How it is used | Policy |
 |---|---|---|
-| **Wellfound (your browser)** | visible browser (Firefox on Linux, Chromium elsewhere), your session, site's own 1-10 filter, profile visits | your account; stops at any challenge |
+| **Wellfound (your browser)** | visible browser (desktop app on Linux: Firefox from Settings; CLI path and elsewhere: Chromium), your session, site's own 1-10 filter, profile visits | your account; stops at any challenge |
 | **DBpedia** (open dataset) | One bounded SPARQL query; `robots.txt` allows `/sparql` | real published headcounts |
 | **Manual import** | CSV / TSV / JSON / JSONL / XLSX / saved HTML | your own data, your own export |
 | **Saved page** | Parse HTML you saved from your own browser | never makes a network request |

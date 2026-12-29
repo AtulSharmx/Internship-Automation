@@ -717,6 +717,6 @@ def test_on_a_mac_files_open_with_the_open_command(monkeypatch, tmp_path):
 def test_on_linux_files_open_with_xdg_open(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(server.sys, "platform", "linux")
-    monkeypatch.setattr(server.subprocess, "run", lambda args, **kw: calls.append(args))
+    monkeypatch.setattr(server.subprocess, "Popen", lambda args, **kw: calls.append(args))
     server.open_path(tmp_path)
     assert calls == [["xdg-open", str(tmp_path)]]

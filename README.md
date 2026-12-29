@@ -106,11 +106,11 @@ Open the `.dmg` and drag **Startup Finder** onto **Applications**. Then open it 
 | | File | Use it when |
 |---|---|---|
 | **AppImage** | [`StartupFinder-x86_64.AppImage`](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-x86_64.AppImage) | You want one file that runs on almost any distro, with nothing installed. |
-| **.deb** (recommended on Ubuntu/Debian) | [`startup-finder_1.3.0_amd64.deb`](https://github.com/AtulSharmx/Internship-Automation/releases/latest) | You are on Ubuntu or Debian and want it in the app menu like any normal app. |
+| **.deb** (recommended on Ubuntu/Debian) | [`startup-finder_1.4.0_amd64.deb`](https://github.com/AtulSharmx/Internship-Automation/releases/latest) | You are on Ubuntu or Debian and want it in the app menu like any normal app. |
 
 **AppImage:** download it, then run `chmod +x StartupFinder-x86_64.AppImage && ./StartupFinder-x86_64.AppImage`. It shows its window with the system's WebKit2GTK library: on Debian or Ubuntu install it once with `sudo apt install gir1.2-webkit2-4.1`.
 
-**.deb:** download it, then run `sudo apt install ./startup-finder_1.3.0_amd64.deb` — it pulls in the WebKit2GTK library the app needs and the libraries its bundled Firefox uses. (`sudo dpkg -i startup-finder_1.3.0_amd64.deb` works too; if it complains about missing packages, run `sudo apt-get install -f`.)
+**.deb:** download it, then run `sudo apt install ./startup-finder_1.4.0_amd64.deb` — it pulls in the WebKit2GTK library the app needs and the libraries its bundled Firefox uses. The version in the file name changes with each release: use the name of the file you actually downloaded. (`sudo dpkg -i startup-finder_1.4.0_amd64.deb` works too; if it complains about missing packages, run `sudo apt-get install -f`.)
 
 **Browser:** Firefox is the default on Linux, and it **ships inside the app**: Playwright's own Firefox, not the Firefox from your distro's repositories. Installing or uninstalling the system Firefox changes nothing — the app always uses its own copy, which grew the Linux download from about 154 MB to about 263 MB. **Settings > Browser to use** can switch to Chrome or Edge instead; those you install yourself.
 
@@ -336,7 +336,7 @@ Needs Git and Python 3.14 (`winget install Python.Python.3.14 Git.Git`).
 git clone https://github.com/AtulSharmx/Internship-Automation.git; Set-Location Internship-Automation; py -3.14 -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt -c requirements-lock.txt; .\.venv\Scripts\python.exe -m app
 ```
 
-On Linux the window needs the GTK libraries first: `sudo apt install gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgirepository-2.0-dev libcairo2-dev pkg-config`, then:
+On Linux the window needs the GTK libraries first: `sudo apt install gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgirepository-2.0-dev libgirepository1.0-dev libcairo2-dev pkg-config`, then:
 
 ```bash
 git clone https://github.com/AtulSharmx/Internship-Automation.git && cd Internship-Automation

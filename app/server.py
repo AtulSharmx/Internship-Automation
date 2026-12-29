@@ -113,7 +113,10 @@ def open_path(path: Path) -> None:
     if sys.platform == "darwin":
         subprocess.run(["open", str(path)], check=False)
     elif sys.platform.startswith("linux"):
-        subprocess.run(["xdg-open", str(path)], check=False)
+        # xdg-open can stay alive until the application it opens exits, which
+        # would freeze the API event loop these endpoints run on: start it and
+        # do not wait. A failure to launch still raises right here.
+        subprocess.Popen(["xdg-open", str(path)])
     else:
         os.startfile(str(path))
 

@@ -237,12 +237,15 @@ def test_xdg_data_home_moves_the_data_folder_on_linux(monkeypatch, tmp_path):
     assert AppPaths.default().home == tmp_path / "xdg" / "Startup Finder"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="keyring is not installed on Windows")
 def test_a_linux_without_a_keyring_says_what_to_install(monkeypatch, keychain_originals):
     """No Secret Service: the error names the packages to install, not keyring's raw text."""
     import keyring
     from keyring.errors import NoKeyringError
 
     from app import secretstore
+
+    monkeypatch.setattr(secretstore, "LINUX", True)  # exercise the Linux branch on any OS
 
     def no_backend(*args, **kwargs):
         raise NoKeyringError("No recommended backend was available.")
@@ -258,3 +261,38 @@ def test_a_linux_without_a_keyring_says_what_to_install(monkeypatch, keychain_or
     with pytest.raises(ValueError, match="gnome-keyring"):
         secretstore.unprotect("keychain", "groq_api_key")
     assert secretstore.protect("", "groq_api_key") == ""  # saving without a keyring still works
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="keyring is not installed on Windows")
+def test_a_locked_or_broken_keyring_says_so_instead_of_crashing(monkeypatch, keychain_originals):
+    """keyring 25 raises KeyringLocked and InitError, not NoKeyringError. settings.py
+    catches only OSError and ValueError, so both must arrive as ValueError -- and a
+    delete that did not happen must not read as if it had."""
+    import keyring
+    from keyring.errors import InitError, KeyringLocked
+
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "LINUX", True)
+    for name, real in keychain_originals.items():
+        monkeypatch.setattr(secretstore, name, real)
+
+    def locked(*args, **kwargs):
+        raise KeyringLocked("The keyring is locked")
+
+    monkeypatch.setattr(keyring, "set_password", locked)
+    monkeypatch.setattr(keyring, "get_password", locked)
+    monkeypatch.setattr(keyring, "delete_password", locked)
+    with pytest.raises(ValueError, match="locked"):
+        secretstore.protect("gsk_x", "groq_api_key")
+    with pytest.raises(ValueError, match="locked"):
+        secretstore.unprotect("keychain", "groq_api_key")
+    with pytest.raises(ValueError, match="locked"):
+        secretstore.protect("", "groq_api_key")  # a failed delete must stay visible
+
+    def broken(*args, **kwargs):
+        raise InitError("cannot initialize the backend")
+
+    monkeypatch.setattr(keyring, "set_password", broken)
+    with pytest.raises(ValueError, match="could not be used"):
+        secretstore.protect("gsk_x", "groq_api_key")

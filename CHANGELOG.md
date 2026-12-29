@@ -27,6 +27,7 @@ All notable changes to Startup Finder. The format follows
 
 ### Fixed
 
+- The website check no longer follows a redirect to a private address, such as your router. Before, a startup's website could make the app send a request inside your own network.
 - Closing an email draft while it is still being written no longer lets it replace the next draft you open.
 - Saving on the Emails screen no longer clears text in **Your profile** that is not saved yet.
 - A startup that was reset and looked up again gets its founder back, even if another startup lists the same founder.

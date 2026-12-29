@@ -1,4 +1,5 @@
 import logging
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
@@ -213,6 +214,14 @@ def test_settings_put_saves_and_applies(client, ctx, saved):
     assert response.status_code == 200
     assert load_settings(ctx.paths).new_per_run == 40
     assert saved[-1].new_per_run == 40
+
+
+def test_settings_put_accepts_firefox_on_linux(client, ctx, saved, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    response = client.put("/api/settings", json={"browser": "firefox"})
+    assert response.status_code == 200
+    assert load_settings(ctx.paths).browser == "firefox"
+    assert saved[-1].browser == "firefox"
 
 
 def test_settings_put_keeps_token_when_placeholder_sent(client, ctx):
@@ -703,3 +712,11 @@ def test_on_a_mac_files_open_with_the_open_command(monkeypatch, tmp_path):
     monkeypatch.setattr(server.subprocess, "run", lambda args, **kw: calls.append(args))
     server.open_path(tmp_path)
     assert calls == [["open", str(tmp_path)]]
+
+
+def test_on_linux_files_open_with_xdg_open(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(server.sys, "platform", "linux")
+    monkeypatch.setattr(server.subprocess, "run", lambda args, **kw: calls.append(args))
+    server.open_path(tmp_path)
+    assert calls == [["xdg-open", str(tmp_path)]]

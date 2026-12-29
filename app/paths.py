@@ -45,6 +45,11 @@ class AppPaths:
             return cls(Path(override))
         if sys.platform == "darwin":
             return cls(Path.home() / "Library" / "Application Support" / APP_NAME)
+        if sys.platform.startswith("linux"):
+            # XDG Base Directory: ~/.local/share unless $XDG_DATA_HOME says otherwise.
+            xdg = Path(os.getenv("XDG_DATA_HOME", "")).expanduser()
+            data = xdg if xdg.is_absolute() else Path.home() / ".local" / "share"
+            return cls(data / APP_NAME)
         base = os.getenv("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
         return cls(Path(base) / APP_NAME)
 

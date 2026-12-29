@@ -30,8 +30,17 @@ _BUCKET_INDEX = {suffix: i for i, (suffix, *_rest) in enumerate(SIZE_BUCKETS)}
 BROWSERS = ("msedge", "chrome")
 
 
+def _browsers() -> tuple[str, ...]:
+    """The browser choices valid on this platform; Firefox is a Linux option."""
+    if sys.platform.startswith("linux"):
+        return (*BROWSERS, "firefox")
+    return BROWSERS
+
+
 def _default_browser() -> str:
-    """Edge comes with Windows; on a Mac, Chrome is the browser people usually have."""
+    """Edge comes with Windows and Chrome with a Mac; on Linux the app ships its own Firefox, so that is the default."""
+    if sys.platform.startswith("linux"):
+        return "firefox"
     return "chrome" if sys.platform == "darwin" else "msedge"
 
 
@@ -91,8 +100,11 @@ class AppSettings:
         _check_range("People pages per company", self.people_pages, 1, 5)
         if self.contact_role not in ("founder", "tech", "hiring"):
             raise ValueError("Whose email must be Founder, Tech lead or Hiring.")
-        if self.browser not in BROWSERS:
-            raise ValueError("Browser must be Edge or Chrome.")
+        allowed = _browsers()
+        if self.browser not in allowed:
+            names = {"msedge": "Edge", "chrome": "Chrome", "firefox": "Firefox"}
+            listed = [names[b] for b in allowed]
+            raise ValueError(f"Browser must be {', '.join(listed[:-1])} or {listed[-1]}.")
         if not str(self.exports_dir).strip():
             raise ValueError("Choose a folder for the Excel files.")
         for label, value, most in (

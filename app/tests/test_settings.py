@@ -52,7 +52,7 @@ def test_out_of_range_new_per_run_rejected():
 
 def test_bad_browser_rejected():
     with pytest.raises(ValueError, match="Browser"):
-        AppSettings(browser="firefox").validate()
+        AppSettings(browser="safari").validate()
 
 
 def test_corrupt_file_loads_defaults(paths):
@@ -197,3 +197,64 @@ def test_a_mac_drives_chrome_by_default(monkeypatch):
     assert AppSettings().browser == "chrome"
     monkeypatch.setattr(sys, "platform", "win32")
     assert AppSettings().browser == "msedge"
+
+
+def test_a_linux_drives_firefox_by_default(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert AppSettings().browser == "firefox"
+
+
+def test_firefox_is_a_browser_choice_only_on_linux(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert AppSettings(browser="firefox").validate().browser == "firefox"
+    for other in ("win32", "darwin"):
+        monkeypatch.setattr(sys, "platform", other)
+        with pytest.raises(ValueError, match="Edge or Chrome"):
+            AppSettings(browser="firefox").validate()
+
+
+def test_switching_to_firefox_is_saved_and_loaded(paths, monkeypatch, memory_keychain):
+    monkeypatch.setattr(sys, "platform", "linux")
+    save_settings(paths, AppSettings(browser="firefox"))
+    assert load_settings(paths).browser == "firefox"
+    save_settings(paths, AppSettings(browser="chrome"))  # and back again
+    assert load_settings(paths).browser == "chrome"
+
+
+def test_on_linux_data_lives_in_xdg_data_home(monkeypatch, tmp_path):
+    monkeypatch.delenv("STARTUP_FINDER_HOME")
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert AppPaths.default().home == tmp_path / ".local" / "share" / "Startup Finder"
+
+
+def test_xdg_data_home_moves_the_data_folder_on_linux(monkeypatch, tmp_path):
+    monkeypatch.delenv("STARTUP_FINDER_HOME")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert AppPaths.default().home == tmp_path / "xdg" / "Startup Finder"
+
+
+def test_a_linux_without_a_keyring_says_what_to_install(monkeypatch, keychain_originals):
+    """No Secret Service: the error names the packages to install, not keyring's raw text."""
+    import keyring
+    from keyring.errors import NoKeyringError
+
+    from app import secretstore
+
+    def no_backend(*args, **kwargs):
+        raise NoKeyringError("No recommended backend was available.")
+
+    monkeypatch.setattr(keyring, "set_password", no_backend)
+    monkeypatch.setattr(keyring, "get_password", no_backend)
+    monkeypatch.setattr(keyring, "delete_password", no_backend)
+    for name, real in keychain_originals.items():
+        monkeypatch.setattr(secretstore, name, real)
+
+    with pytest.raises(ValueError, match="gnome-keyring libsecret-1-0"):
+        secretstore.protect("gsk_x", "groq_api_key")
+    with pytest.raises(ValueError, match="gnome-keyring"):
+        secretstore.unprotect("keychain", "groq_api_key")
+    assert secretstore.protect("", "groq_api_key") == ""  # saving without a keyring still works

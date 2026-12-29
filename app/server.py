@@ -112,6 +112,8 @@ def open_path(path: Path) -> None:
     """Open a file or folder the way a double-click would."""
     if sys.platform == "darwin":
         subprocess.run(["open", str(path)], check=False)
+    elif sys.platform.startswith("linux"):
+        subprocess.run(["xdg-open", str(path)], check=False)
     else:
         os.startfile(str(path))
 

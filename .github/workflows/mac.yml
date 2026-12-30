@@ -1,6 +1,6 @@
 # Builds and checks the Mac app on GitHub's Macs (Apple chip and Intel).
 # Every run keeps the .dmg, .zip and screenshots of each screen as downloadable artifacts.
-# Publishing a GitHub release also attaches the .dmg and .zip to that release.
+# Publishing a GitHub release also attaches the .dmg and .zip, unless that release already has them.
 name: Mac app
 
 on:
@@ -80,4 +80,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" dist/StartupFinder-mac-*.dmg dist/StartupFinder-mac-*.zip --clobber
+        # Files already there stay as they are, so they keep matching the release's SHA256SUMS.txt.
+        run: |
+          have=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for file in dist/StartupFinder-mac-*.dmg dist/StartupFinder-mac-*.zip; do
+            grep -qxF "$(basename "$file")" <<< "$have" || gh release upload "$TAG" "$file"
+          done

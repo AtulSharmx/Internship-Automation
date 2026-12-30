@@ -146,10 +146,10 @@ Click **Start run**.
 
 ### 2. While it runs
 
-The run card shows four steps (**Find startups**, **Check websites**, **Find emails**, **Excel file**), how long it has been running, and four live numbers: startups found, websites checked, emails found and Apollo credits used. The sidebar shows **Run in progress** from any screen.
+The run card shows four steps (**Find startups**, **Check websites**, **Find emails**, **Excel file**), how long it has been running, and four live numbers: startups found, websites checked, emails found and Apollo credits used. The sidebar shows that a run is on, and for how long, from any screen.
 
 - **Stop run** stops cleanly. Everything found so far is saved and written to Excel.
-- If **Wellfound asks you to verify** or sign in again, a yellow banner appears. Click **Show the Wellfound window**, finish the check there, then **Continue**. The app never gets past a security check for you.
+- If **Wellfound asks you to verify** or sign in again, a notice appears at the top of **Home**. Click **Show the Wellfound window**, finish the check there, then **Continue**. The app never gets past a security check for you.
 - If the app closes in the middle, the next start offers **Resume run** to pick up where it stopped.
 
 ### 3. When it finishes
@@ -169,7 +169,7 @@ Open **Emails**. Fill in **Your profile** once: your name, the job you want, one
 
 ### 5. Follow up
 
-1. After you press Send in Gmail, click **Mark as sent** on that row. The app saves the date, the startup and the email.
+1. After you press Send in Gmail, click the tick (**Mark as sent**) on that row. The app saves the date, the startup and the email.
 2. After 5 days with no answer, the startup shows under **Follow-up due** at the top of **Emails**. **Write follow-up** has a short reminder ready, and **Open in Gmail** opens it filled in. You press Send.
 3. Click **Follow-up sent** when it is done. Each startup gets one follow-up.
 4. Set the status to **Replied**, **Interview** or **Rejected** when you hear back; it then leaves the list. **Not sent** undoes a mistake.
@@ -244,7 +244,7 @@ Before `/people/match` the ledger (`apollo.db`) marks the company `attempting` w
 
 ## Settings
 
-Open **Settings**, change what you need, and click **Save settings**. The bar at the bottom shows **Unsaved changes** until you do. Keys and tokens are stored encrypted on your laptop (Windows DPAPI, or the Mac Keychain) and are never shown again in clear text.
+Open **Settings**, change what you need, and click **Save settings**. A bar with **Unsaved changes** stays at the bottom until you do. Keys and tokens are stored encrypted on your laptop (Windows DPAPI, or the Mac Keychain) and are never shown again in clear text.
 
 | Setting | Default | What it does |
 |---|---|---|

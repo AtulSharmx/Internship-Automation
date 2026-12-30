@@ -310,6 +310,37 @@ def test_a_list_far_down_the_page_can_be_used(ui):
     assert browser_list.input_value() != before
 
 
+@pytest.mark.parametrize("width", [960, 1280])
+def test_the_status_controls_sit_together_and_clear_of_the_date(ui, width):
+    _, open_page = ui
+    page = open_page()
+    page.set_viewport_size({"width": width, "height": 800})
+    row(page).get_by_role("button", name="Mark as sent").click()
+    row(page).get_by_role("button", name="Not sent").wait_for()
+    date_gap, button_gap = page.evaluate("""() => {
+      const select = $("#emails-table select"), cells = select.closest("tr").cells, date = document.createRange();
+      date.selectNodeContents(cells[3]);
+      const button = $("button", select.closest("tr")).getBoundingClientRect(), box = select.getBoundingClientRect();
+      return [box.left - date.getBoundingClientRect().right, button.left - box.right];
+    }""")
+    assert date_gap >= 24
+    assert 0 < button_gap <= 12
+
+
+def test_a_closing_draft_keeps_its_layout(ui):
+    _, open_page = ui
+    page = open_page()
+    row(page).get_by_role("button", name="Write email").click()
+    page.wait_for_selector("#draft-dialog[data-state=ready]")
+    before, closing = page.evaluate("""async () => {
+      const dialog = $("#draft-dialog"), head = $(".dialog-head", dialog), before = head.offsetWidth;
+      dialog.close();
+      await new Promise(requestAnimationFrame);
+      return [before, head.offsetWidth];
+    }""")
+    assert closing in (before, 0)  # fading out as it was, or already gone
+
+
 def test_a_finished_run_is_announced_once(ui):
     _, open_page = ui
     page = open_page()

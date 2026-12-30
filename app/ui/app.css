@@ -528,7 +528,8 @@ input[type="file"]::file-selector-button {
 .cell-action .btn + .btn { margin-left: 6px; }
 /* Room for the focus ring, which the cell would cut off. */
 .table td:has(.btn, select) { padding-block: 6px; }
-#emails-table select { width: 100%; }
+#emails-table :is(th, td):nth-child(5) { padding-left: 24px; }
+.cell-status { display: flex; align-items: center; gap: 8px; }
 .skeleton span { position: relative; display: block; height: 10px; width: 72%; margin: 5px 0; border-radius: 5px; overflow: hidden; background: var(--surface-2); }
 .skeleton span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--border-strong), transparent); animation: shimmer 1.3s ease-in-out infinite; }
 @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
@@ -631,8 +632,8 @@ dialog > p { margin-top: 6px; color: var(--text-2); }
 #exhausted-dialog { width: 440px; }
 
 /* Email draft: a fixed head and foot, and only the letter scrolls. */
-#draft-dialog { width: 640px; max-height: calc(100vh - 48px); padding: 0; }
-#draft-dialog[open] { display: flex; flex-direction: column; }
+#draft-dialog { flex-direction: column; width: 640px; max-height: calc(100vh - 48px); padding: 0; }
+#draft-dialog[open] { display: flex; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 14px 20px; border-bottom: 1px solid var(--border); }
 .draft-form { display: flex; flex-direction: column; min-height: 0; }
 .draft-body { display: grid; gap: 6px; padding: 16px 20px; overflow-y: auto; }

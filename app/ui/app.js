@@ -1577,10 +1577,16 @@ function statusSelect(c) {
   return select;
 }
 
-function sentCell(c) {
-  if (!c.status) return [c.opened_at ? `Opened ${dayText(c.opened_at)}` : "Not sent"];
+// Status and actions. Once an email is sent, both share one cell so its two controls sit together.
+function sentCells(c) {
+  if (!c.status) {
+    return [el("td", { className: "clip" }, c.opened_at ? `Opened ${dayText(c.opened_at)}` : "Not sent"),
+      el("td", { className: "cell-action" }, ...emailActions(c))];
+  }
   const days = `Sent ${dayText(c.sent_on)}${c.followed_up_on ? `, followed up ${dayText(c.followed_up_on)}` : ""}`;
-  return [statusSelect(c), el("span", { className: "cell-sub clip", textContent: days })];
+  const undo = asText(actionButton("close", "Not sent", () => askUnsent(c)));
+  return [el("td", { colSpan: 2 }, el("div", { className: "cell-status" }, statusSelect(c), undo),
+    el("span", { className: "cell-sub clip", textContent: days }))];
 }
 
 function actionButton(name, label, onClick) {
@@ -1613,7 +1619,6 @@ const asIcon = (button) => {
 const asText = (button) => { $("svg", button).remove(); return button; };
 
 function emailActions(c) {
-  if (c.status) return [asText(actionButton("close", "Not sent", () => askUnsent(c)))];
   const write = actionButton("mail", c.opened_at ? "Write again" : "Write email", (b) => openDraft(c, b));
   const sent = actionButton("check", "Mark as sent", (b) => busy(b, () =>
     track("/api/tracker", { domain: c.domain, status: "sent" }, `${c.startup}: marked as sent. A follow-up is ready in 5 days.`)));
@@ -1670,8 +1675,7 @@ async function loadEmails(domain = "") {
         twoLines(c.name || "Unknown", c.role),
         clipCell(c.email),
         dayCell(c.found_at),
-        el("td", { className: "clip" }, ...sentCell(c)),
-        el("td", { className: "cell-action" }, ...emailActions(c)));
+        ...sentCells(c));
     }));
     refocus();
   } catch (err) {

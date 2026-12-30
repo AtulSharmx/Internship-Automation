@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from app.main import build_context, free_port, prune_diagnostics, release_instance, single_instance
+from app.main import (
+    build_context,
+    free_port,
+    prune_diagnostics,
+    release_instance,
+    single_instance,
+    window_color,
+)
 from app.paths import AppPaths
 from app.settings import AppSettings
 
@@ -152,3 +159,12 @@ def test_closing_is_allowed_when_idle_or_after_quit():
     assert closing_handler(Window(), lambda: False, allow_close)() is True
     allow_close.set()
     assert closing_handler(Window(), lambda: True, allow_close)() is True
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reads the Windows theme setting")
+@pytest.mark.parametrize(("light", "color"), [(0, "#141415"), (1, "#FAFAFA")])
+def test_the_window_opens_in_the_system_theme(monkeypatch, light, color):
+    import winreg
+
+    monkeypatch.setattr(winreg, "QueryValueEx", lambda *_: (light, winreg.REG_DWORD))
+    assert window_color() == color

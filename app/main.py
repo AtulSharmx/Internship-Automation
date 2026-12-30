@@ -10,6 +10,7 @@ import logging.handlers
 import os
 import secrets
 import socket
+import sys
 import threading
 import time
 import urllib.request
@@ -103,6 +104,21 @@ def prune_imports(folder: Path, days: int = 90) -> None:
     _remove_older_than(
         [p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in suffixes], days
     )
+
+
+def window_color() -> str:
+    """The page's own background for the system theme, so the window does not flash as it opens."""
+    if sys.platform == "win32":
+        import winreg
+
+        key = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as opened:
+                if winreg.QueryValueEx(opened, "AppsUseLightTheme")[0] == 0:
+                    return "#141415"
+        except OSError:
+            pass  # an older Windows without the setting: light
+    return "#FAFAFA"
 
 
 def closing_handler(window, is_running: Callable[[], bool], allow_close: threading.Event):
@@ -307,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         width=1180,
         height=780,
         min_size=(960, 640),
-        background_color="#F2F4F1",
+        background_color=window_color(),
         text_select=True,
     )
     if window is None:

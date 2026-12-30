@@ -26,6 +26,13 @@ All notable changes to Startup Finder. The format follows
 
 ### Changed
 
+- The whole app has a new look, designed separately for the light and the dark theme and following the system setting.
+  Pages are shorter: lines that only repeated the obvious are gone.
+- The **Startups**, **Emails** and **Runs** tables fit the window; nothing scrolls sideways. A name that is too long ends
+  in "…" and shows in full under the mouse.
+- Starting a run opens a short summary of its four steps, which closes by itself.
+- In a small window the sidebar shows icons only.
+- **Settings** shows Save only after something changed, and the version of the app.
 - The startups Excel file lists both sources.
 - An email draft without a job in **Your profile** asks if the startup is hiring, instead of "looking for a a role".
 - The buttons on the Emails screen fit in the window size the app opens with.

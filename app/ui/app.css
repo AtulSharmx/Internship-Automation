@@ -517,7 +517,7 @@ input[type="file"]::file-selector-button {
 }
 .table :is(a:hover, a:focus-visible) { background-size: 100% 1px; }
 .table a:focus-visible { outline-offset: -1px; }
-.c-team { width: 80px; } .c-source { width: 123px; } .c-check { width: 135px; } .c-email { width: 180px; }
+.c-team { width: 86px; } .c-source { width: 111px; } .c-check { width: 135px; } .c-email { width: 186px; }
 .c-who { width: 16.5%; } .c-day { width: 76px; } .c-status { width: 138px; } .c-actions { width: 172px; }
 .c-started { width: 170px; } .c-count { width: 118px; } .c-open { width: 104px; }
 .table-click tbody tr { cursor: pointer; }

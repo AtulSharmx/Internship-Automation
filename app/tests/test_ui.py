@@ -243,6 +243,8 @@ def test_no_table_scrolls_sideways_at_any_window_size(ui):
     ctx, open_page = ui
     sent(ctx)
     page = open_page()
+    # A Mac draws the same text slightly wider, so no column may fit it with nothing to spare.
+    page.evaluate("() => { document.documentElement.style.letterSpacing = '0.2px'; }")
     long = "Orbital Kitchen Systems International Holdings"
     hidden = "(w) => w.scrollWidth - w.clientWidth"
     page.route(

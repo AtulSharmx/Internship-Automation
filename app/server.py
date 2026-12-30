@@ -115,8 +115,18 @@ def open_path(path: Path) -> None:
     elif sys.platform.startswith("linux"):
         # xdg-open can stay alive until the application it opens exits, which
         # would freeze the API event loop these endpoints run on: start it and
-        # do not wait. A failure to launch still raises right here.
-        subprocess.Popen(["xdg-open", str(path)])
+        # do not wait. Without xdg-utils there is nothing to start: say what to
+        # install instead of failing with a bare "command not found".
+        try:
+            subprocess.Popen(["xdg-open", str(path)])
+        except OSError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    "xdg-open is not installed, so Startup Finder could not open that "
+                    "location. On Debian or Ubuntu install it with: sudo apt install xdg-utils"
+                ),
+            ) from exc
     else:
         os.startfile(str(path))
 

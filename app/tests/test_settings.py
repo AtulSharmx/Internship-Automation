@@ -296,3 +296,53 @@ def test_a_locked_or_broken_keyring_says_so_instead_of_crashing(monkeypatch, key
     monkeypatch.setattr(keyring, "set_password", broken)
     with pytest.raises(ValueError, match="could not be used"):
         secretstore.protect("gsk_x", "groq_api_key")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="keyring is not installed on Windows")
+def test_saving_while_the_keyring_is_unreadable_keeps_the_stored_key(
+    paths, monkeypatch, memory_keychain, keychain_originals
+):
+    """A read that failed is not a delete: with the keyring unreadable at load
+    time, a later save must keep the stored pointer and the key itself."""
+    import keyring
+    from keyring.errors import KeyringLocked
+
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    monkeypatch.setattr(secretstore, "LINUX", True)
+    save_settings(paths, AppSettings(apollo_api_key="ak-real"))
+    assert load_settings(paths).apollo_api_key == "ak-real"
+
+    def locked(*args, **kwargs):
+        raise KeyringLocked("The keyring is locked")
+
+    monkeypatch.setattr(keyring, "get_password", locked)
+    monkeypatch.setattr(secretstore, "_keychain_get", keychain_originals["_keychain_get"])
+    loaded = load_settings(paths)
+    assert loaded.apollo_api_key == ""  # the UI sees an empty field...
+    save_settings(paths, loaded)  # ...and a save must not wipe the real key
+    assert memory_keychain.get("apollo_api_key") == "ak-real"
+    assert (
+        json.loads(paths.settings_file.read_text(encoding="utf-8"))["apollo_api_key_protected"]
+        == "keychain"
+    )
+
+    monkeypatch.setattr(secretstore, "_keychain_get", memory_keychain.get)
+    assert load_settings(paths).apollo_api_key == "ak-real"  # still there afterwards
+
+
+def test_a_secret_from_another_computer_stays_replaceable(paths, monkeypatch):
+    """Only keyring pointers are preserved: an unreadable foreign blob can still be replaced."""
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    paths.settings_file.write_text(
+        json.dumps({"apollo_api_key_protected": "AQAAANCMnd8B"}), encoding="utf-8"
+    )
+    assert load_settings(paths).apollo_api_key == ""
+    save_settings(paths, AppSettings())
+    assert (
+        json.loads(paths.settings_file.read_text(encoding="utf-8"))["apollo_api_key_protected"]
+        == ""
+    )

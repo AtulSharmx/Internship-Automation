@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.engines import add_engine_paths
@@ -720,3 +721,15 @@ def test_on_linux_files_open_with_xdg_open(monkeypatch, tmp_path):
     monkeypatch.setattr(server.subprocess, "Popen", lambda args, **kw: calls.append(args))
     server.open_path(tmp_path)
     assert calls == [["xdg-open", str(tmp_path)]]
+
+
+def test_opening_without_xdg_open_says_what_to_install(monkeypatch, tmp_path):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError(2, "xdg-open: command not found")
+
+    monkeypatch.setattr(server.sys, "platform", "linux")
+    monkeypatch.setattr(server.subprocess, "Popen", missing)
+    with pytest.raises(HTTPException) as excinfo:
+        server.open_path(tmp_path)
+    assert excinfo.value.status_code == 500
+    assert "xdg-utils" in excinfo.value.detail

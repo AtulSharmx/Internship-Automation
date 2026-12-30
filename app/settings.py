@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import APP_NAME
 from .paths import AppPaths, documents_dir
-from .secretstore import protect, unprotect
+from .secretstore import IN_KEYCHAIN, protect, unprotect
 
 log = logging.getLogger(__name__)
 
@@ -166,6 +166,21 @@ def coerce(data: dict, base: AppSettings | None = None) -> AppSettings:
     return result
 
 
+# Each secret: the settings field, the key it is stored under, and its log label.
+_SECRET_FIELDS = (
+    ("telegram_token", "telegram_token_protected", "Telegram token"),
+    ("apollo_api_key", "apollo_api_key_protected", "Apollo API key"),
+    ("groq_api_key", "groq_api_key_protected", "Groq key"),
+)
+
+# Keyring pointers whose plaintext a load could not read (locked or broken
+# keyring), keyed by settings file. A read that failed is not a delete:
+# save_settings writes these back instead of letting an empty field wipe a
+# credential that is still stored. The entry goes away as soon as a read or a
+# real save works for that field again.
+_UNREADABLE: dict[str, dict[str, str]] = {}
+
+
 def load_settings(paths: AppPaths) -> AppSettings:
     try:
         data = json.loads(paths.settings_file.read_text(encoding="utf-8"))
@@ -176,34 +191,52 @@ def load_settings(paths: AppPaths) -> AppSettings:
         return AppSettings()
     if not isinstance(data, dict):
         return AppSettings()
-    secret = data.pop("telegram_token_protected", "")
-    apollo_secret = data.pop("apollo_api_key_protected", "")
-    groq_secret = data.pop("groq_api_key_protected", "")
-    data.pop("telegram_token", None)
-    data.pop("apollo_api_key", None)
-    data.pop("groq_api_key", None)
+    stored = {name: data.pop(key, "") for name, key, _ in _SECRET_FIELDS}
+    for name in stored:
+        data.pop(name, None)  # a plaintext copy from an old version is never trusted
     settings = coerce(data)
-    try:
-        settings.telegram_token = unprotect(secret, "telegram_token")
-    except OSError, ValueError:
-        log.warning("stored Telegram token could not be decrypted; it was cleared")
-    try:
-        settings.apollo_api_key = unprotect(apollo_secret, "apollo_api_key")
-    except OSError, ValueError:
-        log.warning("stored Apollo API key could not be decrypted; it was cleared")
-    try:
-        settings.groq_api_key = unprotect(groq_secret, "groq_api_key")
-    except OSError, ValueError:
-        log.warning("stored Groq key could not be decrypted; it was cleared")
+    kept = _UNREADABLE.get(str(paths.settings_file), {})
+    for name, _, label in _SECRET_FIELDS:
+        raw = stored[name]
+        try:
+            setattr(settings, name, unprotect(raw, name))
+        except OSError, ValueError:
+            if raw == IN_KEYCHAIN:
+                # The credential is still in the keyring; only the read failed.
+                # Keep the pointer so a later save cannot wipe what we could not see.
+                kept[name] = raw
+                log.warning("stored %s could not be read; it was kept, not cleared", label)
+            else:
+                kept.pop(name, None)
+                log.warning("stored %s could not be decrypted; it was cleared", label)
+        else:
+            kept.pop(name, None)  # a good read leaves nothing to preserve
+    if kept:
+        _UNREADABLE[str(paths.settings_file)] = kept
+    else:
+        _UNREADABLE.pop(str(paths.settings_file), None)
     return settings
 
 
 def save_settings(paths: AppPaths, settings: AppSettings) -> None:
     settings.validate()
     data = asdict(settings)
-    data["telegram_token_protected"] = protect(data.pop("telegram_token"), "telegram_token")
-    data["apollo_api_key_protected"] = protect(data.pop("apollo_api_key"), "apollo_api_key")
-    data["groq_api_key_protected"] = protect(data.pop("groq_api_key"), "groq_api_key")
+    kept = _UNREADABLE.get(str(paths.settings_file), {})
+    for name, key, _ in _SECRET_FIELDS:
+        value = data.pop(name)
+        if not value and kept.get(name):
+            # The field is empty only because the keyring could not be read at
+            # load time: keep the pointer instead of deleting a credential the
+            # user never asked to clear. An explicit clear can only arrive after
+            # a successful read showed the field as "set".
+            data[key] = kept[name]
+            continue
+        data[key] = protect(value, name)
+        kept.pop(name, None)  # a real save (or a real clear) ends the unreadable state
+    if kept:
+        _UNREADABLE[str(paths.settings_file)] = kept
+    else:
+        _UNREADABLE.pop(str(paths.settings_file), None)
     paths.settings_file.parent.mkdir(parents=True, exist_ok=True)
     tmp = paths.settings_file.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")

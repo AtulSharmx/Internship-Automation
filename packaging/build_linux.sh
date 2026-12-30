@@ -120,7 +120,8 @@ ARCH="$arch" appimagetool "$appdir" "dist/StartupFinder-$arch.AppImage"
 
 # --- Path B: .deb (fpm, same tree) ------------------------------------------
 # Runtime packages: the WebKit2GTK view (never bundled), its typelibs, the
-# Secret Service client lib for API keys, and the GObject introspection runtime.
+# Secret Service client lib for API keys, the GObject introspection runtime,
+# and xdg-utils so files and folders can be opened from the app.
 # The bundled Firefox adds its own system libraries (ALSA, D-Bus, XCB):
 # everything else it needs rides the WebKit2GTK chain, and NSS/NSPR ship inside
 # the Firefox folder itself.
@@ -139,6 +140,7 @@ fpm --input-type dir --output-type deb \
     --depends libasound2t64 \
     --depends libdbus-1-3 \
     --depends libx11-xcb1 \
+    --depends xdg-utils \
     --package "dist/startup-finder_${version}_${deb_arch}.deb" \
     -C "$stage" usr opt
 

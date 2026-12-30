@@ -456,3 +456,30 @@ def test_kept_secrets_names_the_keys_a_failed_read_left_stored(paths, monkeypatc
     monkeypatch.setattr(secretstore, "_keychain_get", memory_keychain.get)
     load_settings(paths)
     assert kept_secrets(paths) == set()
+
+
+def test_a_plain_save_of_empty_fields_never_touches_the_keyring(paths, monkeypatch):
+    """An empty field with nothing recorded writes "" without a keyring call,
+    so a plain save cannot fail while the keyring is locked; a credential the
+    file records is still deleted by an empty save."""
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+
+    def no_keyring(*args, **kwargs):
+        raise AssertionError("the keyring must not be touched")
+
+    monkeypatch.setattr(secretstore, "_keychain_delete", no_keyring)
+    monkeypatch.setattr(secretstore, "_keychain_set", no_keyring)
+    save_settings(paths, AppSettings())  # first save: nothing is stored yet
+    save_settings(paths, AppSettings(retries=4))  # still nothing recorded
+    saved = json.loads(paths.settings_file.read_text(encoding="utf-8"))
+    assert saved["apollo_api_key_protected"] == "" and saved["retries"] == 4
+
+    deleted: list[str] = []
+    monkeypatch.setattr(secretstore, "_keychain_delete", deleted.append)
+    paths.settings_file.write_text(
+        json.dumps({"apollo_api_key_protected": "keychain"}), encoding="utf-8"
+    )
+    save_settings(paths, AppSettings())  # a recorded credential is deleted
+    assert deleted == ["apollo_api_key"]

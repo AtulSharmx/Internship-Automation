@@ -227,6 +227,15 @@ def save_settings(paths: AppPaths, settings: AppSettings, clear: Iterable[str] =
     # written, so a failed write cannot leave the registry claiming a key is
     # gone that a failed save already stored in the keyring.
     kept = dict(_UNREADABLE.get(key_file, {}))
+    # What the file already records: only a recorded credential is worth a
+    # keyring call, so a plain save of empty fields cannot fail while the
+    # keyring is locked.
+    try:
+        previous = json.loads(paths.settings_file.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        previous = {}
+    if not isinstance(previous, dict):
+        previous = {}
     for name, key, _ in _SECRET_FIELDS:
         value = data.pop(name)
         if name in clear:
@@ -236,6 +245,11 @@ def save_settings(paths: AppPaths, settings: AppSettings, clear: Iterable[str] =
             # load time: keep the pointer instead of deleting a credential the
             # user never asked to clear. An explicit clear arrives as "clear".
             data[key] = kept[name]
+            continue
+        elif not value and not previous.get(key):
+            # Nothing is stored under this name: write the empty field without
+            # touching the keyring at all.
+            data[key] = ""
             continue
         data[key] = protect(value, name)
         kept.pop(name, None)  # a real save (or a real clear) ends the unreadable state

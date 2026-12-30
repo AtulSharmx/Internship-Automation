@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import sys
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
@@ -218,26 +219,37 @@ def load_settings(paths: AppPaths) -> AppSettings:
     return settings
 
 
-def save_settings(paths: AppPaths, settings: AppSettings) -> None:
+def save_settings(paths: AppPaths, settings: AppSettings, clear: Iterable[str] = ()) -> None:
     settings.validate()
     data = asdict(settings)
-    kept = _UNREADABLE.get(str(paths.settings_file), {})
+    key_file = str(paths.settings_file)
+    # A copy: the live map is only updated once the file below is safely
+    # written, so a failed write cannot leave the registry claiming a key is
+    # gone that a failed save already stored in the keyring.
+    kept = dict(_UNREADABLE.get(key_file, {}))
     for name, key, _ in _SECRET_FIELDS:
         value = data.pop(name)
-        if not value and kept.get(name):
+        if name in clear:
+            kept.pop(name, None)  # an explicit clear always runs protect() below
+        elif not value and kept.get(name):
             # The field is empty only because the keyring could not be read at
             # load time: keep the pointer instead of deleting a credential the
-            # user never asked to clear. An explicit clear can only arrive after
-            # a successful read showed the field as "set".
+            # user never asked to clear. An explicit clear arrives as "clear".
             data[key] = kept[name]
             continue
         data[key] = protect(value, name)
         kept.pop(name, None)  # a real save (or a real clear) ends the unreadable state
-    if kept:
-        _UNREADABLE[str(paths.settings_file)] = kept
-    else:
-        _UNREADABLE.pop(str(paths.settings_file), None)
     paths.settings_file.parent.mkdir(parents=True, exist_ok=True)
     tmp = paths.settings_file.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
     tmp.replace(paths.settings_file)
+    if kept:
+        _UNREADABLE[key_file] = kept
+    else:
+        _UNREADABLE.pop(key_file, None)
+
+
+def kept_secrets(paths: AppPaths) -> set[str]:
+    """Secrets still stored in the keyring that the last load could not read."""
+    kept = _UNREADABLE.get(str(paths.settings_file), {})
+    return {name for name, _, _ in _SECRET_FIELDS if name in kept}

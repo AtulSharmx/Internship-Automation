@@ -346,3 +346,113 @@ def test_a_secret_from_another_computer_stays_replaceable(paths, monkeypatch):
         json.loads(paths.settings_file.read_text(encoding="utf-8"))["apollo_api_key_protected"]
         == ""
     )
+
+
+def test_a_failed_save_keeps_the_pointer_so_a_later_save_cannot_delete_the_key(
+    paths, monkeypatch, memory_keychain
+):
+    """The unreadable-key map is only updated after the settings file is
+    written: a write failure must not let the next save delete a key that the
+    failed save already stored in the keyring."""
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    save_settings(paths, AppSettings(apollo_api_key="old-key"))
+
+    def locked(*args, **kwargs):
+        raise ValueError("The desktop keyring is locked")
+
+    monkeypatch.setattr(secretstore, "_keychain_get", locked)
+    loaded = load_settings(paths)
+    assert loaded.apollo_api_key == ""
+
+    real_replace = Path.replace
+    fail = {"on": True}
+
+    def flaky_replace(self, target):
+        if fail["on"]:
+            raise OSError("No space left on device")
+        return real_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", flaky_replace)
+    with pytest.raises(OSError):  # the new key reaches the keyring, the file write fails
+        save_settings(paths, AppSettings(apollo_api_key="new-key"))
+    assert memory_keychain.get("apollo_api_key") == "new-key"
+
+    fail["on"] = False
+    save_settings(paths, AppSettings())  # an unrelated save with the field empty
+    assert memory_keychain.get("apollo_api_key") == "new-key"
+    assert (
+        json.loads(paths.settings_file.read_text(encoding="utf-8"))["apollo_api_key_protected"]
+        == "keychain"
+    )
+
+
+def test_an_explicit_clear_deletes_a_key_the_load_could_not_read(
+    paths, monkeypatch, memory_keychain
+):
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    save_settings(paths, AppSettings(apollo_api_key="ak-real"))
+
+    def locked(*args, **kwargs):
+        raise ValueError("The desktop keyring is locked")
+
+    monkeypatch.setattr(secretstore, "_keychain_get", locked)
+    loaded = load_settings(paths)
+    assert loaded.apollo_api_key == ""
+
+    save_settings(paths, loaded, clear={"apollo_api_key"})
+    assert memory_keychain.get("apollo_api_key") is None
+    assert (
+        json.loads(paths.settings_file.read_text(encoding="utf-8"))["apollo_api_key_protected"]
+        == ""
+    )
+    monkeypatch.setattr(secretstore, "_keychain_get", memory_keychain.get)
+    assert load_settings(paths).apollo_api_key == ""
+
+
+def test_a_clear_with_the_keyring_locked_fails_before_touching_the_file(
+    paths, monkeypatch, memory_keychain
+):
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    save_settings(paths, AppSettings(apollo_api_key="ak-real"))
+
+    def locked(*args, **kwargs):
+        raise ValueError("The desktop keyring is locked")
+
+    monkeypatch.setattr(secretstore, "_keychain_get", locked)
+    loaded = load_settings(paths)
+
+    def locked_delete(name):
+        if name == "apollo_api_key":
+            raise ValueError("The desktop keyring is locked")
+
+    monkeypatch.setattr(secretstore, "_keychain_delete", locked_delete)
+    before = paths.settings_file.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="locked"):
+        save_settings(paths, loaded, clear={"apollo_api_key"})
+    assert paths.settings_file.read_text(encoding="utf-8") == before
+    assert memory_keychain.get("apollo_api_key") == "ak-real"
+
+
+def test_kept_secrets_names_the_keys_a_failed_read_left_stored(paths, monkeypatch, memory_keychain):
+    from app import secretstore
+    from app.settings import kept_secrets
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    assert kept_secrets(paths) == set()
+    save_settings(paths, AppSettings(apollo_api_key="ak-real"))
+
+    def locked(*args, **kwargs):
+        raise ValueError("The desktop keyring is locked")
+
+    monkeypatch.setattr(secretstore, "_keychain_get", locked)
+    load_settings(paths)
+    assert kept_secrets(paths) == {"apollo_api_key"}
+    monkeypatch.setattr(secretstore, "_keychain_get", memory_keychain.get)
+    load_settings(paths)
+    assert kept_secrets(paths) == set()

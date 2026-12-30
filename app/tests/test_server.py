@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app.engines import add_engine_paths
 from app.paths import AppPaths
 from app.runlog import RunLog
-from app.settings import AppSettings, load_settings
+from app.settings import AppSettings, load_settings, save_settings
 from app.tracker import Tracker
 
 add_engine_paths()
@@ -733,3 +733,34 @@ def test_opening_without_xdg_open_says_what_to_install(monkeypatch, tmp_path):
         server.open_path(tmp_path)
     assert excinfo.value.status_code == 500
     assert "xdg-utils" in excinfo.value.detail
+
+
+def test_an_unreadable_apollo_key_is_reported_and_can_be_cleared(
+    ctx, client, monkeypatch, memory_keychain
+):
+    """A key the load could not read is still stored: the API reports "set" so
+    the UI offers Remove key, an explicit "clear" deletes it, and a plain save
+    would keep it."""
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    save_settings(ctx.paths, AppSettings(apollo_api_key="ak-real"))
+
+    def locked(*args, **kwargs):
+        raise ValueError("The desktop keyring is locked")
+
+    monkeypatch.setattr(secretstore, "_keychain_get", locked)
+    load_settings(ctx.paths)  # the pointer is kept; the in-memory key is ""
+    monkeypatch.setattr(secretstore, "_keychain_get", memory_keychain.get)
+
+    assert ctx.settings.apollo_api_key == ""
+    assert client.get("/api/settings").json()["apollo_api_key"] == "set"
+
+    kept_body = client.put("/api/settings", json={"apollo_api_key": "set"}).json()
+    assert kept_body["apollo_api_key"] == "set"  # "set" never deletes
+    assert memory_keychain.get("apollo_api_key") == "ak-real"
+
+    cleared = client.put("/api/settings", json={"apollo_api_key": "clear"}).json()
+    assert cleared["apollo_api_key"] == ""
+    assert memory_keychain.get("apollo_api_key") is None
+    assert client.get("/api/settings").json()["apollo_api_key"] == ""

@@ -1095,7 +1095,7 @@ function readSettings() {
     else out[key] = input.value.trim();
   }
   if (!out.telegram_token && state.settings.telegram_token === "set") out.telegram_token = "set";
-  if (!out.apollo_api_key && state.settings.apollo_api_key === "set" && !state.removeApolloKey) out.apollo_api_key = "set";
+  if (!out.apollo_api_key && state.settings.apollo_api_key === "set") out.apollo_api_key = state.removeApolloKey ? "clear" : "set";
   return out;
 }
 

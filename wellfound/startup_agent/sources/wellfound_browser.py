@@ -357,7 +357,7 @@ class WellfoundBrowserCollector:
                     "or Edge in Settings."
                 ) from exc
             raise BrowserError(
-                "The browser profile could not be opened. Close any Chrome window "
+                "The browser profile could not be opened. Close any browser window "
                 "that is using "
                 f"{self.profile_dir.name!r}, then try again. ({type(exc).__name__})"
             ) from exc

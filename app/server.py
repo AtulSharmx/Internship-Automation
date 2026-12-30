@@ -28,7 +28,7 @@ from . import __version__, outreach
 from .logins import SITES
 from .paths import STARTUPS_FILE, AppPaths, free_name
 from .runlog import RunLog
-from .settings import AppSettings, save_settings
+from .settings import AppSettings, kept_secrets, save_settings
 from .telegram import TelegramClient, TelegramError, detect_chat_id
 from .tracker import Tracked, Tracker
 
@@ -166,6 +166,9 @@ def _typed_update(current: AppSettings, body: dict) -> AppSettings:
         raw = body[f.name]
         if f.name in SECRETS and raw == "set":
             continue  # the UI never sees the real secret; "set" means keep it
+        if f.name in SECRETS and raw == "clear":
+            data[f.name] = ""  # explicit removal; save_settings(clear=...) deletes it
+            continue
         default = data[f.name]
         try:
             if isinstance(default, bool):
@@ -392,9 +395,17 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         return {"ok": True, "path": str(result.path)}
 
     # ------------------------------------------------------------ settings
+    def public_settings() -> dict:
+        # A keyring read that failed still has a key stored: report it as
+        # "set" so the UI offers Remove key and an explicit clear can reach it.
+        data = ctx.settings.public_dict()
+        for name in kept_secrets(ctx.paths):
+            data[name] = "set"
+        return data
+
     @app.get("/api/settings")
     async def get_settings() -> dict:
-        return ctx.settings.public_dict()
+        return public_settings()
 
     @app.put("/api/settings")
     async def put_settings(request: Request) -> dict:
@@ -405,12 +416,13 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
             not_running()
         try:
             updated = _typed_update(ctx.settings, body)
-            save_settings(ctx.paths, updated)
+            clears = {name for name in SECRETS if body.get(name) == "clear"}
+            save_settings(ctx.paths, updated, clear=clears)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         ctx.settings = updated
         ctx.on_settings_saved(updated)
-        return updated.public_dict()
+        return public_settings()
 
     # ------------------------------------------------------------ outreach
     def opened_file() -> Path:

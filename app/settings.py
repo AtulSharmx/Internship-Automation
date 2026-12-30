@@ -6,12 +6,13 @@ import json
 import logging
 import os
 import sys
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from . import APP_NAME
 from .paths import AppPaths, documents_dir
-from .secretstore import protect, unprotect
+from .secretstore import IN_KEYCHAIN, protect, unprotect
 
 log = logging.getLogger(__name__)
 
@@ -30,8 +31,17 @@ _BUCKET_INDEX = {suffix: i for i, (suffix, *_rest) in enumerate(SIZE_BUCKETS)}
 BROWSERS = ("msedge", "chrome")
 
 
+def _browsers() -> tuple[str, ...]:
+    """The browser choices valid on this platform; Firefox is a Linux option."""
+    if sys.platform.startswith("linux"):
+        return (*BROWSERS, "firefox")
+    return BROWSERS
+
+
 def _default_browser() -> str:
-    """Edge comes with Windows; on a Mac, Chrome is the browser people usually have."""
+    """Edge comes with Windows and Chrome with a Mac; on Linux the app ships its own Firefox, so that is the default."""
+    if sys.platform.startswith("linux"):
+        return "firefox"
     return "chrome" if sys.platform == "darwin" else "msedge"
 
 
@@ -91,8 +101,11 @@ class AppSettings:
         _check_range("People pages per company", self.people_pages, 1, 5)
         if self.contact_role not in ("founder", "tech", "hiring"):
             raise ValueError("Whose email must be Founder, Tech lead or Hiring.")
-        if self.browser not in BROWSERS:
-            raise ValueError("Browser must be Edge or Chrome.")
+        allowed = _browsers()
+        if self.browser not in allowed:
+            names = {"msedge": "Edge", "chrome": "Chrome", "firefox": "Firefox"}
+            listed = [names[b] for b in allowed]
+            raise ValueError(f"Browser must be {', '.join(listed[:-1])} or {listed[-1]}.")
         if not str(self.exports_dir).strip():
             raise ValueError("Choose a folder for the Excel files.")
         for label, value, most in (
@@ -154,6 +167,21 @@ def coerce(data: dict, base: AppSettings | None = None) -> AppSettings:
     return result
 
 
+# Each secret: the settings field, the key it is stored under, and its log label.
+_SECRET_FIELDS = (
+    ("telegram_token", "telegram_token_protected", "Telegram token"),
+    ("apollo_api_key", "apollo_api_key_protected", "Apollo API key"),
+    ("groq_api_key", "groq_api_key_protected", "Groq key"),
+)
+
+# Keyring pointers whose plaintext a load could not read (locked or broken
+# keyring), keyed by settings file. A read that failed is not a delete:
+# save_settings writes these back instead of letting an empty field wipe a
+# credential that is still stored. The entry goes away as soon as a read or a
+# real save works for that field again.
+_UNREADABLE: dict[str, dict[str, str]] = {}
+
+
 def load_settings(paths: AppPaths) -> AppSettings:
     try:
         data = json.loads(paths.settings_file.read_text(encoding="utf-8"))
@@ -164,35 +192,78 @@ def load_settings(paths: AppPaths) -> AppSettings:
         return AppSettings()
     if not isinstance(data, dict):
         return AppSettings()
-    secret = data.pop("telegram_token_protected", "")
-    apollo_secret = data.pop("apollo_api_key_protected", "")
-    groq_secret = data.pop("groq_api_key_protected", "")
-    data.pop("telegram_token", None)
-    data.pop("apollo_api_key", None)
-    data.pop("groq_api_key", None)
+    stored = {name: data.pop(key, "") for name, key, _ in _SECRET_FIELDS}
+    for name in stored:
+        data.pop(name, None)  # a plaintext copy from an old version is never trusted
     settings = coerce(data)
-    try:
-        settings.telegram_token = unprotect(secret, "telegram_token")
-    except OSError, ValueError:
-        log.warning("stored Telegram token could not be decrypted; it was cleared")
-    try:
-        settings.apollo_api_key = unprotect(apollo_secret, "apollo_api_key")
-    except OSError, ValueError:
-        log.warning("stored Apollo API key could not be decrypted; it was cleared")
-    try:
-        settings.groq_api_key = unprotect(groq_secret, "groq_api_key")
-    except OSError, ValueError:
-        log.warning("stored Groq key could not be decrypted; it was cleared")
+    kept = _UNREADABLE.get(str(paths.settings_file), {})
+    for name, _, label in _SECRET_FIELDS:
+        raw = stored[name]
+        try:
+            setattr(settings, name, unprotect(raw, name))
+        except OSError, ValueError:
+            if raw == IN_KEYCHAIN:
+                # The credential is still in the keyring; only the read failed.
+                # Keep the pointer so a later save cannot wipe what we could not see.
+                kept[name] = raw
+                log.warning("stored %s could not be read; it was kept, not cleared", label)
+            else:
+                kept.pop(name, None)
+                log.warning("stored %s could not be decrypted; it was cleared", label)
+        else:
+            kept.pop(name, None)  # a good read leaves nothing to preserve
+    if kept:
+        _UNREADABLE[str(paths.settings_file)] = kept
+    else:
+        _UNREADABLE.pop(str(paths.settings_file), None)
     return settings
 
 
-def save_settings(paths: AppPaths, settings: AppSettings) -> None:
+def save_settings(paths: AppPaths, settings: AppSettings, clear: Iterable[str] = ()) -> None:
     settings.validate()
     data = asdict(settings)
-    data["telegram_token_protected"] = protect(data.pop("telegram_token"), "telegram_token")
-    data["apollo_api_key_protected"] = protect(data.pop("apollo_api_key"), "apollo_api_key")
-    data["groq_api_key_protected"] = protect(data.pop("groq_api_key"), "groq_api_key")
+    key_file = str(paths.settings_file)
+    # A copy: the live map is only updated once the file below is safely
+    # written, so a failed write cannot leave the registry claiming a key is
+    # gone that a failed save already stored in the keyring.
+    kept = dict(_UNREADABLE.get(key_file, {}))
+    # What the file already records: only a recorded credential is worth a
+    # keyring call, so a plain save of empty fields cannot fail while the
+    # keyring is locked.
+    try:
+        previous = json.loads(paths.settings_file.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        previous = {}
+    if not isinstance(previous, dict):
+        previous = {}
+    for name, key, _ in _SECRET_FIELDS:
+        value = data.pop(name)
+        if name in clear:
+            kept.pop(name, None)  # an explicit clear always runs protect() below
+        elif not value and kept.get(name):
+            # The field is empty only because the keyring could not be read at
+            # load time: keep the pointer instead of deleting a credential the
+            # user never asked to clear. An explicit clear arrives as "clear".
+            data[key] = kept[name]
+            continue
+        elif not value and not previous.get(key):
+            # Nothing is stored under this name: write the empty field without
+            # touching the keyring at all.
+            data[key] = ""
+            continue
+        data[key] = protect(value, name)
+        kept.pop(name, None)  # a real save (or a real clear) ends the unreadable state
     paths.settings_file.parent.mkdir(parents=True, exist_ok=True)
     tmp = paths.settings_file.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
     tmp.replace(paths.settings_file)
+    if kept:
+        _UNREADABLE[key_file] = kept
+    else:
+        _UNREADABLE.pop(key_file, None)
+
+
+def kept_secrets(paths: AppPaths) -> set[str]:
+    """Secrets still stored in the keyring that the last load could not read."""
+    kept = _UNREADABLE.get(str(paths.settings_file), {})
+    return {name for name, _, _ in _SECRET_FIELDS if name in kept}

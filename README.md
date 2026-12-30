@@ -4,10 +4,10 @@
 
 # Startup Finder
 
-**Find startups that are hiring, get one founder's work email for each, and write to them from Gmail. A free app for Windows and Mac.**
+**Find startups that are hiring, get one founder's work email for each, and write to them from Gmail. A free app for Windows, Mac and Linux.**
 
 [![Latest release](https://img.shields.io/github/v/release/AtulSharmx/Internship-Automation?style=flat&color=4F46E5&label=release)](https://github.com/AtulSharmx/Internship-Automation/releases/latest)
-[![Windows and macOS](https://img.shields.io/badge/Windows%20%7C%20macOS-4F46E5?style=flat)](#download)
+[![Windows, macOS and Linux](https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4F46E5?style=flat)](#download)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4F46E5?style=flat)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/AtulSharmx/Internship-Automation?style=flat&color=f5c518&label=stars)](https://github.com/AtulSharmx/Internship-Automation/stargazers)
 [![Downloads](https://img.shields.io/github/downloads/AtulSharmx/Internship-Automation/total?style=flat&color=2ea44f&label=downloads)](https://github.com/AtulSharmx/Internship-Automation/releases)
@@ -99,6 +99,24 @@ Open the `.dmg` and drag **Startup Finder** onto **Applications**. Then open it 
 > [!NOTE]
 > **"Apple could not verify Startup Finder"?** The app is not signed with a paid Apple developer account yet, so macOS blocks it the first time. Click **Done**, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Startup Finder, then confirm. You only do this once.
 
+### Linux
+
+**Needs:** Ubuntu 24.04 or another recent 64-bit Linux desktop (x86_64) and a desktop keyring such as GNOME Keyring or KWallet. The browser comes with the app (Firefox); Google Chrome or Microsoft Edge are only needed if you choose them in Settings.
+
+| | File | Use it when |
+|---|---|---|
+| **AppImage** | [`StartupFinder-x86_64.AppImage`](https://github.com/AtulSharmx/Internship-Automation/releases/latest/download/StartupFinder-x86_64.AppImage) | You want one file that runs on almost any distro, with nothing installed. |
+| **.deb** (recommended on Ubuntu/Debian) | [`startup-finder_1.4.0_amd64.deb`](https://github.com/AtulSharmx/Internship-Automation/releases/latest) | You are on Ubuntu or Debian and want it in the app menu like any normal app. |
+
+**AppImage:** download it, then run `chmod +x StartupFinder-x86_64.AppImage && ./StartupFinder-x86_64.AppImage`. It shows its window with the system's WebKit2GTK library: on Debian or Ubuntu install it once with `sudo apt install gir1.2-webkit2-4.1`.
+
+**.deb:** download it, then run `sudo apt install ./startup-finder_1.4.0_amd64.deb` — it pulls in the WebKit2GTK library the app needs and the libraries its bundled Firefox uses. The version in the file name changes with each release: use the name of the file you actually downloaded. (`sudo dpkg -i startup-finder_1.4.0_amd64.deb` works too; if it complains about missing packages, run `sudo apt-get install -f`.)
+
+**Browser:** Firefox is the default on Linux, and it **ships inside the app**: Playwright's own Firefox, not the Firefox from your distro's repositories. Installing or uninstalling the system Firefox changes nothing — the app always uses its own copy, which grew the Linux download from about 154 MB to about 263 MB. **Settings > Browser to use** can switch to Chrome or Edge instead; those you install yourself.
+
+> [!NOTE]
+> **"No keyring is available"?** Your API keys are kept in the desktop keyring, not in a file. Install one with `sudo apt install gnome-keyring libsecret-1-0`, then log out and back in so your login keyring is unlocked.
+
 ---
 
 ## What you need before you start
@@ -154,7 +172,7 @@ The run card shows four steps (**Find startups**, **Check websites**, **Find ema
 
 ### 3. When it finishes
 
-Click **Open Excel** or **Show in folder**. Files are saved in `Documents\Startup Finder` on Windows and `Documents/Startup Finder` on a Mac (change it in **Settings > Files**) as `Startup Finder.xlsx`. The next run never overwrites it: it saves `Startup Finder (1).xlsx`, then `(2)`, the way Windows names copies. The sheet has one row per verified email:
+Click **Open Excel** or **Show in folder**. Files are saved in `Documents\Startup Finder` on Windows, `Documents/Startup Finder` on a Mac and `~/Documents/Startup Finder` on Linux (change it in **Settings > Files**) as `Startup Finder.xlsx`. The next run never overwrites it: it saves `Startup Finder (1).xlsx`, then `(2)`, the way Windows names copies. The sheet has one row per verified email:
 
 | Startup | Domain | Name | Role | Email |
 |---|---|---|---|---|
@@ -244,7 +262,7 @@ Before `/people/match` the ledger (`apollo.db`) marks the company `attempting` w
 
 ## Settings
 
-Open **Settings**, change what you need, and click **Save settings**. A bar with **Unsaved changes** stays at the bottom until you do. Keys and tokens are stored encrypted on your laptop (Windows DPAPI, or the Mac Keychain) and are never shown again in clear text.
+Open **Settings**, change what you need, and click **Save settings**. A bar with **Unsaved changes** stays at the bottom until you do. Keys and tokens are stored encrypted on your laptop (Windows DPAPI, the Mac Keychain or the Linux keyring) and are never shown again in clear text.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -257,7 +275,7 @@ Open **Settings**, change what you need, and click **Save settings**. A bar with
 | Find emails after finding startups | On | The Apollo step |
 | People pages per company | 2 | More pages find more people but take longer (1 to 5) |
 | Apollo API key | | Needed for emails; **Test key** checks it for free |
-| Browser to use | Edge (Windows), Chrome (Mac) | Edge or Chrome, for Wellfound |
+| Browser to use | Firefox (Linux, bundled with the app), Edge (Windows), Chrome (Mac) | Firefox, Edge or Chrome, for Wellfound |
 | Telegram bot token and chat id | | Optional run messages; **Find my chat** fills in the id |
 | Excel folder | `Documents\Startup Finder` | Where each run's file goes |
 
@@ -269,6 +287,9 @@ Open **Settings**, change what you need, and click **Save settings**. A bar with
 |---|---|
 | SmartScreen blocks the app | Click **More info**, then **Run anyway**. See [Download](#windows). |
 | Mac says it cannot verify the app | **System Settings > Privacy & Security > Open Anyway**. See [Mac](#mac). |
+| AppImage will not run | Make it executable first: `chmod +x StartupFinder-x86_64.AppImage`, then run it again. See [Linux](#linux). |
+| "No keyring is available" | Install the desktop keyring: `sudo apt install gnome-keyring libsecret-1-0`, then log out and back in. See [Linux](#linux). |
+| Firefox says it is not downloaded | The bundled Firefox is missing from this copy of the app — download the app again, or choose Chrome or Edge in Settings. See [Linux](#linux). |
 | App does not open | Only one copy can run at a time; check the taskbar. For the portable ZIP, keep `_internal` next to the exe. Make sure the Microsoft Edge WebView2 Runtime is installed. |
 | Apollo says `401` | The key is wrong. Copy it again with no spaces and press **Test key**. |
 | Apollo says `403` | The key is not a master key, or the free account was made with Gmail. See [Get your Apollo API key](#get-your-apollo-api-key). |
@@ -278,11 +299,11 @@ Open **Settings**, change what you need, and click **Save settings**. A bar with
 | Fewer emails than asked | Many tiny startups have nobody in Apollo. The run stops after 12 rounds or when the sources run out; widen **Team size** and run again. |
 | "Y Combinator is unavailable" | The free yc-oss list could not be read. The run goes on with Wellfound; the next run tries again. |
 | Wellfound asks to verify | Click **Show the Wellfound window**, finish the check, then **Continue**. |
-| Browser does not open | Make sure Edge or Chrome is installed, or switch **Browser to use** in Settings. |
+| Browser does not open | Firefox comes with the app; Chrome and Edge must be installed by you. Switch **Browser to use** in Settings to try another browser. |
 | Drafted email is plain | Add a free Groq key in **Emails > Your profile** to mention what each startup does. |
 | No Telegram message | The app must be open. Use **Test** in Settings and check **Message me when a run finishes or needs me** is on. |
 
-Logs are in `%LOCALAPPDATA%\Startup Finder\logs\app.log` on Windows and `~/Library/Application Support/Startup Finder/logs/app.log` on a Mac. Keys are removed from them, but check for company names before you share one.
+Logs are in `%LOCALAPPDATA%\Startup Finder\logs\app.log` on Windows, `~/Library/Application Support/Startup Finder/logs/app.log` on a Mac and `~/.local/share/Startup Finder/logs/app.log` on Linux. Keys are removed from them, but check for company names before you share one.
 
 ---
 
@@ -292,13 +313,15 @@ Logs are in `%LOCALAPPDATA%\Startup Finder\logs\app.log` on Windows and `~/Libra
 
 **Does it send emails for me?** No. It drafts each email and opens it in Gmail. You read it and press Send.
 
-**Where is my data?** Only on your laptop: `%LOCALAPPDATA%\Startup Finder` on Windows, `~/Library/Application Support/Startup Finder` on a Mac. Uninstalling keeps it; delete that folder to remove everything.
+**Where is my data?** Only on your laptop: `%LOCALAPPDATA%\Startup Finder` on Windows, `~/Library/Application Support/Startup Finder` on a Mac, `~/.local/share/Startup Finder` on Linux. Uninstalling keeps it; delete that folder to remove everything.
 
 **Will it get my Wellfound account blocked?** It reads pages slowly in your own signed-in browser and stops for every security check. Still, automation is at your own risk under each site's terms.
 
-**Do I need to clone the code or install Python?** No. Download the installer (Windows) or the `.dmg` (Mac) and open it. The code is only for developers.
+**Do I need to clone the code or install Python?** No. Download the installer (Windows), the `.dmg` (Mac) or the AppImage or `.deb` (Linux) and open it. The code is only for developers.
 
 **Does it work on Mac?** Yes, on macOS 12 or later. See [Mac](#mac).
+
+**Does it work on Linux?** Yes, as an AppImage or `.deb` on 64-bit Ubuntu 24.04 and similar. See [Linux](#linux).
 
 ---
 
@@ -313,6 +336,16 @@ Needs Git and Python 3.14 (`winget install Python.Python.3.14 Git.Git`).
 git clone https://github.com/AtulSharmx/Internship-Automation.git; Set-Location Internship-Automation; py -3.14 -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt -c requirements-lock.txt; .\.venv\Scripts\python.exe -m app
 ```
 
+On Linux the window needs the GTK libraries first: `sudo apt install gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgirepository-2.0-dev libgirepository1.0-dev libcairo2-dev pkg-config`, then:
+
+```bash
+git clone https://github.com/AtulSharmx/Internship-Automation.git && cd Internship-Automation
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -c requirements-lock.txt
+.venv/bin/python -m app
+```
+
+From source on Linux, run `.venv/bin/python -m playwright install firefox` once to make the Firefox choice work — it installs Playwright's own Firefox (about 327 MB on disk, unrelated to any Firefox installed on the system). `packaging/build_linux.sh` runs this itself, so the packaged app always carries its Firefox.
+
 ### Build the exe and installer
 
 ```powershell
@@ -321,7 +354,7 @@ git clone https://github.com/AtulSharmx/Internship-Automation.git; Set-Location 
 
 This runs the tests, builds `dist\StartupFinder\StartupFinder.exe` with PyInstaller and, when [Inno Setup 6](https://jrsoftware.org/isdl.php) is installed, `dist\StartupFinder-Setup.exe` (per-user install to `%LOCALAPPDATA%\Programs\Startup Finder`). Close the app before building.
 
-On a Mac, `bash packaging/build_mac.sh` makes `dist/Startup Finder.app` and a `.dmg`. GitHub builds both Mac versions on every pull request ([`.github/workflows/mac.yml`](.github/workflows/mac.yml)) and keeps screenshots of every screen in Safari's engine.
+On a Mac, `bash packaging/build_mac.sh` makes `dist/Startup Finder.app` and a `.dmg`. On Linux, `bash packaging/build_linux.sh` makes `dist/StartupFinder-x86_64.AppImage` and `dist/startup-finder_<version>_amd64.deb` (it needs `appimagetool` on PATH and `sudo gem install fpm`, plus the apt packages listed at the top of the script). GitHub builds the Mac versions on every pull request ([`.github/workflows/mac.yml`](.github/workflows/mac.yml)) with screenshots of every screen in Safari's engine, and the Linux app the same way ([`.github/workflows/linux.yml`](.github/workflows/linux.yml)).
 
 ### Checks and demo mode
 
@@ -346,7 +379,7 @@ py -3.14 scripts\update_readme_media.py
 - **Sources:** [`wellfound/startup_agent/`](wellfound/startup_agent/) (Playwright, checkpointed scans, SQLite store) and [`app/yc_hiring.py`](app/yc_hiring.py) (the yc-oss `companies/hiring.json` file).
 - **Emails:** [`Apollo/apollo_tool/`](Apollo/apollo_tool/) (Apollo API over `httpx`, SQLite credit ledger, `openpyxl` writer).
 - **Follow-ups:** [`app/tracker.py`](app/tracker.py) (SQLite: who was emailed, when, and the status).
-- **Local data:** `settings.json` (secrets DPAPI-encrypted on Windows, in the Keychain on a Mac), `data\startups.db`, `data\apollo.db`, `data\tracker.db`, `data\runs.jsonl`, `profiles\wellfound`, `logs\app.log`.
+- **Local data:** `settings.json` (secrets DPAPI-encrypted on Windows, in the Keychain on a Mac and in the Linux keyring), `data\startups.db`, `data\apollo.db`, `data\tracker.db`, `data\runs.jsonl`, `profiles\wellfound`, `logs\app.log`.
 
 </details>
 
@@ -354,7 +387,7 @@ py -3.14 scripts\update_readme_media.py
 
 ## Privacy and legal
 
-- **Local only.** Keys and tokens are encrypted with Windows DPAPI or kept in the Mac Keychain. People and company data never leave your laptop except in the calls to Apollo, Groq (when you add a key) and Telegram (when you set it up).
+- **Local only.** Keys and tokens are encrypted with Windows DPAPI or kept in the Mac Keychain or Linux keyring. People and company data never leave your laptop except in the calls to Apollo, Groq (when you add a key) and Telegram (when you set it up).
 - **Not affiliated** with Wellfound, Y Combinator, Apollo.io or Groq. Using automation on your accounts is at your own risk and subject to each site's terms. Follow privacy and anti-spam laws when you email anyone.
 - **Security issues:** report them privately, see [`SECURITY.md`](SECURITY.md). Contributions: [`CONTRIBUTING.md`](CONTRIBUTING.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).
 

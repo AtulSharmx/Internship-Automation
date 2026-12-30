@@ -164,6 +164,9 @@ function explainError(raw) {
     [/api key|cannot search people/i,
       "Apollo did not accept the API key",
       "Open Settings, paste the key again and press Test key. No credit was spent."],
+    [/firefox is not downloaded|install firefox/i,
+      "Firefox is not ready for the app",
+      "This copy of the app is missing its bundled Firefox. Re-download the app, or choose Chrome or Edge in Settings."],
     [/browser closed right after starting|another edge or chrome window/i,
       "The browser could not start",
       "Close any browser window that Startup Finder opened, then start the run again."],
@@ -1045,6 +1048,10 @@ $("#run-file-folder").addEventListener("click", () => openOutput(state.openRun.r
 const form = $("#settings-form");
 const fields = (name) => form.elements[name];
 
+// Firefox is a Linux-only choice; the window's user agent says which OS we are on.
+const firefoxOption = $('#s-browser option[value="firefox"]');
+if (firefoxOption && !/Linux/.test(navigator.userAgent)) firefoxOption.remove();
+
 for (const name of ["size_from", "size_to"]) {
   fields(name).replaceChildren(...SIZES.map(([value, low]) =>
     el("option", { value, textContent: name === "size_from" ? low : SIZE_TOP[value] })));
@@ -1088,7 +1095,7 @@ function readSettings() {
     else out[key] = input.value.trim();
   }
   if (!out.telegram_token && state.settings.telegram_token === "set") out.telegram_token = "set";
-  if (!out.apollo_api_key && state.settings.apollo_api_key === "set" && !state.removeApolloKey) out.apollo_api_key = "set";
+  if (!out.apollo_api_key && state.settings.apollo_api_key === "set") out.apollo_api_key = state.removeApolloKey ? "clear" : "set";
   return out;
 }
 

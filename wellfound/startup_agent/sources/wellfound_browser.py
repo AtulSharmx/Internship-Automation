@@ -1,7 +1,7 @@
 """Wellfound company collection through your own visible browser session.
 
 WHAT THIS DOES
-    Opens a normal, visible Chromium window with your existing profile (so you
+    Opens a normal, visible browser window with your existing profile (so you
     are already signed in), applies Wellfound's own **"1-10 employees"** filter
     to the startup results, then visits each matching company profile to read
     its official website.  The result is a startup record per company: name,
@@ -335,17 +335,29 @@ class WellfoundBrowserCollector:
         self._playwright = await async_playwright().start()
         self.profile_dir.mkdir(parents=True, exist_ok=True)
         try:
-            self._context = await self._playwright.chromium.launch_persistent_context(
-                user_data_dir=str(self.profile_dir),
-                channel=self.channel or None,
-                headless=self.headless,
-                viewport={"width": 1440, "height": 900},
-                locale="en-US",
-            )
+            options = {
+                "user_data_dir": str(self.profile_dir),
+                "headless": self.headless,
+                "viewport": {"width": 1440, "height": 900},
+                "locale": "en-US",
+            }
+            if self.channel == "firefox":
+                # Playwright's own Firefox: there is no system channel for it.
+                self._context = await self._playwright.firefox.launch_persistent_context(**options)
+            else:
+                self._context = await self._playwright.chromium.launch_persistent_context(
+                    channel=self.channel or None, **options
+                )
         except Exception as exc:  # locked profile is a normal case
             await self._stop_playwright()
+            if self.channel == "firefox" and "Executable doesn't exist" in str(exc):
+                raise BrowserError(
+                    "Firefox is not downloaded for the app. Run: "
+                    "python -m playwright install firefox - or pick Chrome "
+                    "or Edge in Settings."
+                ) from exc
             raise BrowserError(
-                "The browser profile could not be opened. Close any Chrome window "
+                "The browser profile could not be opened. Close any browser window "
                 "that is using "
                 f"{self.profile_dir.name!r}, then try again. ({type(exc).__name__})"
             ) from exc

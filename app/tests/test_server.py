@@ -1,15 +1,17 @@
 import logging
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.engines import add_engine_paths
 from app.paths import AppPaths
 from app.runlog import RunLog
-from app.settings import AppSettings, load_settings
+from app.settings import AppSettings, load_settings, save_settings
 from app.tracker import Tracker
 
 add_engine_paths()
@@ -213,6 +215,14 @@ def test_settings_put_saves_and_applies(client, ctx, saved):
     assert response.status_code == 200
     assert load_settings(ctx.paths).new_per_run == 40
     assert saved[-1].new_per_run == 40
+
+
+def test_settings_put_accepts_firefox_on_linux(client, ctx, saved, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    response = client.put("/api/settings", json={"browser": "firefox"})
+    assert response.status_code == 200
+    assert load_settings(ctx.paths).browser == "firefox"
+    assert saved[-1].browser == "firefox"
 
 
 def test_settings_put_keeps_token_when_placeholder_sent(client, ctx):
@@ -703,3 +713,54 @@ def test_on_a_mac_files_open_with_the_open_command(monkeypatch, tmp_path):
     monkeypatch.setattr(server.subprocess, "run", lambda args, **kw: calls.append(args))
     server.open_path(tmp_path)
     assert calls == [["open", str(tmp_path)]]
+
+
+def test_on_linux_files_open_with_xdg_open(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(server.sys, "platform", "linux")
+    monkeypatch.setattr(server.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    server.open_path(tmp_path)
+    assert calls == [["xdg-open", str(tmp_path)]]
+
+
+def test_opening_without_xdg_open_says_what_to_install(monkeypatch, tmp_path):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError(2, "xdg-open: command not found")
+
+    monkeypatch.setattr(server.sys, "platform", "linux")
+    monkeypatch.setattr(server.subprocess, "Popen", missing)
+    with pytest.raises(HTTPException) as excinfo:
+        server.open_path(tmp_path)
+    assert excinfo.value.status_code == 500
+    assert "xdg-utils" in excinfo.value.detail
+
+
+def test_an_unreadable_apollo_key_is_reported_and_can_be_cleared(
+    ctx, client, monkeypatch, memory_keychain
+):
+    """A key the load could not read is still stored: the API reports "set" so
+    the UI offers Remove key, an explicit "clear" deletes it, and a plain save
+    would keep it."""
+    from app import secretstore
+
+    monkeypatch.setattr(secretstore, "WINDOWS", False)
+    save_settings(ctx.paths, AppSettings(apollo_api_key="ak-real"))
+
+    def locked(*args, **kwargs):
+        raise ValueError("The desktop keyring is locked")
+
+    monkeypatch.setattr(secretstore, "_keychain_get", locked)
+    load_settings(ctx.paths)  # the pointer is kept; the in-memory key is ""
+    monkeypatch.setattr(secretstore, "_keychain_get", memory_keychain.get)
+
+    assert ctx.settings.apollo_api_key == ""
+    assert client.get("/api/settings").json()["apollo_api_key"] == "set"
+
+    kept_body = client.put("/api/settings", json={"apollo_api_key": "set"}).json()
+    assert kept_body["apollo_api_key"] == "set"  # "set" never deletes
+    assert memory_keychain.get("apollo_api_key") == "ak-real"
+
+    cleared = client.put("/api/settings", json={"apollo_api_key": "clear"}).json()
+    assert cleared["apollo_api_key"] == ""
+    assert memory_keychain.get("apollo_api_key") is None
+    assert client.get("/api/settings").json()["apollo_api_key"] == ""

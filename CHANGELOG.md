@@ -6,6 +6,16 @@ All notable changes to Startup Finder. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A Linux app for 64-bit desktops, as an `.AppImage` and a `.deb`. It drives Firefox for Wellfound, keeps API keys in the desktop keyring (GNOME Keyring or KWallet) and its data in `~/.local/share/Startup Finder`.
+- GitHub builds and checks the Linux app on every pull request, with screenshots of every screen in WebKit, the engine of the Linux window, and attaches the AppImage and the `.deb` to each release.
+- Firefox is the default browser on Linux, and it **ships inside the AppImage and the `.deb`**: Playwright's own Firefox, not the Firefox installed on the system — installing or removing the system Firefox changes nothing. It grew the Linux download from about 154 MB to about 263 MB. **Settings > Browser to use** can still switch to Chrome or Edge.
+
+### Changed
+
+- On Linux the app now uses **Firefox** as its browser instead of Chrome, and bundles that Firefox inside the download.
+
 ## [1.4.0] - 2026-12-29
 
 ### Added

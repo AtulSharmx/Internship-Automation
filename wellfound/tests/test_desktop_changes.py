@@ -14,6 +14,7 @@ from startup_agent.models import WebsiteStatus
 from startup_agent.sources import wellfound_browser as wb
 from startup_agent.sources.wellfound_browser import (
     EXTRACT_STARTUPS_JS,
+    BrowserError,
     ProfileCard,
     ProfileData,
     WellfoundBrowserCollector,
@@ -213,6 +214,72 @@ class CollectorTests(unittest.IsolatedAsyncioTestCase):
         finally:
             api.async_playwright = original  # type: ignore[assignment]  # puts the real one back
         self.assertEqual(seen["channel"], "msedge")
+
+    async def test_firefox_channel_launches_playwright_firefox(self) -> None:
+        seen: dict = {}
+        used: list[str] = []
+
+        class FakeContext:
+            def on(self, _event, _handler) -> None:
+                return None
+
+        class FakeBrowserType:
+            def __init__(self, name: str) -> None:
+                self.name = name
+
+            async def launch_persistent_context(self, **kwargs):
+                used.append(self.name)
+                seen.update(kwargs)
+                return FakeContext()
+
+        class FakePlaywright:
+            chromium = FakeBrowserType("chromium")  # must never be asked for firefox
+            firefox = FakeBrowserType("firefox")
+
+            async def stop(self) -> None:
+                return None
+
+        class Starter:
+            async def start(self):
+                return FakePlaywright()
+
+        import playwright.async_api as api
+
+        original = api.async_playwright
+        api.async_playwright = lambda: Starter()  # type: ignore[assignment]  # a test double replaces the real one
+        try:
+            await _collector(self.cfg, channel="firefox").start()
+        finally:
+            api.async_playwright = original  # type: ignore[assignment]  # puts the real one back
+        self.assertEqual(used, ["firefox"])
+        self.assertNotIn("channel", seen)  # no system channel exists for firefox
+
+    async def test_undownloaded_firefox_says_how_to_get_it(self) -> None:
+        class FakeFirefox:
+            async def launch_persistent_context(self, **kwargs):
+                raise RuntimeError("Executable doesn't exist at /tmp/firefox")
+
+        class FakePlaywright:
+            firefox = FakeFirefox()
+
+            async def stop(self) -> None:
+                return None
+
+        class Starter:
+            async def start(self):
+                return FakePlaywright()
+
+        import playwright.async_api as api
+
+        original = api.async_playwright
+        api.async_playwright = lambda: Starter()  # type: ignore[assignment]  # a test double replaces the real one
+        try:
+            with self.assertRaises(BrowserError) as caught:
+                await _collector(self.cfg, channel="firefox").start()
+        finally:
+            api.async_playwright = original  # type: ignore[assignment]  # puts the real one back
+        self.assertIn("python -m playwright install firefox", str(caught.exception))
+        self.assertIn("Chrome or Edge", str(caught.exception))
 
     def test_default_collector_follows_config(self) -> None:
         cfg = _cfg(

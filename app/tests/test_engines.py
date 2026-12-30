@@ -66,6 +66,13 @@ def test_wellfound_config_follows_settings(app_home):
     assert cfg.startup_auto_scan is False
 
 
+def test_wellfound_config_carries_the_firefox_choice(app_home, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    add_engine_paths()
+    cfg = wellfound_config(AppPaths.default(), AppSettings(browser="firefox"))
+    assert cfg.browser_channel == "firefox"
+
+
 def test_add_engine_paths_idempotent():
     add_engine_paths()
     before = list(sys.path)

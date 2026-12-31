@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__, outreach
+from .filters import ROLES, TYPES
 from .logins import SITES
 from .paths import STARTUPS_FILE, AppPaths, free_name
 from .runlog import RunLog
@@ -61,6 +62,8 @@ class AppContext:
 class RunRequest(BaseModel):
     new_startups: int = Field(ge=1, le=200)
     find_emails: bool = True
+    company_type: str | list[str] = ""
+    job_role: str | list[str] = ""
 
 
 class OpenRequest(BaseModel):
@@ -222,10 +225,16 @@ def build_app(ctx: AppContext, token: str) -> FastAPI:
         data["version"] = __version__
         return data
 
+    @app.get("/api/filters")
+    async def filters() -> dict:
+        return {"types": list(TYPES), "roles": list(ROLES)}
+
     @app.post("/api/run")
     async def run(request: RunRequest) -> dict:
         try:
-            return await ctx.pipeline.start(request.new_startups, request.find_emails)
+            return await ctx.pipeline.start(
+                request.new_startups, request.find_emails, request.company_type, request.job_role
+            )
         except ValueError as exc:
             raise conflict(exc) from exc
 

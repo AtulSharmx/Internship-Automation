@@ -112,6 +112,17 @@
 
         <form class="panel run-card" id="run-form" novalidate aria-labelledby="run-card-title">
           <h2 class="card-title" id="run-card-title">Start a new run</h2>
+          <div class="search-filters">
+            <div class="field">
+              <label class="field-label" for="company-type">Company type</label>
+              <button type="button" class="filter-picker" id="company-type" aria-haspopup="dialog" aria-controls="filter-dialog">Any company type</button>
+            </div>
+            <div class="field">
+              <label class="field-label" for="job-role">Job role</label>
+              <button type="button" class="filter-picker" id="job-role" aria-haspopup="dialog" aria-controls="filter-dialog">Any job role</button>
+            </div>
+          </div>
+          <p class="filter-help">Choose as many as you like. Results match any selected company type and any selected role. Leave either blank for all.</p>
           <div class="run-fields">
             <div class="field">
               <label class="field-label" for="run-new">Emails to find</label>
@@ -522,6 +533,18 @@
       </section>
     </main>
   </div>
+
+  <dialog id="filter-dialog" aria-labelledby="filter-title">
+    <h2 id="filter-title"></h2>
+    <input id="filter-search" type="search" aria-label="Search options" placeholder="Search options" autofocus>
+    <div id="filter-options" role="group" aria-labelledby="filter-title"></div>
+    <p id="filter-empty" hidden>No matches. Try another search.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="filter-clear">Clear all</button>
+      <button type="button" class="btn" id="filter-cancel">Cancel</button>
+      <button type="button" class="btn btn-primary" id="filter-apply">Apply</button>
+    </div>
+  </dialog>
 
   <dialog id="quit-dialog" aria-labelledby="quit-title">
     <h2 id="quit-title">Stop the run and quit?</h2>

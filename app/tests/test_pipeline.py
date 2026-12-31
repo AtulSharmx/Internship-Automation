@@ -973,3 +973,119 @@ def test_an_own_list_with_nothing_new_never_calls_apollo(env, tmp_path):
     status = asyncio.run(go())
     assert env.emails.calls == []
     assert status["stage"] == "done" and status["already_known"] == 1
+
+
+@pytest.mark.parametrize(
+    ("sector", "role", "expected"),
+    [
+        ("", "", {"alpha.io", "beta.io", "gamma.io"}),
+        ("Fintech", "", {"alpha.io", "beta.io"}),
+        ("", "Analyst", {"alpha.io", "gamma.io"}),
+        ("Fintech", "Analyst", {"alpha.io"}),
+        ("Healthcare", "Analyst", set()),
+        ([], [], {"alpha.io", "beta.io", "gamma.io"}),
+        (["Fintech", "Healthcare"], [], {"alpha.io", "beta.io"}),
+        ([], ["Analyst", "Engineering"], {"alpha.io", "beta.io", "gamma.io"}),
+        (["Fintech", "Healthcare"], ["Analyst", "Engineering"], {"alpha.io", "beta.io"}),
+        (["Healthcare", "Fintech"], ["Backend", "Analyst"], {"alpha.io"}),
+    ],
+)
+def test_discovery_filters_before_credits(env, sector, role, expected):
+    a, b, c = batch("Alpha", "Beta", "Gamma")
+    a.industry = b.industry = "Payments"
+    b.description = "AI tools for data analysts"
+    a.job_urls = c.job_urls = ["https://wellfound.com/jobs/123-data-analyst"]
+    b.raw["job_titles"] = ["Software Engineer"]
+    env.scan.batches = [[a, b, c]]
+
+    async def go():
+        pipeline = env.build()
+        await pipeline.start(3, True, sector, role)
+        return await finish(pipeline)
+
+    status = asyncio.run(go())
+    assert status["stage"] == "done", status
+    assert set(env.ledger.results) == expected
+
+
+def test_empty_filtered_startup_run_does_not_write_headers(env):
+    async def go():
+        p = env.build()
+        await p.start(2, False, ["Blockchain & Web3"], ["Analyst"])
+        return await finish(p)
+
+    status = asyncio.run(go())
+    assert status["stage"] == "done" and not status["output_path"]
+    assert not list(Path(env.settings.exports_dir).glob("*.xlsx"))
+
+
+def test_filtered_startup_sheet(env):
+    from openpyxl import load_workbook
+
+    a, b = batch("Alpha", "Beta")
+    a.description = "Machine learning for retail"
+    b.description = "Mail for retail"
+    env.scan.batches = [[a, b]]
+
+    async def go():
+        p = env.build()
+        await p.start(2, False, "AI & machine learning")
+        return await finish(p)
+
+    result = asyncio.run(go())
+    assert result["stage"] == "done", result
+    rows = list(load_workbook(result["output_path"])["Companies"].values)
+    assert [row[0] for row in rows[1:]] == ["Alpha"]
+    assert not env.emails.calls
+
+
+@pytest.mark.parametrize("emails", [False, True])
+@pytest.mark.parametrize("types", [[], ["Fintech", "Software", "Healthcare"]])
+@pytest.mark.parametrize("roles", [[], ["Data analyst", "Internship", "Backend"]])
+def test_export_has_only_enabled_filters(env, emails, types, roles):
+    from openpyxl import load_workbook
+    from startup_agent.export import ExportService
+
+    from app.engines import wellfound_config
+
+    alpha, beta = batch("Alpha", "Beta")
+    alpha.industry = "Fintech software"
+    beta.industry = "Healthcare"
+    alpha.raw["job_titles"] = ["Data Analyst Intern"]
+    beta.job_urls = ["https://wellfound.com/jobs/123-backend-engineer"]
+    env.scan.batches = [[alpha, beta]]
+
+    if not emails and not types and not roles:
+        env.store.list_companies = lambda **kw: env.store.companies
+        env.store.add_export = lambda *args: None
+        cfg = wellfound_config(env.paths, env.settings)
+        cfg.max_export_rows = 20
+        exporter = ExportService(cfg, env.store)
+
+        async def export_sheet(*args, **kwargs):
+            return exporter.export_sheet(*args, **kwargs)
+
+        env.discovery.export_sheet = export_sheet
+
+    async def go():
+        pipeline = env.build()
+        await pipeline.start(2, emails, types, roles)
+        return await finish(pipeline)
+
+    status = asyncio.run(go())
+    assert status["stage"] == "done", status
+    book = load_workbook(status["output_path"])
+    headers, *rows = list(book["Emails" if emails else "Companies"].values)
+    base = (
+        ("Startup", "Domain", "Name", "Contact Title" if roles else "Role", "Email")
+        if emails
+        else ("Startup Name", "Website", "Platform", "Members")
+    )
+    assert headers == base + (("Company Type",) if types else ()) + (("Job Role",) if roles else ())
+    values = {row[0]: row[len(base) :] for row in rows}
+    assert values == {
+        "Alpha": (("Fintech, Software",) if types else ())
+        + (("Data analyst, Internship",) if roles else ()),
+        "Beta": (("Healthcare",) if types else ()) + (("Backend",) if roles else ()),
+    }
+    book.close()

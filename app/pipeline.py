@@ -36,6 +36,9 @@ from startup_agent.jobs import (
     ScanSettings,
 )
 
+from app.filters import Filters
+from app.yc_hiring import YCombinatorSource
+
 from .paths import EMAILS_FILE, STARTUPS_FILE, AppPaths, free_name
 from .runlog import RunLog
 from .settings import AppSettings
@@ -156,7 +159,10 @@ class Pipeline:
         self._totals: dict[str, Any] = {}
         self._round_open = False
         self._state: dict[str, Any] = self._blank_state()
+        self.filters = Filters()
+        self.matches = {}
         recovered = scan.recover()
+        self.recovered_settings = getattr(recovered, "settings", {})
         self._resumable = recovered.job_id if recovered is not None else ""
 
     # ------------------------------------------------------------- state
@@ -179,6 +185,7 @@ class Pipeline:
 
     def status(self) -> dict[str, Any]:
         data = dict(self._state)
+        data["filters"] = bool(self.filters)
         data["running"] = self.running
         data["resumable_scan_id"] = self._resumable
         data["scan"] = self._scan_totals()
@@ -249,6 +256,8 @@ class Pipeline:
         self._stop_requested = False
         self._wake = asyncio.Event()
         self._scan_job_id = ""
+        self.filters = Filters()
+        self.matches = {}
         self._inputs = []
         self._totals = {}
         self._round_open = False
@@ -263,10 +272,18 @@ class Pipeline:
         )
         return run_id
 
-    async def start(self, new_startups: int, find_emails: bool) -> dict:
+    async def start(
+        self,
+        new_startups: int,
+        find_emails: bool,
+        company_type: str | list[str] = "",
+        job_role: str | list[str] = "",
+    ) -> dict:
+        filters = Filters(company_type, job_role)
         await self._guard(find_emails)
         # With emails on, the number is the emails wanted; at most one credit per email.
         self._begin(new_startups=new_startups, find_emails=find_emails, credits_cap=new_startups)
+        self.filters = filters
         self._task = asyncio.create_task(
             self._run(new_startups, find_emails, new_startups, resume_id="")
         )
@@ -279,6 +296,10 @@ class Pipeline:
         s = self.get_settings()
         resume_id, self._resumable = self._resumable, ""
         self._begin(resumed=resume_id, find_emails=s.find_emails, credits_cap=s.new_per_run)
+        self.filters = Filters(
+            self.recovered_settings.get("company_type", ""),
+            self.recovered_settings.get("job_role", ""),
+        )
         self._task = asyncio.create_task(
             self._run(0, s.find_emails, s.new_per_run, resume_id=resume_id)
         )
@@ -392,7 +413,10 @@ class Pipeline:
         known = self._known()
         yc = self.yc if s.use_yc else None
         if yc is not None:
-            yc.reset()
+            if isinstance(yc, YCombinatorSource):
+                yc.reset(self.filters)
+            else:
+                yc.reset()
         for round_no in range(1, MAX_ROUNDS + 1):
             self._check_stop()
             missing = credits - self._totals.get("email_credits", 0)
@@ -412,17 +436,30 @@ class Pipeline:
                     await self._start_scan(still, retry=round_no == 1 and s.retry_incomplete)
             # Only startups not seen before count; 0 means both sources ran out for this search.
             opened = len(yc_found)
+            scan_id = self._scan_job_id
             if self._scan_job_id:
                 self._state["stage"] = "discover"
                 await self._wait_scan()
                 opened += (self.scan.snapshot(self._scan_job_id) or {}).get("discovered") or 0
                 self._fold_scan()
             self._check_stop()
+            if self.filters:
+                candidates = list(yc_found)
+                if scan_id:
+                    candidates.extend(self.store.verified_companies(run_id=scan_id))
+                for company in candidates:
+                    if self.filters.accepts(company):
+                        self.matches[company_key(company.website)] = company
+                self._totals["new_verified"] = len(self.matches)
             if not self._find_emails:
                 self._state["exhausted"] = opened == 0
                 break
             path = self.paths.imports / f"run_{self._state['run_id']}_{round_no}.csv"
-            companies = [*yc_found, *self.store.verified_companies()]
+            companies = (
+                list(self.matches.values())
+                if self.filters
+                else [*yc_found, *self.store.verified_companies()]
+            )
             written = write_email_input(companies, self.ledger, path, known)
             if written:
                 known.update(company_key(row.domain) for row in read_input(path).rows)
@@ -465,6 +502,8 @@ class Pipeline:
                 break
             if not batch:
                 break
+            if self.filters and not self.filters.accepts(batch[0]):
+                continue
             try:
                 self.store.upsert_company(batch[0])
             except Exception:  # the Startups list is a nicety; Apollo still gets the company
@@ -477,6 +516,8 @@ class Pipeline:
     async def _start_scan(self, max_profiles: int, retry: bool) -> None:
         s = self.get_settings()
         scan_settings = ScanSettings(
+            company_type=list(self.filters.company_type),
+            job_role=list(self.filters.job_role),
             max_profiles=max_profiles,
             delay_seconds=s.delay_seconds,
             max_retries=s.retries,
@@ -538,6 +579,40 @@ class Pipeline:
     async def _excel(self) -> None:
         self._state["stage"] = "excel"
         if not self._find_emails:
+            if self.filters and not self.matches:
+                return
+            if self.filters:
+                from startup_agent.export import SHEET_COLUMNS, SHEET_HEADERS
+                from startup_agent.xlsx import xlsx_bytes
+
+                path = free_name(Path(self.get_settings().exports_dir), STARTUPS_FILE)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                columns = SHEET_COLUMNS + self.filters.columns
+                rows = []
+                for company in self.matches.values():
+                    row = {
+                        "name": company.name,
+                        "website": company.website,
+                        "platform": company.platform,
+                        "members": company.employee_count or "Unknown",
+                    }
+                    row.update(
+                        zip(self.filters.columns, self.filters.matched_values(company), strict=True)
+                    )
+                    rows.append(row)
+                widths: dict[str, float] = {
+                    "name": 32,
+                    "website": 38,
+                    "platform": 19,
+                    "members": 22,
+                }
+                for key in self.filters.columns:
+                    widths[key] = min(100, max(22, max(len(row[key]) for row in rows) + 5))
+                path.write_bytes(
+                    xlsx_bytes(rows, columns=columns, header_map=SHEET_HEADERS, widths=widths)
+                )
+                self._state["output_path"] = str(path)
+                return
             result = await self.discovery.export_sheet(
                 "xlsx",
                 path=free_name(Path(self.get_settings().exports_dir), STARTUPS_FILE),
@@ -566,7 +641,23 @@ class Pipeline:
                     if result is not None:
                         results.append(result)
         target = free_name(Path(self.get_settings().exports_dir), EMAILS_FILE)
-        output = await asyncio.to_thread(write_emails_sheet, target, rows_from_results(results))
+        rows = rows_from_results(results)
+        if self.filters and not rows:
+            return
+        extra = {}
+        if self.filters:
+            for row in rows:
+                company = self.matches.get(company_key(row.domain))
+                if company is not None:
+                    extra[row.domain] = self.filters.matched_values(company)
+        output = await asyncio.to_thread(
+            write_emails_sheet,
+            target,
+            rows,
+            contact_header="Contact Title" if self.filters.job_role else "Role",
+            extra_headers=self.filters.columns,
+            extra_values=extra,
+        )
         self._state["output_path"] = str(output)
 
     def _finish_log(self) -> None:

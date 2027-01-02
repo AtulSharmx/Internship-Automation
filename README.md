@@ -300,6 +300,8 @@ Logs are in `%LOCALAPPDATA%\Startup Finder\logs\app.log` on Windows and `~/Libra
 
 **Does it work on Mac?** Yes, on macOS 12 or later. See [Mac](#mac).
 
+**Does it work on Linux?** Not yet — there is no official Linux build today. A community pull request (#22) adds an AppImage build and is being reviewed; if you use Linux, testing help on issue #17 is very welcome.
+
 ---
 
 <details>

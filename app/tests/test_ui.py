@@ -414,3 +414,61 @@ def test_settings_shows_the_app_version(ui):
     page = open_page()
     page.click('[data-view="settings"]')
     assert page.inner_text("#app-version") == f"Version {__version__}"
+
+
+def test_optional_discovery_filters(ui):
+    _, open_page = ui
+    page = open_page()
+    page.click(".nav-item[data-view=home]")
+    assert page.inner_text("#company-type") == "Any company type"
+    assert page.inner_text("#job-role") == "Any job role"
+    page.click("#company-type")
+    page.get_by_label("Fintech", exact=True).check()
+    page.fill("#filter-search", "soft")
+    assert not page.get_by_label("Fintech", exact=True).is_visible()
+    page.get_by_label("Software", exact=True).check()
+    page.click("#filter-apply")
+    page.click("#company-type")
+    assert page.get_by_label("Fintech", exact=True).is_checked()
+    page.click("#filter-clear")
+    page.click("#filter-cancel")
+    assert page.inner_text("#company-type") == "Fintech, Software"
+    page.click("#job-role")
+    page.get_by_label("Engineering", exact=True).check()
+    page.click("#filter-clear")
+    page.click("#filter-apply")
+    assert page.inner_text("#job-role") == "Any job role"
+    page.click("#job-role")
+    page.get_by_label("Data analyst", exact=True).check()
+    page.get_by_label("Backend", exact=True).check()
+    page.click("#filter-apply")
+    page.uncheck("#run-emails")
+    page.fill("#run-new", "2")
+    with page.expect_request("**/api/run") as req:
+        page.click("#run-start")
+    assert req.value.post_data_json == {
+        "new_startups": 2,
+        "find_emails": False,
+        "company_type": ["Fintech", "Software"],
+        "job_role": ["Data analyst", "Backend"],
+    }
+    page.wait_for_selector("#result-title:has-text('No matching startups')", timeout=10000)
+    assert page.is_hidden("#result-file")
+
+
+def test_profile_fields_from_wellfound_overview(browser):
+    from startup_agent.sources.wellfound_browser import EXTRACT_PROFILE_JS
+
+    page = browser.new_page()
+    try:
+        page.set_content("""
+            <h1>Example careers</h1><div class="styles_description__abcd">Builds wallets</div>
+            <dl><dd>Company type</dd><dt>Software</dt><dd>Markets</dd><dt>Web3</dt></dl>
+            <h2>Jobs at Example</h2>
+        """)
+        profile = page.evaluate(EXTRACT_PROFILE_JS)
+        assert profile["industry"] == "Software, Web3"
+        assert "Builds wallets" in profile["tagline"]
+        assert "Jobs at" not in profile["tagline"]
+    finally:
+        page.close()

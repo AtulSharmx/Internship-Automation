@@ -79,6 +79,8 @@ class ScanSettings:
     retry_incomplete: bool = True
     auto_report: bool = False
     notifications: bool = True
+    company_type: str | list[str] = ""
+    job_role: str | list[str] = ""
 
     MAX_PROFILES_RANGE = (1, 200)
     DELAY_RANGE = (0.5, 60.0)
@@ -131,6 +133,8 @@ class ScanSettings:
             "retry_incomplete": bool(self.retry_incomplete),
             "auto_report": bool(self.auto_report),
             "notifications": bool(self.notifications),
+            "company_type": self.company_type,
+            "job_role": self.job_role,
         }
 
     @classmethod
@@ -154,6 +158,8 @@ class ScanSettings:
         except TypeError, ValueError:
             timeout = defaults.nav_timeout_ms
         return cls(
+            company_type=data.get("company_type", ""),
+            job_role=data.get("job_role", ""),
             max_profiles=max_profiles,
             delay_seconds=delay,
             max_retries=retries,
@@ -562,6 +568,7 @@ class ScanManager:
             size_ids=self.cfg.wellfound_size_ids,
             size_labels=self.cfg.wellfound_size_labels,
             channel=self.cfg.browser_channel,
+            read_jobs=bool(settings.job_role),
         )
 
     def _seen_before(self, profile_url: str) -> bool:
@@ -962,7 +969,8 @@ class ScanManager:
             name=name,
             website=website,
             employee_count=size_text,
-            industry="",
+            industry=getattr(data, "industry", ""),
+            job_urls=list(getattr(data, "job_urls", ())),
             description=str(getattr(data, "tagline", "") or ""),
             wellfound_url=profile_url,
             location="",
@@ -977,6 +985,7 @@ class ScanManager:
                 "session; headcount and website are as published there."
             ),
             raw={
+                "job_titles": list(getattr(data, "job_titles", ())),
                 "wellfound_profile": profile_url,
                 "card_size": card_size,
                 "website_source": str(getattr(data, "website_source", "") or ""),

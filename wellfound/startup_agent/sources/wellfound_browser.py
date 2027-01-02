@@ -131,8 +131,16 @@ EXTRACT_PROFILE_JS = r"""
       break;
     }
   }
-  const taglineEl = document.querySelector('[data-test="Overview"] h2, main h2, main h3');
-  const tagline = taglineEl ? (taglineEl.innerText || '').trim().slice(0, 300) : '';
+  const description = document.querySelector('[class*="styles_description__"], [data-test="Overview"] h2');
+  const headline = document.querySelector('h1')?.nextElementSibling?.innerText || '';
+  const tagline = [headline.length < 350 && headline !== description?.innerText ? headline : '', description?.innerText]
+    .filter(Boolean).join(' ').trim().slice(0, 2000);
+  const markets = labels
+    .filter(d => /^(company type|industries|markets?)$/i.test(d.innerText.trim()))
+    .map(d => d.nextElementSibling?.innerText || '');
+  const tags = Array.from(document.querySelectorAll(
+    'a[href*="/markets/"], a[href*="/market/"], [data-test="Markets"]'
+  )).map(a => a.innerText.trim());
   const nameEl = document.querySelector('h1');
   const companyName = nameEl ? (nameEl.innerText || '').trim().slice(0, 200) : '';
   return {
@@ -140,6 +148,7 @@ EXTRACT_PROFILE_JS = r"""
     website: website,
     website_source: source,
     tagline: tagline,
+    industry: [...markets, ...tags].filter(Boolean).join(', ').slice(0, 500),
     name: companyName,
     text: text.slice(0, 1500),
   };
@@ -254,6 +263,9 @@ class ProfileData:
     size: str = ""
     tagline: str = ""
     profile_url: str = ""
+    industry: str = ""
+    job_urls: tuple[str, ...] = ()
+    job_titles: tuple[str, ...] = ()
 
 
 def _clean_website(value: str) -> str:
@@ -304,6 +316,7 @@ class WellfoundBrowserCollector:
         size_ids: tuple[str, ...] = (SIZE_FILTER_ID,),
         size_labels: tuple[str, ...] = ("1-10 employees",),
         channel: str = "",
+        read_jobs: bool = False,
     ) -> None:
         self.cfg = cfg
         self.profile_dir = Path(profile_dir or cfg.browser_profile)
@@ -316,6 +329,7 @@ class WellfoundBrowserCollector:
         self.size_ids = tuple(size_ids)
         self.size_labels = tuple(label.lower() for label in size_labels)
         self.channel = channel
+        self.read_jobs = read_jobs
         self.last_skipped = 0
         self._playwright = None
         self._context = None
@@ -589,13 +603,33 @@ class WellfoundBrowserCollector:
             raise BrowserError(f"could not read the profile ({type(exc).__name__})") from exc
         website = _clean_website(str(data.get("website") or ""))
         size_text = clean_text(str(data.get("size") or ""), 40)
-        tagline = clean_text(str(data.get("tagline") or ""), 300)
+        tagline = clean_text(str(data.get("tagline") or ""), 2000)
         company_name = clean_text(str(data.get("name") or ""), 200)
         if tagline and tagline.lower() == str(data.get("text") or "")[: len(tagline)].lower():
             tagline = ""
         if not website:
             log.info("no website listed on %s", profile_url)
+        listings = []
+        if self.read_jobs and website:
+            jobs_url = profile_url.rstrip("/") + "/jobs"
+            try:
+                await page.goto(
+                    jobs_url, wait_until="domcontentloaded", timeout=self.nav_timeout_ms
+                )
+                await self._pause()
+                await self._check_challenge(page)
+                listings = await page.evaluate(r"""() => Array.from(
+                    document.querySelectorAll('main a[href*="/jobs/"], a[href^="/jobs/"]')
+                ).filter(a => /^\/jobs\/\d+/.test(a.pathname) && a.origin === location.origin)
+                 .map(a => [a.href, a.innerText.trim().split("\n")[0].slice(0, 180)]).slice(0, 100)""")
+            except ChallengeError:
+                raise
+            except Exception as exc:
+                raise BrowserError("Could not read the company's job listings") from exc
         return ProfileData(
+            industry=clean_text(str(data.get("industry") or ""), 500),
+            job_urls=tuple(row[0] for row in listings),
+            job_titles=tuple(row[1] for row in listings),
             name=company_name,
             website=website,
             website_source=clean_text(str(data.get("website_source") or ""), 40),

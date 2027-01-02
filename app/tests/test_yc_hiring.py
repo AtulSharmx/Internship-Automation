@@ -194,3 +194,28 @@ def test_yc_makes_a_startup_wellfound_passed_over_usable(
     # The next Wellfound scan sees it again and must not undo that.
     store.upsert_company(_wellfound(size, low, high, match=match, website_status=website_status))
     assert [c.name for c in store.verified_companies()] == ["Quill"]
+
+
+def test_role_uses_only_jobs_for_this_startup():
+    from app.filters import Filters
+
+    source, _ = _source([])
+    source.reset(Filters(["Software", "Fintech"], ["Backend", "Data analyst"]))
+
+    def handler(request):
+        if request.url.path.endswith(".json"):
+            return httpx.Response(200, json=[entry(tags=["Fintech"])])
+        assert request.url.path == "/companies/quill/jobs"
+        return httpx.Response(
+            200,
+            text=(
+                '<a href="/companies/other/jobs/123-engineer">Engineer</a>'
+                '<a href="/companies/quill/jobs/345-data-analyst">Analyst</a>'
+            ),
+        )
+
+    source.transport = httpx.MockTransport(handler)
+    result = asyncio.run(source.next_batch(1, lambda _: False))
+    assert result[0].job_urls == [
+        "https://www.ycombinator.com/companies/quill/jobs/345-data-analyst"
+    ]

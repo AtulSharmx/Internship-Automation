@@ -29,7 +29,8 @@ class FakePipeline:
     def status(self):
         return {"running": self.running, "stage": "idle", "needs_attention": self.attention}
 
-    async def start(self, new_startups, find_emails):
+    async def start(self, new_startups, find_emails, company_type="", job_role=""):
+        self.filters = (company_type, job_role)
         if self.running:
             raise ValueError("A run is already active.")
         self.started.append((new_startups, find_emails))
@@ -185,6 +186,17 @@ def test_run_starts_pipeline(client, ctx):
     response = client.post("/api/run", json={"new_startups": 5, "find_emails": True})
     assert response.status_code == 200
     assert ctx.pipeline.started == [(5, True)]
+
+
+def test_optional_filter_choices_reach_pipeline(client, ctx):
+    choices = client.get("/api/filters").json()
+    assert "Fintech" in choices["types"] and "Analyst" in choices["roles"]
+    types, roles = ["Fintech", "Software"], ["Analyst", "Backend"]
+    response = client.post(
+        "/api/run", json={"new_startups": 3, "company_type": types, "job_role": roles}
+    )
+    assert response.status_code == 200
+    assert ctx.pipeline.filters == (types, roles)
 
 
 def test_run_while_running_is_409(client, ctx):

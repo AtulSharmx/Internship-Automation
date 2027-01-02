@@ -538,6 +538,10 @@ function renderResult(s) {
     if (Object.keys(em).length) parts.push(plural(em.verified || 0, "email", "emails"));
     title = "Run finished";
     line = parts.length ? `Found ${parts.join(" and ")}.` : "Nothing new this time. Every startup found was already in your list.";
+    if (s.filters && !s.output_path) {
+      title = scan.new_verified ? "No verified emails" : "No matching startups";
+      line = "No Excel file was created. Try fewer filters or check more profiles.";
+    }
     if (s.already_known) line += ` Skipped ${plural(s.already_known, "startup", "startups")} from your list that you already have; see Emails.`;
     if (em.errors) {
       note.className = "callout";
@@ -692,6 +696,66 @@ async function refreshLastRun() {
   } catch { /* the history is a nicety here; the run itself is shown already */ }
 }
 
+const filterDialog = $("#filter-dialog");
+const filterOptions = $("#filter-options");
+const filterSearch = $("#filter-search");
+const selectedFilters = { "company-type": [], "job-role": [] };
+let activeFilter;
+
+function filterCount() {
+  const n = $$("input:checked", filterOptions).length;
+  $("#filter-apply").textContent = n ? `Apply (${n})` : "Apply";
+  $("#filter-clear").disabled = !n;
+}
+
+function setupFilter(id, title, options) {
+  const button = $("#" + id);
+  button.dataset.empty = button.textContent;
+  button.addEventListener("click", () => {
+    activeFilter = id;
+    $("#filter-title").textContent = title;
+    filterSearch.value = "";
+    $("#filter-empty").hidden = true;
+    filterOptions.replaceChildren();
+    for (const name of options) {
+      const label = document.createElement("label");
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.value = name;
+      check.checked = selectedFilters[id].includes(name);
+      label.append(check, name);
+      filterOptions.append(label);
+    }
+    filterCount();
+    filterDialog.showModal();
+    filterOptions.scrollTop = 0;
+  });
+}
+
+filterSearch.addEventListener("input", () => {
+  const query = filterSearch.value.trim().toLowerCase();
+  for (const label of $$("label", filterOptions)) {
+    label.hidden = !label.textContent.toLowerCase().includes(query);
+  }
+  $("#filter-empty").hidden = !!$("label:not([hidden])", filterOptions);
+});
+filterOptions.addEventListener("change", filterCount);
+$("#filter-clear").addEventListener("click", () => {
+  for (const check of $$("input", filterOptions)) check.checked = false;
+  filterCount();
+});
+$("#filter-cancel").addEventListener("click", () => filterDialog.close());
+$("#filter-apply").addEventListener("click", () => {
+  const values = $$("input:checked", filterOptions).map(check => check.value);
+  selectedFilters[activeFilter] = values;
+  const button = $("#" + activeFilter);
+  button.textContent = values.length > 2 ? `${values[0]} +${values.length - 1} more` :
+    values.join(", ") || button.dataset.empty;
+  button.title = values.join(", ");
+  button.classList.toggle("has-values", values.length > 0);
+  filterDialog.close();
+});
+
 $("#run-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const newInput = $("#run-new");
@@ -708,7 +772,10 @@ $("#run-form").addEventListener("submit", (ev) => {
       if (findEmails && role !== state.settings.contact_role) {
         state.settings = await api("PUT", "/api/settings", { contact_role: role });
       }
-      await api("POST", "/api/run", { new_startups: newN, find_emails: findEmails });
+      await api("POST", "/api/run", {
+        new_startups: newN, find_emails: findEmails,
+        company_type: selectedFilters["company-type"], job_role: selectedFilters["job-role"],
+      });
       state.lastRun = { new_startups: newN };
       startedRun(findEmails ? newN : 0, findEmails ? `Started: looking for ${plural(newN, "email", "emails")}` : `Started: up to ${plural(newN, "new startup", "new startups")}`);
     } catch (err) {
@@ -1838,9 +1905,12 @@ function applyRunDefaults() {
 
 async function boot() {
   try {
-    const [settings, status, runs] = await Promise.all([
+    const [settings, status, runs, filters] = await Promise.all([
       api("GET", "/api/settings"), api("GET", "/api/status"), api("GET", "/api/runs"),
+      api("GET", "/api/filters"),
     ]);
+    setupFilter("company-type", "Company types", filters.types);
+    setupFilter("job-role", "Job roles", filters.roles);
     state.settings = settings;
     applyRunDefaults();
     const current = runs.items[0];

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 from .models import CompanyResult
 
@@ -49,18 +50,34 @@ def rows_from_results(results: Iterable[CompanyResult]) -> list[EmailRow]:
     return rows
 
 
-def write_emails_sheet(path: Path, rows: list[EmailRow]) -> Path:
+def write_emails_sheet(
+    path: Path,
+    rows: list[EmailRow],
+    *,
+    contact_header: str = "Role",
+    extra_headers: tuple[str, ...] = (),
+    extra_values: dict[str, tuple[str, ...]] | None = None,
+) -> Path:
     wb = Workbook()
     ws = wb.worksheets[0]
     ws.title = "Emails"
-    ws.append(HEADERS)
+    # The original Role is the contact's title, independent of open job roles.
+    headers = tuple(contact_header if h == "Role" else h for h in HEADERS)
+    ws.append(headers + extra_headers)
+    extra_values = extra_values or {}
     for row in rows:
-        ws.append([str(value or "") for value in astuple(row)])
+        values = extra_values.get(row.domain, ("",) * len(extra_headers))
+        ws.append([str(value or "") for value in astuple(row) + values])
     for cell in ws[1]:
         cell.fill = HEADER_FILL
         cell.font = HEADER_FONT
     for letter, width in zip("ABCDE", WIDTHS, strict=True):
         ws.column_dimensions[letter].width = width
+    for i, header in enumerate(extra_headers):
+        width = max([len(header), *(len(values[i]) for values in extra_values.values())])
+        ws.column_dimensions[get_column_letter(len(HEADERS) + i + 1)].width = min(
+            100, max(22, width + 5)
+        )
     ws.freeze_panes = "A2"
     # openpyxl stores text starting with "=" as a formula; a startup named '=HYPERLINK(...)'
     # must stay plain text instead of running in Excel.
